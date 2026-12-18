@@ -96,6 +96,7 @@ def audit_north_star_fidelity(
     unified_map_path: Optional[Path] = None,
     visual_track: str = "layout_guided_painted",
     pixel_scale: int = 4,
+    genre: str = "auto",
 ) -> Dict[str, Any]:
     live_s = _image_palette_stats(live_screenshot)
     ref_s = _image_palette_stats(north_star_path)
@@ -119,8 +120,13 @@ def audit_north_star_fidelity(
     map_corr = None
     if visual_track == "layout_guided_painted" and unified_map_path and unified_map_path.is_file():
         map_corr = _simple_luma_corr(live_screenshot, unified_map_path)
-        if map_corr < 0.78:
-            issues.append(f"UNIFIED_MAP_FIDELITY_LOW: luma_corr={map_corr} (< 0.78; possible vector/UI pollution over painted map).")
+        # Side-view fighting games have two ~48%-tall foreground fighters + giant hitsparks occluding ~40% of stage!
+        min_map_corr = 0.42 if genre == "fighting_2d" else 0.78
+        if map_corr < min_map_corr:
+            issues.append(
+                f"UNIFIED_MAP_FIDELITY_LOW: luma_corr={map_corr} (< {min_map_corr} for genre={genre}; "
+                "possible vector/UI pollution over painted map)."
+            )
 
     if visual_track == "pure_stylized_25d_procedural" and detail_ratio < 0.62:
         warnings.append(

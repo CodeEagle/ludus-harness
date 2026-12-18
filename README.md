@@ -1,6 +1,6 @@
-# LUDUS-HARNESS (`v5.3`)
+# LUDUS-HARNESS (`v5.5`)
 
-**An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, 9-Layer Post-Hit VFX & Game Feel, and Non-Bypassable Verification.**
+**An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, 9-Layer Post-Hit VFX & Game Feel, Fighting Frame-Data Proofs, and Non-Bypassable Verification.**
 
 > 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
 
@@ -13,6 +13,11 @@
 ### 4 Playable Games Split-Diff Proof (Left 50%: North-Star Concept Art | Right 50%: Live Browser Build)
 
 ![Four-Track Visual Split Proof](showcase/v52_four_track_split_proof.jpg)
+
+### Fighting 2D Master vs. Clean-Room Zero-to-One Replica Proof (`v5.5`)
+> Top: Master Lab (*Neo-Kyoto Duel*, North-Star vs Live `v0.4`) | Bottom: Clean-Room Blind Replica (*Shinjuku Rain Duel*, built from zero using ONLY the Harness)
+
+![Fighting Master vs Clean-Room Replica](showcase/v55_fighting_master_vs_replica.jpg)
 
 ---
 
@@ -31,7 +36,8 @@
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Canvas2D vector road/pad overlays over painted backdrops (`FRANKEN_VECTOR_STAGE_OVERLAY`), generic dark-navy gold-bordered CSS boxes (`AI_DARK_BOX_HUD_SLOP`), horizon perspective leaks, and CV-only fake taste passes (`UNVERIFIED_CV_ONLY`) |
 | **`FIDELITY-V52-01`** | [`north_star_fidelity_gate.py`](design_v2/verifiers/north_star_fidelity_gate.py) | Cross-track fidelity vs. `north_star_style_frame.png`: palette/exposure harmony, Track A map correlation, Track B 2.5D facet shadow contrast, and Track C automated zero-mixel block audit |
 | **`CRAFT-V46-01`** | [`craft_and_alignment_gate.py`](design_v2/verifiers/craft_and_alignment_gate.py) | Blocks renderer-only `visOffY` visual-physics desync, write-only orphaned beam emitters, player-coupled camera shake, shallow shake-only hit-feel (`>=3/5` non-shake layers), and unfulfilled copy promises |
-| **`FEEL-V53-01`** | [`vfx_and_style_gate.py`](design_v2/verifiers/vfx_and_style_gate.py) | Catches frozen-VFX hitstop anti-pattern (`HITSTOP_FREEZES_VFX`), shallow 360° dot sparks (`SHALLOW_POST_HIT_VFX`), and monotone WebAudio hits without pitch/detune variation (`MONOTONE_COMBAT_AUDIO`) |
+| **`FG-V54-01`** | [`fighting_2d_feel_probe.py`](design_v2/verifiers/fighting_2d_feel_probe.py) | 6 live deterministic Street Fighter / KOF causal proofs (`FG1` Light startup `<=4f` & `0` whiff hitstop, `FG2` 4-way RPS triangularity, `FG3` Special-cancel true combo, `FG4` Corner pushback transfer, `FG5` Just-Guard Parry / Throw Tech / `236` motion / Frame-1 Backdash, `FG6` Idle loses `<2500f`) |
+| **`FEEL-V53-01`** | [`vfx_and_style_gate.py`](design_v2/verifiers/vfx_and_style_gate.py) | Catches frozen-VFX hitstop anti-pattern (`HITSTOP_FREEZES_VFX`), shallow 360° dot sparks (`SHALLOW_POST_HIT_VFX`), and monotone WebAudio hits without pitch/detune variation (`MONOTONE_COMBAT_AUDIO`) across action/shmup/TD/`fighting_2d` |
 | **`FEEL-V42-01`** | [`game_feel_live_probe.py`](design_v2/verifiers/game_feel_live_probe.py) | Genre-routed live causal probes (`platformer_action`, `shmup_survivors`, `tower_defense`, `rhythm`, `ccg_strategy_avg`) |
 | **`REPLAY-FUZZ`** | [`deterministic_replay_fuzzer.py`](design_v2/verifiers/deterministic_replay_fuzzer.py) | Bit-exact SHA-256 deterministic replay verification + adversarial fuzzer + Delta-Debug minimal reproducer |
 | **`SELFTEST-HASH`** | [`source_bound_selftest_gate.py`](design_v2/verifiers/source_bound_selftest_gate.py) | SHA-256 playable-source-bound 3-tier solvability sweep (`Idle` loses `<2500f`, `Skilled > Weak`) |
@@ -49,7 +55,7 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (19 tests)
+# 1. Run full design_v2 regression suite (20 tests)
 cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)
@@ -74,7 +80,7 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 
 ## Repository Layout
 
-- `design_v2/` — Active `LUDUS-HARNESS v5.3` engine (genres, style archetypes, foundry, zero-CDN runtime kits, verifiers, orchestrator, specifications incl. `12_LUDUS_HARNESS_V53_POST_HIT_VFX_AND_BOOK_TRIANGULATION.md`)
+- `design_v2/` — Active `LUDUS-HARNESS v5.5` engine (6 genres incl. `fighting_2d`, style archetypes, foundry incl. `cel_spritesheet_slicer.py`, zero-CDN runtime kits, verifiers incl. `fighting_2d_feel_probe.py`, orchestrator, specs `05`–`13`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets

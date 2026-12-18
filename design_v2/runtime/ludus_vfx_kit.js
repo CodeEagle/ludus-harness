@@ -184,16 +184,18 @@
 
     function spawnHitCross(x, y, angle, options) {
       const o = options || {};
-      const life = o.life || 5;
+      const life = o.life || 6;
       push({
         kind: 'crossStar',
         x,
         y,
         angle: Number.isFinite(angle) ? angle : 0,
-        radius: o.radius || 32,
+        radius: o.radius || 44,
         points: o.points || 4,
         coreColor: o.coreColor || '#ffffff',
         accentColor: o.accentColor || '#fde047',
+        flameColor: o.flameColor || '#ef4444',
+        flameTongues: Boolean(o.flameTongues),
         life,
         maxLife: life,
       });
@@ -369,23 +371,26 @@
         tone,
       });
 
-      // Layer 2: Crisp Needle Cross-Star (always on medium+, micro on small)
+      // Layer 2: Crisp Needle Cross-Star (scale-aware + optional Street Fighter flame tongues!)
+      const fxScale = o.scale || 1.0;
       spawnHitCross(x, y, angle, {
-        radius: tier === 'kill' ? 58 : tier === 'parry' ? 52 : heavy ? 46 : tier === 'medium' ? 30 : 18,
+        radius: (tier === 'kill' ? 78 : tier === 'parry' ? 70 : heavy ? 64 : tier === 'medium' ? 40 : 24) * fxScale,
         points: tier === 'parry' || tier === 'kill' ? 6 : 4,
         coreColor: core,
         accentColor: accent,
-        life: heavy ? 6 : 4,
+        flameColor: o.flameColor || '#e11d48',
+        flameTongues: o.flameTongues != null ? Boolean(o.flameTongues) : heavy,
+        life: heavy ? 11 : 7,
       });
 
       // Layer 3: Bisecting Slash Cut-Line (medium/heavy/crit/kill)
       if (tier !== 'small') {
         spawnCutLine(x, y, angle, {
-          length: tier === 'kill' ? 168 : heavy ? 132 : 84,
-          thickness: tier === 'kill' ? 10 : heavy ? 7.5 : 4.5,
+          length: (tier === 'kill' ? 180 : heavy ? 144 : 92) * fxScale,
+          thickness: (tier === 'kill' ? 11 : heavy ? 8.5 : 5.0) * fxScale,
           coreColor: core,
           accentColor: accent,
-          life: heavy ? 8 : 6,
+          life: heavy ? 11 : 8,
         });
       }
 
@@ -648,6 +653,27 @@
               ctx.closePath();
               ctx.fill();
             };
+            // Optional Street Fighter / Guilty Gear jagged cel flame tongues behind cross-star!
+            if (p.flameTongues) {
+              ctx.globalCompositeOperation = 'source-over';
+              ctx.globalAlpha = u * 0.92;
+              const tongues = 6;
+              for (let t = 0; t < tongues; t++) {
+                const a = (Math.PI * 2 * t) / tongues + 0.42;
+                const len = outerR * (0.95 + (t % 2) * 0.34);
+                const w = outerR * 0.14;
+                ctx.save();
+                ctx.rotate(a);
+                ctx.fillStyle = p.flameColor;
+                ctx.beginPath();
+                ctx.moveTo(innerR, -w * 0.5);
+                ctx.quadraticCurveTo(len * 0.55, -w * 1.1, len, 0);
+                ctx.quadraticCurveTo(len * 0.55, w * 1.1, innerR, w * 0.5);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+              }
+            }
             // Bruce Block Contrast Halo: thin dark ink silhouette ensures razor pop on sunlit bright floors!
             drawStar(outerR * 1.12, innerR * 1.95, 'rgba(18, 14, 26, 0.72)', u * 0.82, 'source-over');
             drawStar(outerR, innerR * 1.4, p.accentColor, u * 0.96, 'source-over');

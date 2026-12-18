@@ -1,0 +1,109 @@
+{
+  "genre_id": "fighting_2d",
+  "display_name": "2D Side-View Fighting (Street Fighter / KOF / Guilty Gear)",
+  "version": "5.5",
+  "sim_core_contract": {
+    "exports": ["MOVES", "STAGE_W", "STAGE_H", "GROUND_Y", "createMatch", "getHurtbox", "getActiveHitbox"],
+    "createMatch_options": {
+      "seed": "number",
+      "aiEnabled": "boolean",
+      "aiDifficulty": "'weak' | 'normal' | 'skilled'",
+      "skipIntro": "boolean"
+    },
+    "step_signature": "match.step(p1Input, p2Input) -> Event[]",
+    "input_keys": ["mx", "down", "jump", "dash", "lp", "hp", "throwBtn", "wave", "upper", "superArt"],
+    "required_event_types": [
+      "hit_confirm",
+      "hit_blocked",
+      "hit_parried",
+      "throw_tech",
+      "guard_break",
+      "projectile_spawn",
+      "super_flash",
+      "dash",
+      "negative_feedback",
+      "ko"
+    ],
+    "state_invariants": {
+      "stage_bounds_x": [110, 1175],
+      "fighter_fields": ["x", "y", "hp", "maxHp", "ghostHp", "guardMeter", "superMeter", "invulnFrames", "state", "facing", "comboCount"],
+      "match_end_state": "phase === 'match_over' && (winnerId === 'p1' || winnerId === 'p2')"
+    }
+  },
+  "foundry_tools": [
+    "foundry/cel_spritesheet_slicer.py"
+  ],
+  "canonical_references": [
+    "Street Fighter III: 3rd Strike",
+    "Street Fighter Alpha 3",
+    "The King of Fighters XIII",
+    "Guilty Gear -Strive-"
+  ],
+  "book_axioms": {
+    "swink_game_feel": "Light attack startup <= 4f (66ms, golden <= 3f/50ms); >= 5f (83-100ms) input buffer; non-Newtonian faster fall gravity; Frame-1 dash impulse.",
+    "cooper_game_anim": "Explicit Startup / Active / Recovery / Hitstun / Blockstun frame data; zero hitstop on whiff; special/chain cancels allowed ONLY on hit or block; hitbox coordinates locked 1:1 to visual fist/foot strike height.",
+    "williams_animator": "Pure Contact Frame before squash/recoil; alternating perpendicular hitstop tremor (-1)^k A0 gamma^k; dynamic cloth/headband/scarf follow-through.",
+    "sylvester_designing_games": "Strict RPS Triangularity (Strike > Throw > Block > Strike + High/Low mixup: Low beats Stand Block, Overhead beats Crouch Block); Just-Guard Parry & Throw Tech Yomi counterplay; corner pushback transfers to attacker.",
+    "anthropy_clark": "Robust negative feedback on Guard (cyan-gold guard spark + metallic clang + blockstun) and insufficient meter (reject ting + callout); hybrid Classic motion (236/623) + Modern 1-button accessibility.",
+    "gilland_and_block": "60-30-10 twilight/editorial calm stage backdrop; fighting-scale cross-star + jagged flame tongues rendered ABOVE both fighters; 5 distinct audiovisual signatures (Hit / Block / Parry / Counter / Super)."
+  },
+  "recommended_style_archetype": "graphic_cel_editorial",
+  "recommended_visual_track": "layout_guided_painted",
+  "mandatory_mechanics": {
+    "light_startup_max_frames": 4,
+    "input_buffer_min_frames": 5,
+    "rps_triangularity": [
+      "stand_block_blocks_mid_and_overhead",
+      "throw_beats_block",
+      "low_beats_stand_block",
+      "crouch_block_blocks_low"
+    ],
+    "yomi_counterplay": [
+      "special_cancel_on_hit_or_block_only",
+      "just_guard_parry_or_throw_tech",
+      "corner_pushback_transfer",
+      "best_of_3_rounds_with_timer_and_super_meter"
+    ],
+    "five_distinct_combat_signatures": [
+      "hit_confirm",
+      "hit_blocked",
+      "hit_parried",
+      "counter_hit",
+      "super_flash"
+    ]
+  },
+  "visual_and_craft_invariants": {
+    "stage_floor_band_bottom_pct": [18, 28],
+    "fighter_standing_height_pct": [42, 54],
+    "hurtbox_to_visual_height_ratio": [0.78, 1.05],
+    "forbid_capsule_puppet_on_painted_stage": true,
+    "require_multi_pose_spritesheet_min_poses": 4,
+    "hitspark_z_order": "ABOVE_ALL_FIGHTERS",
+    "hitspark_heavy_radius_px_min": 60,
+    "hit_flash_alpha_cap": 0.48,
+    "use_silhouette_cast_shadow": true,
+    "hud_layout": "top_angled_twin_hp_with_ghost_hp_and_center_99_timer_plus_bottom_corner_super_meters",
+    "zero_overlap_onboarding_tip": true
+  },
+  "runtime_kits_required": [
+    "runtime/ludus_game_feel_kit.js",
+    "runtime/ludus_vfx_kit.js",
+    "runtime/ludus_audio_feel_kit.js",
+    "runtime/ludus_diorama_lighting_kit.js"
+  ],
+  "live_feel_probes": [
+    "FG1_LIGHT_STARTUP_AND_NO_WHIFF_HITSTOP",
+    "FG2_RPS_TRIANGULARITY_AND_HIGH_LOW",
+    "FG3_SPECIAL_CANCEL_TRUE_COMBO",
+    "FG4_CORNER_PUSHBACK_TRANSFER",
+    "FG5_PARRY_THROW_TECH_AND_MOTION_INPUT",
+    "FG6_IDLE_LOSES_SOLVABILITY"
+  ],
+  "forbidden_words_in_prompts": [
+    "tower defense",
+    "build pad",
+    "lane wave",
+    "platformer coyote",
+    "shmup bullet curtain"
+  ]
+}

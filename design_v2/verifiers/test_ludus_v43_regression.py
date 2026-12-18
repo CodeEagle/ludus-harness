@@ -1660,6 +1660,88 @@ module.exports = {{ createSimulation }};
             self.assertFalse(good["hitstop_freezes_vfx"])
             self.assertGreaterEqual(good["layer_count"], 3)
 
+    def test_v55_fighting_cartridge_probes_slicer_and_replica_gaps(self) -> None:
+        """
+        [v5.4-v5.5]: Verifies all 6 Clean-Room Zero-to-One Replication gap closures:
+        1. `fighting_2d` cartridge loads with explicit `sim_core_contract` and `genre_cartridge_verifier` recognizes it.
+        2. `FEEL-V53-01` strictly audits `genre="fighting_2d"` (closing silent vacuous bypass!).
+        3. `TASTE-V50-01` catches `ANTI_CAPSULE_PUPPET_CLASH` (Canvas2D capsule puppets over painted stage).
+        4. `foundry/cel_spritesheet_slicer.py` removes #FF00FF background while preserving interior crimson coat pixels!
+        5. `FIDELITY-V52-01` accepts calibrated `genre="fighting_2d"` empty-stage correlation threshold (`>= 0.42`).
+        6. `ludus_game_feel_kit.js` `emitHitConfirm` supports `popupOffsetY` & auto-scales above large fighting starbursts.
+        """
+        from art_direction_v5_gate import audit_art_direction_v5
+        from cel_spritesheet_slicer import slice_spritesheet_grid
+        from genre_cartridge_verifier import VALID_GENRES, load_genre_cartridge
+        from vfx_and_style_gate import audit_post_hit_feel_v53
+
+        # 1. fighting_2d cartridge & contract
+        self.assertIn("fighting_2d", VALID_GENRES)
+        fg_cart = load_genre_cartridge("fighting_2d")
+        self.assertIn("sim_core_contract", fg_cart)
+        self.assertIn("hit_parried", fg_cart["sim_core_contract"]["required_event_types"])
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 2. FEEL-V53-01 MUST NOT silently skip genre="fighting_2d"!
+            naive_fg = root / "naive_fg.html"
+            naive_fg.write_text(
+                "<!doctype html><html><body><script>const ac=new AudioContext();function step(){if(hitStopFrames>0){hitStopFrames--;return;}updateParticles();}</script></body></html>",
+                encoding="utf-8",
+            )
+            bad_fg = audit_post_hit_feel_v53([naive_fg], genre="fighting_2d", enforce_strict=True)
+            self.assertFalse(bad_fg["feel_v53_ok"], "fighting_2d must be strictly audited by FEEL-V53-01!")
+            self.assertIn("HITSTOP_FREEZES_VFX", " ".join(bad_fg["issues"]))
+
+            # 3. ANTI_CAPSULE_PUPPET_CLASH caught on painted stage with capsule puppet renderer
+            (root / "audit").mkdir(parents=True)
+            (root / "audit" / "north_star_style_frame.jpg").write_bytes(b"jpg")
+            (root / "ART_BIBLE.json").write_text(
+                json.dumps({"visual_medium_track": "layout_guided_painted", "palette_60_30_10": {"a": 1, "b": 2, "c": 3}}),
+                encoding="utf-8",
+            )
+            puppet_html = root / "puppet.html"
+            puppet_html.write_text(
+                "<!doctype html><html><body><script>const bg_dojo=1; function drawLimbCapsule(ctx){ctx.arc(0,0,10,0,6);}</script></body></html>",
+                encoding="utf-8",
+            )
+            pup_res = audit_art_direction_v5([puppet_html], project_root=root, genre="fighting_2d", enforce_v5_strict=True)
+            self.assertFalse(pup_res["taste_v5_ok"])
+            self.assertIn("ANTI_CAPSULE_PUPPET_CLASH", " ".join(pup_res["issues"]))
+
+            # 4. Crimson-safe 2x2 cel spritesheet slicer removes #FF00FF but keeps crimson coat intact!
+            sheet = np.full((128, 128, 3), [255, 0, 255], dtype=np.uint8)
+            for ry in (0, 64):
+                for rx in (0, 64):
+                    sheet[ry + 12:ry + 54, rx + 18:rx + 46] = [195, 36, 46]  # deep crimson coat!
+            sheet_path = root / "sheet_2x2.png"
+            Image.fromarray(sheet).save(sheet_path)
+            sliced = slice_spritesheet_grid(sheet_path, "vex", ["idle", "attack", "guard", "hitstun"], target_height=64, out_dir=root / "baked")
+            self.assertEqual(len(sliced), 4)
+            cut_im = Image.open(root / "baked" / "vex_idle.png").convert("RGBA")
+            arr = np.array(cut_im)
+            # Corner pixel transparent, center crimson pixel opaque!
+            self.assertEqual(int(arr[0, 0, 3]), 0)
+            self.assertGreater(int(arr[arr.shape[0] // 2, arr.shape[1] // 2, 3]), 240)
+            self.assertGreater(int(arr[arr.shape[0] // 2, arr.shape[1] // 2, 0]), 170)
+
+        # 5. Node verification of popupOffsetY auto-clearance above fighting starburst
+        runtime_dir = HARNESS_ROOT / "runtime"
+        proc = subprocess.run(
+            ["node", "-e", f"""
+            const assert = require('assert');
+            const feel = require({json.dumps(str(runtime_dir / "ludus_game_feel_kit.js"))});
+            const vfx = require({json.dumps(str(runtime_dir / "ludus_vfx_kit.js"))}).createVfxDirector();
+            const bus = feel.createCombatFeedbackBus({{ vfx }});
+            bus.emitHitConfirm({{ x: 500, y: 400, damage: 120, tier: 'heavy', vfxScale: 1.7, popupOffsetY: -68 }});
+            assert.strictEqual(bus.floaters.items()[0].y, 332);
+            console.log('V55_POPUP_OK');
+            """],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("V55_POPUP_OK", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

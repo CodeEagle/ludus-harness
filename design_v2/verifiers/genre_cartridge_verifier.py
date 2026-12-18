@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional
 HARNESS_ROOT = Path(__file__).resolve().parent.parent
 GENRES_DIR = HARNESS_ROOT / "genres"
 
-VALID_GENRES = ("rhythm", "platformer_action", "shmup_survivors", "ccg_strategy_avg", "tower_defense")
+VALID_GENRES = ("rhythm", "platformer_action", "shmup_survivors", "ccg_strategy_avg", "tower_defense", "fighting_2d")
 
 
 def load_genre_cartridge(genre_id: str) -> Dict[str, Any]:
@@ -67,12 +67,14 @@ def detect_project_genre(project_root: Optional[Path], combined_source: str) -> 
     plat_hits = len(set(re.findall(r"\b(platformer|metroidvania|ledgegrab|walljump|groundcheck|jumpbuffer)\b", low)))
     shmup_hits = len(set(re.findall(r"\b(orbital_blade|danmaku|bullethell|bullet_pool|enemywaves|hordesurvivor)\b", low)))
     td_hits = len(set(re.findall(r"\b(build_pads|buildpads|path_waypoints|tower_archetypes|placeTower|upgradeTower|sellTower|tower_defense)\b", low)))
+    fg_hits = len(set(re.findall(r"\b(hitstun|blockstun|throw_tech|throwtech|guardmeter|supermeter|pushboxes|fighting_2d|hadou|shoryu)\b", low)))
 
     scores = {
         "rhythm": rhythm_hits,
         "ccg_strategy_avg": ccg_hits,
         "platformer_action": plat_hits,
         "tower_defense": td_hits,
+        "fighting_2d": fg_hits,
         "shmup_survivors": max(1, shmup_hits),
     }
     best_genre = max(scores, key=lambda g: scores[g])

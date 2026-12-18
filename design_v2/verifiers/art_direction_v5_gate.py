@@ -40,6 +40,14 @@ AI_DARK_BOX_HUD_RE = re.compile(
     r"border\s*:\s*1\.?\d*px\s+solid\s+#(?:c99b44|c9a45c|f2c14e|3fe0d0|b88b4a)[\s\S]{0,260}?clip-path\s*:\s*polygon\([^)]+\))",
     re.IGNORECASE,
 )
+CAPSULE_PUPPET_RE = re.compile(
+    r"(?:drawLimbCapsule|drawStickFighter|drawCapsuleFighter)[\s\S]{0,600}?(?:ctx\.arc|ctx\.ellipse)",
+    re.IGNORECASE,
+)
+MULTI_POSE_SPRITE_RE = re.compile(
+    r"(?:_idle|_attack|_guard|_hitstun|hero_run_|spritesheet|LUDUS_FIGHTER_SPRITES|LUDUS_BAKED_ASSETS)",
+    re.IGNORECASE,
+)
 
 
 def _load_art_bible(project_root: Optional[Path]) -> Dict[str, Any]:
@@ -99,10 +107,21 @@ def audit_art_direction_v5(
 
     franken_road = bool(has_painted_bg and track == "layout_guided_painted" and FRANKEN_ROAD_STROKE_RE.search(combined_js))
     franken_pads = bool(has_painted_bg and track == "layout_guided_painted" and FRANKEN_PAD_OVAL_RE.search(combined_js))
+    capsule_puppet_clash = bool(
+        has_painted_bg
+        and track == "layout_guided_painted"
+        and CAPSULE_PUPPET_RE.search(combined_js)
+        and not MULTI_POSE_SPRITE_RE.search(combined_js)
+    )
     ai_box_hud = bool(AI_DARK_BOX_HUD_RE.search(combined_css))
 
-    north_star_path = (project_root / "audit" / "north_star_style_frame.png") if project_root else None
-    has_north_star = bool(north_star_path and north_star_path.is_file())
+    has_north_star = bool(
+        project_root
+        and (
+            (project_root / "audit" / "north_star_style_frame.png").is_file()
+            or (project_root / "audit" / "north_star_style_frame.jpg").is_file()
+        )
+    )
     has_60_30_10 = isinstance(bible.get("palette_60_30_10"), dict) and len(bible.get("palette_60_30_10") or {}) >= 3
     cam_pitch = bible.get("camera_pitch_deg")
     if cam_pitch is None and isinstance(bible.get("camera"), dict):
@@ -129,6 +148,13 @@ def audit_art_direction_v5(
         msg = (
             "AI_DARK_BOX_HUD_SLOP: detected generic dark chamfered `clip-path: polygon(...)` + thin gold/cyan border CSS cards; "
             "replace with frameless floating editorial glyphs (<= 6% screen area) per v5.0 Taste Constitution."
+        )
+        (issues if enforce_v5_strict else warnings).append(msg)
+
+    if capsule_puppet_clash:
+        msg = (
+            "ANTI_CAPSULE_PUPPET_CLASH: detected procedural Canvas2D capsule/stick-figure fighters drawn over a hand-painted "
+            "raster backdrop without reference-anchored multi-pose spritesheets; bake 2x2 chroma-key cel spritesheets anchored to North-Star."
         )
         (issues if enforce_v5_strict else warnings).append(msg)
 

@@ -151,7 +151,7 @@ def audit_post_hit_feel_v53(
     issues: List[str] = []
     warnings: List[str] = []
 
-    combat_genre = genre in {"platformer_action", "shmup_survivors", "tower_defense", "auto"}
+    combat_genre = genre in {"platformer_action", "shmup_survivors", "tower_defense", "fighting_2d", "auto"}
     if not combined_js.strip() or not combat_genre:
         return {
             "feel_v53_ok": True,
