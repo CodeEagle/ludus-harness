@@ -142,10 +142,11 @@ def extract_visual_signature(path: Path) -> Dict[str, float]:
     sharp_bot = _laplacian_var(y[int(h * 0.84) :, :])
     dof_ratio = sharp_mid / max(0.5 * (sharp_top + sharp_bot), 1e-6)
 
-    # Native-resolution center focus energy (catches blurry mobile downscaling!)
+    # Native-resolution center focus energy & lower-mid ground HF noise (catches stone aliasing/moire!)
     nat_y = _load_native_luma(path)
     nh, nw = nat_y.shape
     nat_focus = _laplacian_var(nat_y[int(nh * 0.32) : int(nh * 0.70), int(nw * 0.18) : int(nw * 0.82)])
+    ground_hf = _laplacian_var(y[int(h * 0.52) : int(h * 0.82), int(w * 0.15) : int(w * 0.85)])
 
     p10, p90 = np.percentile(y, [10, 90])
     warm_bias = float(np.mean(rgb[..., 0] - rgb[..., 2]))
@@ -164,6 +165,7 @@ def extract_visual_signature(path: Path) -> Dict[str, float]:
         "highlight_clip_pct": round(float(np.mean(y > 0.95)) * 100.0, 2),
         "sky_fraction": _estimate_sky_fraction(rgb),
         "native_focus_energy": round(nat_focus * 1000.0, 3),
+        "ground_hf_noise": round(ground_hf * 1000.0, 3),
     }
 
 
@@ -294,6 +296,17 @@ def compare_to_reference(
             f"DoF center-vs-edge sharpness={live_sig['dof_sharpness_ratio']:.2f} vs ref={ref_sig['dof_sharpness_ratio']:.2f} (use resolution-independent golden-angle tilt-shift blur).",
         )
 
+    # v7.7: Ground high-frequency texture aliasing/noise ratio (catches salt-and-pepper stone aliasing!)
+    ground_hf_ratio = round(live_sig["ground_hf_noise"] / max(ref_sig["ground_hf_noise"], 0.05), 3)
+    if ground_hf_ratio > 1.85:
+        penalize(
+            "GROUND_ALIASING_NOISE_GAP",
+            ground_hf_ratio - 1.85,
+            0.35,
+            14.0,
+            f"Ground HF noise is {ground_hf_ratio:.2f}x reference (>1.85x; enable mipmaps+anisotropic filtering, reduce stone seam contrast, and cap normal_scale <= 0.45).",
+        )
+
     # v7.6: Optional Mobile-vs-Desktop native focal sharpness parity guard
     mobile_focus_ratio = None
     if desktop_live_path is not None and desktop_live_path.is_file():
@@ -346,6 +359,7 @@ def compare_to_reference(
         "parity_ok": passed,
         "layout_ssim": layout_ssim,
         "hue_emd": hue_emd,
+        "ground_hf_ratio": ground_hf_ratio,
         "mobile_focus_ratio": mobile_focus_ratio,
         "ref_signature": ref_sig,
         "live_signature": live_sig,

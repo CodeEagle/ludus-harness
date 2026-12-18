@@ -31,42 +31,64 @@ def _parse_out_dir() -> Path:
     return Path.cwd()
 
 
-def _make_stratified_rock_image(name: str, out_path: Path, size: int = 256, dark_mode: bool = False) -> bpy.types.Image:
-    """Generates a quantized 14-color stratified pixel-art cavern rock texture (ZERO brick grid!)."""
+def _make_stratified_rock_image(name: str, out_path: Path, size: int = 512, dark_mode: bool = False) -> bpy.types.Image:
+    """Generates a crisp quantized 16-color pixel-art carved cavern cliff texture (vertical crags + stepped ledges, ZERO blurry blobs!)."""
     img = bpy.data.images.new(name, width=size, height=size, alpha=False)
     pixels = [0.0] * (size * size * 4)
 
     # Muted cool slate-blue/charcoal rock strata palette (quantized Octopath cavern gamut)
     if dark_mode:
         palette = [
-            (0.05, 0.07, 0.09), (0.07, 0.09, 0.12), (0.09, 0.12, 0.16),
-            (0.11, 0.15, 0.19), (0.14, 0.18, 0.23), (0.17, 0.22, 0.27),
+            (0.05, 0.07, 0.10), (0.07, 0.10, 0.14), (0.09, 0.13, 0.18),
+            (0.12, 0.16, 0.22), (0.15, 0.20, 0.26), (0.19, 0.24, 0.31),
         ]
     else:
-        # Deep moody Octopath cavern rock palette (value 0.08..0.34, vertical + horizontal carved rock fractures — ZERO zebra bands!)
+        # Deep moody Octopath cavern cliff palette (dark blue-charcoal recesses -> warm-slate chiseled rock tops!)
         palette = [
-            (0.06, 0.09, 0.12), (0.08, 0.12, 0.16), (0.10, 0.15, 0.20),
-            (0.13, 0.18, 0.24), (0.16, 0.22, 0.28), (0.19, 0.26, 0.33),
-            (0.22, 0.30, 0.37), (0.26, 0.34, 0.41), (0.30, 0.38, 0.45),
-            (0.34, 0.41, 0.48), (0.24, 0.28, 0.30), (0.15, 0.19, 0.22),
+            (0.04, 0.06, 0.09), (0.06, 0.09, 0.13), (0.08, 0.12, 0.17), (0.10, 0.15, 0.20),
+            (0.13, 0.18, 0.24), (0.16, 0.21, 0.27), (0.19, 0.24, 0.30), (0.22, 0.27, 0.33),
+            (0.25, 0.30, 0.35), (0.29, 0.33, 0.37), (0.33, 0.36, 0.39), (0.37, 0.39, 0.41),
+            (0.40, 0.41, 0.42), (0.24, 0.26, 0.29), (0.17, 0.20, 0.24), (0.12, 0.15, 0.19),
         ]
 
+    # Pixel-art grid resolution (256x256 crisp texels on 512x512 -> 2x2 sharp pixel clusters, zero Minecraft-block magnification)
+    grid = max(128, size // 2)
     n_pal = len(palette)
+    # Periodic (seamless toroidal) sampling coordinates so wall UVs wrap with ZERO seam!
+    two_pi = math.tau
     for y in range(size):
-        v = y / float(size)
+        gy = (y * grid) // size
+        v = gy / float(grid)
+        ang_v = v * two_pi
         for x in range(size):
-            u = x / float(size)
-            pu = math.floor(u * 128.0) / 128.0
-            pv = math.floor(v * 128.0) / 128.0
-            # Vertical carved cavern flutes + craggy multi-scale rock fractures + subtle horizontal strata
-            v_flute = noise.fractal(Vector((pu * 14.0, pv * 4.5, 1.3)), 0.7, 2.1, 4) * 0.5 + 0.5
-            crag = noise.fractal(Vector((pu * 6.5, pv * 6.5, 3.1)), 0.65, 2.2, 4) * 0.5 + 0.5
-            strata = math.sin(pv * 18.0 + noise.noise(Vector((pu * 5.0, pv * 3.0, 0.4))) * 2.5) * 0.5 + 0.5
-            crevice = abs(noise.noise(Vector((pu * 16.0, pv * 8.0, 2.7))))
-            val = 0.44 * v_flute + 0.38 * crag + 0.18 * strata - 0.28 * (1.0 - min(1.0, crevice * 2.6))
-            val = max(0.0, min(0.999, val))
-            idx = int(val * n_pal)
-            r, g, b = palette[idx]
+            gx = (x * grid) // size
+            u = gx / float(grid)
+            ang_u = u * two_pi
+            # Seamless 3D torus embedding for continuous rock grain
+            tx = math.cos(ang_u) * 1.4
+            ty = math.sin(ang_u) * 1.4
+            tz = math.cos(ang_v) * 1.4
+            tw = math.sin(ang_v) * 1.4
+
+            # Organic multi-scale fractured cavern rock crags (ZERO regular sinusoidal waves!)
+            flute_main = noise.fractal(Vector((tx * 3.8 + 1.1, ty * 3.8, tz * 0.85 + tw * 0.65)), 0.72, 2.15, 4) * 0.5 + 0.5
+            flute_fine = noise.noise(Vector((tx * 9.5 + 4.2, ty * 9.5, tz * 2.4))) * 0.5 + 0.5
+            # Irregular broken limestone strata outcrops (multi-frequency, non-periodic!)
+            rock_block = noise.fractal(Vector((tx * 2.4 + 3.1, ty * 2.4, tz * 4.2 + tw * 3.6)), 0.65, 2.2, 4)
+            outcrop_lip = max(0.0, rock_block - 0.18) * 0.55 - max(0.0, -0.22 - rock_block) * 0.65
+            crag = noise.fractal(Vector((tx * 3.0 + 7.1, ty * 3.0 + 3.4, tz * 2.8 + tw * 2.1)), 0.68, 2.1, 4) * 0.5 + 0.5
+            # Deep organic rock fractures via ridged multifractal abs(noise)
+            ridge_v = abs(noise.noise(Vector((tx * 4.2 + 5.7, ty * 4.2, tz * 1.4 + 0.8))))
+            ridge_h = abs(noise.noise(Vector((tx * 1.9 + 2.1, ty * 1.9, tz * 5.2 + 3.3))))
+            fissure_cut = -0.32 * max(0.0, 1.0 - min(ridge_v, ridge_h * 1.15) * 4.5)
+
+            val = 0.32 * flute_main + 0.16 * flute_fine + 0.36 * crag + 0.16 + outcrop_lip + fissure_cut
+            bayer = ((gx & 1) * 2 + (gy & 1) - 1.5) * 0.015
+            val = max(0.0, min(0.999, val + bayer))
+            idx = int(val * (n_pal - 3))
+            if min(ridge_v, ridge_h) < 0.12 and not dark_mode:
+                idx = max(0, idx - 2)
+            r, g, b = palette[min(n_pal - 1, max(0, idx))]
             off = (y * size + x) * 4
             pixels[off] = r
             pixels[off + 1] = g
@@ -93,7 +115,7 @@ def _make_rock_material(name: str, img: bpy.types.Image, roughness: float = 0.94
         bsdf.inputs["Specular IOR Level"].default_value = 0.08
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = img
-    tex.interpolation = "Closest"
+    tex.interpolation = "Linear"
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
@@ -106,7 +128,7 @@ def _clear_scene() -> None:
 def build_cavern_wall(out_dir: Path) -> Path:
     _clear_scene()
     tex_path = out_dir / "hd2d_cavern_rock_strata.png"
-    rock_img = _make_stratified_rock_image("CavernRockStrata", tex_path, size=256, dark_mode=False)
+    rock_img = _make_stratified_rock_image("CavernRockStrata", tex_path, size=512, dark_mode=False)
     rock_mat = _make_rock_material("CavernRockMat", rock_img, roughness=0.95)
 
     # Create sculpted curved/stepped organic cavern cliff backdrop (width 28m, height 11m)
@@ -159,7 +181,7 @@ def build_cavern_wall(out_dir: Path) -> Path:
             f.smooth = False  # Crisp faceted chiseled HD-2D rock planes!
             for loop in f.loops:
                 co = loop.vert.co
-                loop[uv_layer].uv = (co.x * 0.14, co.z * 0.20)
+                loop[uv_layer].uv = (co.x * 0.26, co.z * 0.34)
 
     bm.to_mesh(mesh)
     bm.free()
@@ -215,7 +237,7 @@ def _add_craggy_stalactite(bm: bmesh.types.BMesh, uv_layer, base_pos: Vector, ra
 def build_cavern_stalactites(out_dir: Path) -> Path:
     _clear_scene()
     tex_path = out_dir / "hd2d_cavern_stalactite_dark.png"
-    dark_img = _make_stratified_rock_image("CavernStalactiteDark", tex_path, size=128, dark_mode=True)
+    dark_img = _make_stratified_rock_image("CavernStalactiteDark", tex_path, size=256, dark_mode=True)
     dark_mat = _make_rock_material("CavernStalactiteMat", dark_img, roughness=0.96)
 
     mesh = bpy.data.meshes.new("CavernStalactiteCurtainsMesh")

@@ -52,3 +52,17 @@
   - **Ban Ant-Sized Portrait UI**: Never let `canvas_items` + `expand` shrink a `1920×1080` layout to `0.20×` on a `390×844` portrait phone; dynamically scale `root.content_scale_factor` (`~2.4×` portrait, `~1.5×` mobile landscape) on `size_changed`, clamp modal widths to `min(vp_w - 28, max_w)`, widen camera FOV in portrait, and serve `.wasm`/`.pck` with `gzip` + `ETag` (`3×` faster mobile load).
 - **Cross-Renderer Early-Discard WebGL2 Tilt-Shift Miniature Bokeh Lens (`HD2D-TILTSHIFT-WEB-01`, v7.5)**:
   - Godot 4 WebGL2 Compatibility ignores Forward+ `CameraAttributesPractical` hardware DoF. Always mount a SINGLE-PASS `CanvasLayer(layer = 0)` screen-space tilt-shift bokeh pass (`runtime/godot/tilt_shift_dof.gdshader` + `hd2d_tilt_shift_lens.gd`) strictly below all UI (`layer >= 1`) that immediately executes `discard;` across the entire center 50% focal band — guaranteeing **100% untouched razor-sharp center pixels**, **only 1 framebuffer copy per frame**, and smooth 1-ring (mobile) / 2-ring (desktop) hexagonal bokeh on the top skyline & bottom foreground!
+
+---
+
+## 5. `HD2D-MAT-01b` & `HD2D-TEX-AA-01` — Anti-Aliased Oblique 3D Environment Textures (v7.7)
+- **Strict Split Between 2D/Sprite3D Characters vs Oblique 3D Environments**:
+  - **`HD2D-MAT-01a` (Sprite3D / CanvasItem UI)**: Characters, portraits, and crisp 2D UI keep `TEXTURE_FILTER_NEAREST` so silhouette pixel edges remain razor-sharp.
+  - **`HD2D-MAT-01b` (3D Ground, Walls, Roofs & Diorama Meshes)**: NEVER apply bare `BaseMaterial3D.TEXTURE_FILTER_NEAREST` without mipmaps on oblique 3D planes (at `-16°..-30°` telephoto pitch, 1 screen pixel spans `1.5–3.0` ground texels, causing violent stair-step jaggedness and shimmering!). Always use `BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC` (or `TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC`) on `StandardMaterial3D` environment surfaces.
+- **Mipmaps, 8× Anisotropy & Specular/Normal Aliasing Bounds (`HD2D-TEX-AA-01`)**:
+  - **Import Mipmaps Required**: Every 3D environment texture `.png.import` under `assets/textures/` and `assets/models/` (excluding `sprites/`, `portraits/`, `ui/`) MUST set `mipmaps/generate=true`, normal maps `compress/normal_map=1`, and roughness maps `roughness/mode=2` with `roughness/src_normal` linked.
+  - **Project Anisotropy & AA**: Set `textures/default_filters/anisotropic_filtering_level=3` (8×), `anti_aliasing/quality/screen_space_aa=1` (FXAA), `anti_aliasing/quality/use_taa=true` (Desktop), and `anti_aliasing/quality/msaa_3d.web=1` in `project.godot`.
+  - **Zero Specular / Normal Sparkle**: Never clamp `normal_scale` upward (`maxf(>=1.0, normal_scale)` is banned); cap `normal_scale <= 0.45` (disable normal maps on WebGL2 ground), cap `metallic_specular <= 0.14`, keep `adjustment_contrast <= 1.00`, and `ssao_intensity <= 0.85`.
+- **Figure-Ground Texture Discipline & Texel-Density Alignment**:
+  - **Low-Contrast Ground Mortar**: Cobblestone/flagstone ground textures MUST keep mortar seams at `72–82%` of stone face brightness (`<= 25%` contrast — zero `#000` black lines or 1px white bevel highlights), matching `~64 px/m` character sprite texel density.
+  - **Arena Floor Separation**: Combat arenas require dedicated calm organic ground (dusty packed earth / worn sandstone, zero high-contrast brick/maze grids) so sprites and shadows read cleanly; `hd2d_visual_parity_loop.py` enforces `GROUND_ALIASING_NOISE_GAP` whenever lower-mid playfield high-frequency noise exceeds `1.85×` reference.

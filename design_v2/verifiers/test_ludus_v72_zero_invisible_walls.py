@@ -114,6 +114,31 @@ class TestLudusV72ZeroInvisibleWalls(unittest.TestCase):
             self.assertTrue(good["has_web_wav_fast_path"])
             self.assertFalse(any("HD2D_WEB_AUDIO_GENERATOR_STALL" in w for w in good["warnings"]))
 
+    def test_v77_env_texture_aliasing_gate_catches_bare_nearest_and_missing_mips(self) -> None:
+        """Verifies HD2D-MAT-01b & HD2D-TEX-AA-01 catch bare 3D NEAREST, mipmaps=false & normal floor bug."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = root / "godot_project"
+            (gp / "scripts").mkdir(parents=True)
+            (gp / "assets" / "textures" / "hd2d").mkdir(parents=True)
+            (gp / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+            (gp / "scripts" / "mat.gd").write_text(
+                "extends RefCounted\nfunc f():\n\tvar mat := StandardMaterial3D.new()\n"
+                "\tmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST\n"
+                "\tmat.normal_scale = maxf(1.25, mat.normal_scale)\n",
+                encoding="utf-8",
+            )
+            (gp / "assets" / "textures" / "hd2d" / "px_stone.png.import").write_text(
+                "[params]\nmipmaps/generate=false\n", encoding="utf-8"
+            )
+            bad = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_env_tex_aa"])
+            warn_str = "\n".join(bad["warnings"])
+            self.assertIn("HD2D_ENV_NEAREST_NO_MIPMAP", warn_str)
+            self.assertIn("HD2D_TEX_MIPMAP_OFF", warn_str)
+            self.assertIn("HD2D_TEX_NO_ANISOTROPY", warn_str)
+            self.assertIn("HD2D_PBR_NORMAL_FLOOR_BUG", warn_str)
+
 
 if __name__ == "__main__":
     unittest.main()
