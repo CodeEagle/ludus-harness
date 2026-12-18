@@ -151,8 +151,15 @@ def audit_post_hit_feel_v53(
     issues: List[str] = []
     warnings: List[str] = []
 
-    combat_genre = genre in {"platformer_action", "shmup_survivors", "tower_defense", "fighting_2d", "auto"}
-    if not combined_js.strip() or not combat_genre:
+    # Universal signal-driven gating (never silently skip unknown/future action genres via a hardcoded whitelist!)
+    non_realtime_combat_genres = {"rhythm", "ccg_strategy_avg", "puzzle", "visual_novel"}
+    has_combat_signals = bool(
+        re.search(r"\b(hitStop|hitPause|takeDamage|dealDamage|hurtbox|hitbox|attack|enemy|boss|projectile|hp\s*-=)\b", combined_js, re.IGNORECASE)
+    )
+    should_audit = bool(combined_js.strip()) and (
+        genre not in non_realtime_combat_genres or has_combat_signals
+    )
+    if not should_audit:
         return {
             "feel_v53_ok": True,
             "genre": genre,

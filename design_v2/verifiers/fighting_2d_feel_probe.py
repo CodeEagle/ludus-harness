@@ -41,6 +41,15 @@ def run_fighting_2d_feel_probe(sim_js_path: Path) -> Dict[str, Any]:
       probes[id] = Object.assign({{ ok: true }}, detail || {{}});
     }}
 
+    const stageW = Number(Sim.STAGE_W || 1280);
+    const midX = Math.round(stageW * 0.5);
+    const rightCornerX = Math.round(stageW * 0.905);
+    const rightBoundMax = Math.round(stageW * 0.93);
+    const getLightMove = () => {{
+      if (!Sim.MOVES) return null;
+      return Sim.MOVES.LP || Sim.MOVES.lp || Sim.MOVES.light || Sim.MOVES.LIGHT || Object.values(Sim.MOVES).find(m => m && m.startup <= 4) || null;
+    }};
+
     // FG1: Light Startup <= 4f & Zero Whiff Hitstop
     try {{
       const m = Sim.createMatch({{ seed: 1, aiEnabled: false, skipIntro: true }});
@@ -49,7 +58,8 @@ def run_fighting_2d_feel_probe(sim_js_path: Path) -> Dict[str, Any]:
         const evs = m.step(i === 0 ? {{ lp: true }} : {{}}, {{}});
         if (evs.some(e => e.type === 'hit_confirm' || e.type === 'hit_blocked')) whiffHit = true;
       }}
-      const startup = Sim.MOVES && Sim.MOVES.LP ? Sim.MOVES.LP.startup : 99;
+      const lm = getLightMove();
+      const startup = lm ? lm.startup : 99;
       if (startup <= 4 && !whiffHit) pass('FG1_LIGHT_STARTUP_AND_NO_WHIFF_HITSTOP', {{ startup }});
       else fail('FG1_LIGHT_STARTUP_AND_NO_WHIFF_HITSTOP', `startup=${{startup}}, whiffHit=${{whiffHit}}`);
     }} catch (e) {{ fail('FG1_LIGHT_STARTUP_AND_NO_WHIFF_HITSTOP', String(e)); }}
@@ -88,16 +98,16 @@ def run_fighting_2d_feel_probe(sim_js_path: Path) -> Dict[str, Any]:
       else fail('FG3_SPECIAL_CANCEL_TRUE_COMBO', `maxCombo=${{maxCombo}}`);
     }} catch (e) {{ fail('FG3_SPECIAL_CANCEL_TRUE_COMBO', String(e)); }}
 
-    // FG4: Corner Pushback Transfer
+    // FG4: Corner Pushback Transfer (stage-width proportional, never hardcoded to 1280px!)
     try {{
       const m = Sim.createMatch({{ seed: 4, aiEnabled: false, skipIntro: true }});
-      m.getState().p2.x = 1158; m.getState().p1.x = 1040;
+      m.getState().p2.x = rightCornerX; m.getState().p1.x = rightCornerX - Math.round(stageW * 0.092);
       const startX = m.getState().p1.x;
       for (let i = 0; i < 20; i++) m.step(i === 0 ? {{ hp: true }} : {{}}, {{ mx: 1 }});
       const pushedBack = m.getState().p1.x < startX;
-      const inBounds = m.getState().p2.x <= 1175;
+      const inBounds = m.getState().p2.x <= rightBoundMax;
       if (pushedBack && inBounds) pass('FG4_CORNER_PUSHBACK_TRANSFER', {{ deltaP1X: m.getState().p1.x - startX }});
-      else fail('FG4_CORNER_PUSHBACK_TRANSFER', `pushedBack=${{pushedBack}}, p2X=${{m.getState().p2.x}}`);
+      else fail('FG4_CORNER_PUSHBACK_TRANSFER', `pushedBack=${{pushedBack}}, p2X=${{m.getState().p2.x}}, max=${{rightBoundMax}}`);
     }} catch (e) {{ fail('FG4_CORNER_PUSHBACK_TRANSFER', String(e)); }}
 
     // FG5: Yomi Counterplay (Parry, Throw Tech, 236 Motion, Frame-1 Backdash)

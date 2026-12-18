@@ -40,14 +40,15 @@ AI_DARK_BOX_HUD_RE = re.compile(
     r"border\s*:\s*1\.?\d*px\s+solid\s+#(?:c99b44|c9a45c|f2c14e|3fe0d0|b88b4a)[\s\S]{0,260}?clip-path\s*:\s*polygon\([^)]+\))",
     re.IGNORECASE,
 )
-CAPSULE_PUPPET_RE = re.compile(
-    r"(?:drawLimbCapsule|drawStickFighter|drawCapsuleFighter)[\s\S]{0,600}?(?:ctx\.arc|ctx\.ellipse)",
+# Universal structural detector: catches ANY character/actor renderer function drawing bodies
+# with repeated raw Canvas2D geometric primitives over a hand-painted raster backdrop when no
+# character sprites are rendered — completely independent of function or variable naming!
+ACTOR_DRAW_FN_RE = re.compile(
+    r"function\s+(?:draw|render)[A-Za-z0-9_]*(?:Hero|Player|Fighter|Character|Enemy|Boss|Unit|Avatar|Stick|Puppet|Capsule)[A-Za-z0-9_]*\s*\([^)]*\)\s*\{([\s\S]{0,2400}?)\n\s*\}",
     re.IGNORECASE,
 )
-MULTI_POSE_SPRITE_RE = re.compile(
-    r"(?:_idle|_attack|_guard|_hitstun|hero_run_|spritesheet|LUDUS_FIGHTER_SPRITES|LUDUS_BAKED_ASSETS)",
-    re.IGNORECASE,
-)
+RAW_PRIMITIVE_RE = re.compile(r"\b(?:ctx|g)\.(?:arc|ellipse|fillRect|strokeRect|roundRect|lineTo)\s*\(")
+ACTOR_SPRITE_DRAW_RE = re.compile(r"\b(?:ctx|g)\.drawImage\s*\(")
 
 
 def _load_art_bible(project_root: Optional[Path]) -> Dict[str, Any]:
@@ -107,12 +108,20 @@ def audit_art_direction_v5(
 
     franken_road = bool(has_painted_bg and track == "layout_guided_painted" and FRANKEN_ROAD_STROKE_RE.search(combined_js))
     franken_pads = bool(has_painted_bg and track == "layout_guided_painted" and FRANKEN_PAD_OVAL_RE.search(combined_js))
-    capsule_puppet_clash = bool(
-        has_painted_bg
-        and track == "layout_guided_painted"
-        and CAPSULE_PUPPET_RE.search(combined_js)
-        and not MULTI_POSE_SPRITE_RE.search(combined_js)
-    )
+
+    # Universal check: on `layout_guided_painted`, if a character/actor draw function uses >= 4 raw
+    # geometric primitives (circles/ovals/rects/lines) and ZERO `drawImage` sprite calls, flag medium clash!
+    capsule_puppet_clash = False
+    if has_painted_bg and track == "layout_guided_painted":
+        for m in ACTOR_DRAW_FN_RE.finditer(combined_js):
+            fn_body = m.group(1)
+            prim_count = len(RAW_PRIMITIVE_RE.findall(fn_body))
+            has_sprite_draw = bool(ACTOR_SPRITE_DRAW_RE.search(fn_body))
+            if prim_count >= 4 and not has_sprite_draw:
+                capsule_puppet_clash = True
+                break
+        if not capsule_puppet_clash and re.search(r"\bdrawLimbCapsule\b", combined_js) and not re.search(r"\bdrawImage\b", combined_js):
+            capsule_puppet_clash = True
     ai_box_hud = bool(AI_DARK_BOX_HUD_RE.search(combined_css))
 
     has_north_star = bool(
@@ -153,8 +162,9 @@ def audit_art_direction_v5(
 
     if capsule_puppet_clash:
         msg = (
-            "ANTI_CAPSULE_PUPPET_CLASH: detected procedural Canvas2D capsule/stick-figure fighters drawn over a hand-painted "
-            "raster backdrop without reference-anchored multi-pose spritesheets; bake 2x2 chroma-key cel spritesheets anchored to North-Star."
+            "ANTI_CAPSULE_PUPPET_CLASH: detected procedural Canvas2D geometric-primitive character rendering over a hand-painted "
+            "raster backdrop (zero `drawImage` actor sprites); either bake reference-anchored spritesheets (`foundry/cel_spritesheet_slicer.py`) "
+            "or commit to `pure_stylized_25d_procedural` for single-medium purity."
         )
         (issues if enforce_v5_strict else warnings).append(msg)
 

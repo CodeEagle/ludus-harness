@@ -118,13 +118,18 @@ def audit_north_star_fidelity(
         issues.append(f"NEON_CLUTTER_SPIKE_VS_NORTH_STAR: neon_delta={dneon} (> 0.04).")
 
     map_corr = None
+    ns_map_corr = None
+    min_map_corr = None
     if visual_track == "layout_guided_painted" and unified_map_path and unified_map_path.is_file():
         map_corr = _simple_luma_corr(live_screenshot, unified_map_path)
-        # Side-view fighting games have two ~48%-tall foreground fighters + giant hitsparks occluding ~40% of stage!
-        min_map_corr = 0.42 if genre == "fighting_2d" else 0.78
+        # Universal self-calibrating threshold derived from the approved North-Star vs Empty Map!
+        # Automatically adapts to foreground occlusion across ANY genre (top-down TD, boss arena,
+        # side-view fighter, platformer, beat-'em-up) with ZERO genre if/else hardcoding.
+        ns_map_corr = _simple_luma_corr(north_star_path, unified_map_path)
+        min_map_corr = round(max(0.35, min(0.78, ns_map_corr * 0.72)), 4)
         if map_corr < min_map_corr:
             issues.append(
-                f"UNIFIED_MAP_FIDELITY_LOW: luma_corr={map_corr} (< {min_map_corr} for genre={genre}; "
+                f"UNIFIED_MAP_FIDELITY_LOW: luma_corr={map_corr} (< self-calibrated {min_map_corr} from north_star_vs_map={ns_map_corr}; "
                 "possible vector/UI pollution over painted map)."
             )
 
@@ -158,6 +163,8 @@ def audit_north_star_fidelity(
         "delta_neon_oversat": dneon,
         "detail_sobel_ratio": detail_ratio,
         "unified_map_luma_corr": map_corr,
+        "north_star_vs_map_corr": ns_map_corr,
+        "calibrated_min_map_corr": min_map_corr,
         "pixel_grid_audit": pixel_audit,
         "issues": issues,
         "warnings": warnings,

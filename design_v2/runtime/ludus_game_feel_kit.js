@@ -499,12 +499,15 @@
           });
         }
 
-        // 5. Overshoot damage / callout popup (auto-clears above large fighting starbursts!)
+        // 5. Overshoot damage / callout popup (universally clears above impact radius regardless of genre!)
         if (floaters && (h.damage != null || h.label)) {
           const txt = h.label || (h.isCrit ? `${h.damage}!` : `${h.damage}`);
           const popOffX = h.popupOffsetX != null ? h.popupOffsetX : 0;
-          const baseLift = (h.flameTongues || (h.vfxScale || 1) >= 1.4) ? 58 : 22;
-          const popOffY = h.popupOffsetY != null ? h.popupOffsetY : -Math.round(baseLift * Math.max(1.0, h.vfxScale || 1.0));
+          const vfxScale = Math.max(1.0, h.vfxScale || 1.0);
+          const estImpactR = h.impactRadius != null
+            ? h.impactRadius
+            : ((tier === 'kill' || tier === 'parry' || tier === 'crit' || tier === 'heavy') ? 54 : 24) * vfxScale;
+          const popOffY = h.popupOffsetY != null ? h.popupOffsetY : -Math.round(estImpactR + 10);
           floaters.spawn((h.x || 0) + popOffX, (h.y || 0) + popOffY, txt, {
             angle,
             kind: h.isParry ? 'parry' : h.isCrit ? 'crit' : 'normal',

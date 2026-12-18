@@ -1745,6 +1745,107 @@ module.exports = {{ createSimulation }};
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("V55_POPUP_OK", proc.stdout)
 
+    def test_v57_universal_generalization_invariants(self) -> None:
+        """
+        [v5.7]: Verifies that harness gates & kits rely on universal first-principles invariants
+        rather than game-specific or genre-hardcoded special cases:
+        1. `north_star_fidelity_gate` self-calibrates `min_map_corr` directly from `North-Star vs Empty Map`
+           (zero genre `if/else` hardcoding!) — passes occluded side-view scenes with `genre="auto"`.
+        2. `FEEL-V53-01` audits unseen/future action genres (`genre="beat_em_up"`) automatically via signal detection,
+           while skipping pure non-combat `genre="puzzle"` with zero combat signals.
+        3. `TASTE-V50-01` catches ANY unnamed procedural geometric-primitive actor renderer (`renderHeroBody`)
+           over a painted backdrop, while passing sprite-backed `renderHeroBody` (`ctx.drawImage`).
+        4. `LudusDioramaLightingKit` supports universal `cameraMode` (`side_view` / `top_down` / `isometric`) and
+           `LudusGameFeelKit` auto-lifts damage popups cleanly from generic `impactRadius` / `vfxScale`.
+        """
+        from art_direction_v5_gate import audit_art_direction_v5
+        from north_star_fidelity_gate import audit_north_star_fidelity
+        from vfx_and_style_gate import audit_post_hit_feel_v53
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 1. Self-calibrating North-Star vs Empty Map threshold (works with genre="auto" even at ~40% foreground occlusion!)
+            rng = np.random.default_rng(77)
+            bg = np.clip(np.linspace(60, 170, 240)[:, None, None] + rng.integers(-8, 9, (240, 320, 3)), 0, 255).astype(np.uint8)
+            ns = bg.copy()
+            ns[50:220, 60:145] = [235, 225, 210]   # large foreground hero
+            ns[45:220, 175:260] = [45, 50, 75]     # large foreground boss/rival
+            live = ns.copy()
+            live[60:215, 70:155] = [230, 220, 205]  # slightly shifted live foreground
+            p_bg, p_ns, p_lv = root / "bg.png", root / "ns.png", root / "lv.png"
+            Image.fromarray(bg).save(p_bg)
+            Image.fromarray(ns).save(p_ns)
+            Image.fromarray(live).save(p_lv)
+            fid = audit_north_star_fidelity(p_lv, p_ns, unified_map_path=p_bg, visual_track="layout_guided_painted", genre="auto")
+            self.assertTrue(fid["fidelity_ok"], f"Self-calibrated threshold should pass occluded live scene with genre='auto': {fid}")
+            self.assertIsNotNone(fid["north_star_vs_map_corr"])
+            self.assertIsNotNone(fid["calibrated_min_map_corr"])
+
+            # 2. Signal-driven FEEL-V53-01 audits unseen genre='beat_em_up', skips non-combat genre='puzzle'
+            unseen = root / "brawler.html"
+            unseen.write_text(
+                "<!doctype html><html><body><script>const ac=new AudioContext();function step(){if(hitStopFrames>0){hitStopFrames--;return;}updateParticles();}</script></body></html>",
+                encoding="utf-8",
+            )
+            res_unseen = audit_post_hit_feel_v53([unseen], genre="beat_em_up", enforce_strict=True)
+            self.assertFalse(res_unseen["feel_v53_ok"], "Unseen action genre must be audited strictly, not skipped!")
+            puzzle = root / "puzzle.html"
+            puzzle.write_text("<!doctype html><html><body><script>function swapTiles(a,b){return [b,a];}</script></body></html>", encoding="utf-8")
+            res_puzzle = audit_post_hit_feel_v53([puzzle], genre="puzzle", enforce_strict=True)
+            self.assertTrue(res_puzzle["feel_v53_ok"])
+
+            # 3. Structural procedural-actor-over-painted-bg detection (function-name agnostic!)
+            (root / "audit").mkdir(parents=True)
+            (root / "audit" / "north_star_style_frame.png").write_bytes(b"png")
+            (root / "ART_BIBLE.json").write_text(
+                json.dumps({"visual_medium_track": "layout_guided_painted", "palette_60_30_10": {"a": 1, "b": 2, "c": 3}}),
+                encoding="utf-8",
+            )
+            bad_actor = root / "stick_actor.html"
+            bad_actor.write_text(
+                "<!doctype html><html><body><script>\nconst bg_forest = 1;\n"
+                "function renderHeroBody(ctx) {\n  ctx.arc(0,0,10,0,6);\n  ctx.ellipse(0,20,12,20,0,0,6);\n"
+                "  ctx.fillRect(-5,40,10,20);\n  ctx.lineTo(10,50);\n}\n</script></body></html>",
+                encoding="utf-8",
+            )
+            bad_res = audit_art_direction_v5([bad_actor], project_root=root, genre="platformer_action", enforce_v5_strict=True)
+            self.assertFalse(bad_res["taste_v5_ok"])
+            self.assertIn("ANTI_CAPSULE_PUPPET_CLASH", " ".join(bad_res["issues"]))
+
+            good_actor = root / "sprite_actor.html"
+            good_actor.write_text(
+                "<!doctype html><html><body><script>\nconst bg_forest = 1;\n"
+                "function renderHeroBody(ctx, img) {\n  ctx.drawImage(img, 0, 0);\n}\n</script></body></html>",
+                encoding="utf-8",
+            )
+            good_res = audit_art_direction_v5([good_actor], project_root=root, genre="platformer_action", enforce_v5_strict=True)
+            self.assertTrue(good_res["taste_v5_ok"], f"Sprite-backed actor must pass: {good_res}")
+
+        # 4. Universal cameraMode shadow projection & generic impactRadius popup clearance
+        runtime_dir = HARNESS_ROOT / "runtime"
+        proc = subprocess.run(
+            ["node", "-e", f"""
+            const assert = require('assert');
+            const light = require({json.dumps(str(runtime_dir / "ludus_diorama_lighting_kit.js"))});
+            const feel = require({json.dumps(str(runtime_dir / "ludus_game_feel_kit.js"))});
+            let seenTransform = null;
+            const fakeCtx = {{
+              save(){{}}, restore(){{}}, translate(){{}}, drawImage(){{}},
+              transform(a,b,c,d,e,f){{ seenTransform = [a,b,c,d,e,f]; }}
+            }};
+            light.drawDirectionalCastShadow(fakeCtx, {{}}, 100, 500, 120, 200, {{ cameraMode: 'side_view' }});
+            assert.strictEqual(seenTransform[1], 0, 'side_view shadow must have 0 vertical skewY');
+            assert.ok(seenTransform[3] < 0, 'side_view shadow must project forward onto floor');
+            const bus = feel.createCombatFeedbackBus({{}});
+            bus.emitHitConfirm({{ x: 300, y: 300, damage: 80, tier: 'heavy', vfxScale: 1.5 }});
+            assert.ok(bus.floaters.items()[0].y <= 215, 'Heavy impact popup must auto-clear above generic impactRadius');
+            console.log('V57_UNIVERSAL_OK');
+            """],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("V57_UNIVERSAL_OK", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
