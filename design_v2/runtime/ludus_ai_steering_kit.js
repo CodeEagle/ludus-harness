@@ -117,6 +117,20 @@
         o.maxAccel
       );
     },
+    /**
+     * Personal-Space Silhouette Separation (Framed Ink Anti-Tangent + Staging Law):
+     * Keeps melee actors at clean silhouette spacing (`>= minDist`) from a target so combatants
+     * never stack into an unreadable blob while attacking.
+     */
+    keepPersonalSpace(self, target, minDist, maxAccel) {
+      const dx = self.x - target.x;
+      const dy = self.y - target.y;
+      const d = Math.hypot(dx, dy);
+      const md = minDist != null ? minDist : 118;
+      if (d >= md || d < 1e-4) return { ax: 0, ay: 0 };
+      const a = (maxAccel != null ? maxAccel : 780) * ((md - d) / md);
+      return { ax: (dx / d) * a, ay: (dy / d) * a };
+    },
     blendWeighted(weightedVecs, maxAccel) {
       let ax = 0, ay = 0;
       for (let i = 0; i < weightedVecs.length; i++) {

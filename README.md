@@ -1,4 +1,4 @@
-# LUDUS-HARNESS (`v6.0`)
+# LUDUS-HARNESS (`v6.1`)
 
 **An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction, Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
@@ -33,6 +33,7 @@
 ### 2. Automated Verification Gates (`design_v2/verifiers/`)
 | Gate ID | Module | What It Enforces |
 |---|---|---|
+| **`LOOP-V61-01`** | [`ludus_v6_triangulation_audit.py`](design_v2/verifiers/ludus_v6_triangulation_audit.py) | Single-command 23-Book Closed-Loop Triangulation Auditor across all 6 pillars (Color/Light, Composition/Silhouettes/Skeletal Rigs, Feel/VFX/Audio, UX/BGM/A11y, Engine/Fair-AI, Balance/Level Arch) emitting `V6_TRIANGULATION_REPORT.md` |
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Franken-Vector stage overlays, AI dark-box HUD slop, Track-C pixel blur/smoothing leaks, and runs optional Gurney Gamut Mask + Chromatic Shadow + Framed Ink CV audits |
 | **`COMP-V60-01` / `SILH-V60-01`** | [`composition_and_silhouette_gate.py`](design_v2/verifiers/composition_and_silhouette_gate.py) | Enforces *Framed Ink* 3-mass Notan coherence, Focal Contrast Concentration (`FCCR`), Gurney edge hierarchy, Disney silhouette solidity & Anti-"Twins" / Mattesi *Force* Line-of-Action checks |
 | **`BAL-MATH-V60-01` / `ARCH-LVL-V60-01`** | [`balance_and_level_gate.py`](design_v2/verifiers/balance_and_level_gate.py) | Transitive cost-curve OLS outlier & God/Dump stat checks, intransitive payoff-matrix dominance pruning + mixed Nash equilibrium + Yomi 3-cycle, and Totten level topology (Prospect–Refuge, Arrival contrast, Molecule cyclomatic complexity, zero blind leaps, Safe Sandbox) |
@@ -48,6 +49,7 @@
 | **`MASTER-GATE`** | [`ludus_v4_gate.py`](design_v2/verifiers/ludus_v4_gate.py) | Unified CLI entrypoint combining black-box Playwright probing, OKLCH palette/art bible, VFX craft, multi-agent checks, and strict offline CSP |
 
 ### 3. Zero-CDN Reusable Runtime Kits (`design_v2/runtime/`)
+- [`ludus_skeletal_2d_kit.js`](design_v2/runtime/ludus_skeletal_2d_kit.js) + [`foundry/opensprite_autorig_foundry.py`](design_v2/foundry/opensprite_autorig_foundry.py): Zero-ML single-image 19-joint auto-rigging & 6-part anatomical segmentation (MIT OpenSprite algorithms) exporting both zero-CDN `*_rig_bundle.json` and `.obone` (OpenBone Lite v0.4.20), rendered with `stanceMode: 'side_3_4'`, exact rotated FK weapon sockets (`getPartSocketWorld`), and live `showBones` overlay.
 - [`ludus_living_character_kit.js`](design_v2/runtime/ludus_living_character_kit.js): Pinned-feet 18-strip Mattesi-Force mesh deformer (`0.0px` foot slip, contrapposto, straight-vs-curve, optional `pixelSnap`), volume-preserving flour-sack squash & stretch (`scaleX * scaleY === 1.0`), 2nd-order dynamics, Monotone Hermite interpolation, Verlet cloth chains, Arc trajectories, 4-phase action envelopes, and hysteresis-gated 2-Bone foot-planting IK.
 - [`ludus_engine_core_kit.js`](design_v2/runtime/ludus_engine_core_kit.js): Nystrom fixed-timestep loop (`dt <= 0.1s` clamp + anti-spiral guard), zero-GC dense swap-pop Object Pool, flat `Int32Array` Uniform Spatial Grid (4-of-8 half-neighbor dedup), Pushdown State Stack, coalescing ring Event Queue, reified Command Buffer (input buffer + coyote + replay trace), and copy-down Type Registry.
 - [`ludus_ai_steering_kit.js`](design_v2/runtime/ludus_ai_steering_kit.js): Millington dynamic Steering (`seek`, `flee`, `arrive`, `pursue`, `evade`, `separation`, `obstacleAvoidance`, `orbitRing`, `blendPriority`), fair non-cheating Perception Sensor (`reactionDelaySec`), committed-aim `createFairAttackCycle`, Tactical Attack-Token & Flanking Coordinator, deterministic `BT`, and hysteresis `scoreUtility`.

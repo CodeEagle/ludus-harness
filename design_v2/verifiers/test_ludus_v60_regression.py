@@ -182,6 +182,22 @@ class TestLudusV60RuntimeKits(unittest.TestCase):
         kDir.registerSkillGate('ki', (w) => w.jumped);
         assert.strictEqual(kDir.evaluate({{ jumped: false }}).beat, 'safe_intro');
         assert.strictEqual(kDir.evaluate({{ jumped: true }}).beat, 'escalate');
+
+        // 7. v6.1 Skeletal 2D Puppet Runtime + Chiaroscuro + PersonalSpace Separation
+        const skel = require({json.dumps(str(RUNTIME_DIR / "ludus_skeletal_2d_kit.js"))});
+        const mockBundle = {{
+          width: 100, height: 200,
+          bounds: {{ l: 10, r: 90, t: 10, b: 195, w: 80, h: 185, cx: 50 }},
+          joints: Array.from({{ length: 19 }}, (_, i) => ({{ name: i === 10 ? 'RightHand' : 'J' + i, x: 50 + (i % 3) * 8, y: 40 + i * 7, parent: 0 }})),
+          parts: {{ torso: {{ pivot_joint_index: 0, width: 40, height: 60, pivot_local_x: 20, pivot_local_y: 30 }} }},
+        }};
+        const pup = skel.createSkeletalPuppet(mockBundle, {{ stanceMode: 'side_3_4' }});
+        pup.setState('attack', 0.4);
+        pup.step(0.1);
+        const sock = pup.getPartSocketWorld('right_arm', 'RightHand', 400, 560, 200, 1);
+        assert(Number.isFinite(sock.x) && Number.isFinite(sock.y) && Number.isFinite(sock.rot));
+        const ps = ai.Steering.keepPersonalSpace({{ x: 100, y: 0 }}, {{ x: 140, y: 0 }}, 120, 800);
+        assert(ps.ax < 0, 'keepPersonalSpace must push enemy away when closer than minDist');
         console.log('ALL_V60_RUNTIME_OK');
         """
         res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
@@ -406,6 +422,46 @@ class TestLudusV60BalanceLevelAndAiGates(unittest.TestCase):
         tr_bad = audit_sim_trace_fairness(bad_frames)
         self.assertFalse(tr_bad["trace_fairness_ok"])
         self.assertEqual(len(tr_bad["issues"]), 3)
+
+    def test_v61_opensprite_autorig_foundry_and_triangulation_auditor(self) -> None:
+        foundry_dir = str(DESIGN_V2_DIR / "foundry")
+        if foundry_dir not in sys.path:
+            sys.path.insert(0, foundry_dir)
+        from opensprite_autorig_foundry import autorig_single_character
+        from ludus_v6_triangulation_audit import render_markdown_report, run_v6_triangulation_audit
+
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            # Draw clean synthetic A-pose humanoid on transparent RGBA
+            im = Image.new("RGBA", (180, 260), (0, 0, 0, 0))
+            d = ImageDraw.Draw(im)
+            d.ellipse((74, 18, 106, 52), fill=(220, 190, 160, 255))          # Head
+            d.rectangle((84, 50, 96, 62), fill=(220, 190, 160, 255))         # Neck
+            d.rectangle((66, 62, 114, 148), fill=(40, 60, 95, 255))          # Torso
+            d.polygon([(66, 68), (58, 84), (24, 134), (36, 142), (68, 92)], fill=(50, 75, 115, 255))   # Left arm
+            d.polygon([(114, 68), (122, 84), (156, 134), (144, 142), (112, 92)], fill=(50, 75, 115, 255))  # Right arm
+            d.polygon([(68, 146), (84, 146), (76, 248), (58, 248)], fill=(210, 195, 165, 255))         # Left leg
+            d.polygon([(96, 146), (112, 146), (122, 248), (104, 248)], fill=(210, 195, 165, 255))      # Right leg
+            raw_path = tdp / "hero_apose.png"
+            im.save(raw_path)
+
+            res = autorig_single_character(raw_path, prefix="hero", out_dir=tdp / "rigs", chroma_key=False, target_height=240)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["joints_count"], 19)
+            self.assertEqual(len(res["parts_segmented"]), 6)
+            obone = json.loads(Path(res["obone_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(obone["format"], "openbone")
+            self.assertGreaterEqual(len(obone["skeleton"]["bones"]), 7)
+
+            # Verify single-command triangulation auditor runs end-to-end cleanly
+            (tdp / "dist").mkdir()
+            (tdp / "dist" / "index.html").write_text(
+                "<script>LudusEngineCoreKit.createFixedStepLoop({}); LudusSkeletal2DKit.createSkeletalPuppet({});</script>",
+                encoding="utf-8",
+            )
+            audit = run_v6_triangulation_audit(tdp, genre="platformer_action", round_num=1, enforce_strict=False)
+            self.assertEqual(audit["pillars_total"], 6)
+            self.assertIn("23-Book Triangulation Audit", render_markdown_report(audit))
 
 
 if __name__ == "__main__":

@@ -217,6 +217,49 @@
     ctx.restore();
   }
 
+  /**
+   * Framed Ink + Gurney Chiaroscuro Perimeter Framing & Focal Pool:
+   * Deepens outer perimeter corners chromatically (NEVER pure #000000 black!) while preserving a
+   * bright clear focal playfield so Notan 3-mass contrast and FCCR stay crisp across any backdrop.
+   */
+  function drawChiaroscuroFraming(ctx, width, height, opts) {
+    if (!ctx) return;
+    const o = opts || {};
+    const shadowHex = o.shadowTint || '#182136';
+    const [sr, sg, sb] = parseHexRgb(shadowHex);
+    const strength = o.strength != null ? o.strength : 0.56;
+    const focusX = o.focusX != null ? o.focusX : width * 0.5;
+    const focusY = o.focusY != null ? o.focusY : height * 0.58;
+    const topBand = o.topBandStrength != null ? o.topBandStrength : 0.34;
+    const bottomBand = o.bottomBandStrength != null ? o.bottomBandStrength : 0.36;
+
+    ctx.save();
+    // 1. Chromatic radial framing vignette keeping center focal zone crisp
+    const grad = ctx.createRadialGradient(focusX, focusY, Math.min(width, height) * 0.26, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+    grad.addColorStop(0, `rgba(${sr},${sg},${sb},0)`);
+    grad.addColorStop(0.60, `rgba(${sr},${sg},${sb},${(strength * 0.38).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${sr},${sg},${sb},${strength.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 2. Framed Ink top atmospheric mass & bottom grounding shadow band (sculpts 2-3 clear Notan value masses!)
+    if (topBand > 0) {
+      const tg = ctx.createLinearGradient(0, 0, 0, height * 0.42);
+      tg.addColorStop(0, `rgba(${sr},${sg},${sb},${topBand.toFixed(3)})`);
+      tg.addColorStop(1, `rgba(${sr},${sg},${sb},0)`);
+      ctx.fillStyle = tg;
+      ctx.fillRect(0, 0, width, height * 0.42);
+    }
+    if (bottomBand > 0) {
+      const bg = ctx.createLinearGradient(0, height * 0.78, 0, height);
+      bg.addColorStop(0, `rgba(${sr},${sg},${sb},0)`);
+      bg.addColorStop(1, `rgba(${sr},${sg},${sb},${bottomBand.toFixed(3)})`);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, height * 0.78, width, height * 0.22);
+    }
+    ctx.restore();
+  }
+
   return {
     bakeTintedSilhouette,
     bakeDirectionalShadow,
@@ -227,5 +270,6 @@
     computeShadowPaletteFromKey,
     applyAtmosphericDepthColor,
     drawDualGradientSky,
+    drawChiaroscuroFraming,
   };
 });
