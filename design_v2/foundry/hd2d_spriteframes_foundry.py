@@ -493,6 +493,88 @@ def _apply_victory_flourish(
     return out
 
 
+def _render_rigid_pixel_pose(
+    src: np.ndarray,
+    cell_w: int,
+    cell_h: int,
+    anchor_x: float,
+    ground_y: int,
+    src_pivot_x: float,
+    anatomy: Dict[str, Any],
+    *,
+    offset_x: float = 0.0,
+    lift_y: float = 0.0,
+    upper_shift_x: int = 0,
+    upper_drop_y: int = 0,
+    cloak_tail_shift_x: int = 0,
+    left_leg_dx: int = 0,
+    left_leg_lift: int = 0,
+    right_leg_dx: int = 0,
+    right_leg_lift: int = 0,
+) -> np.ndarray:
+    """
+    Pixel-Logic Authentic Rigid-Part Integer Animator (LUDUS-HARNESS v6.5):
+    ZERO rubbery scale_x/scale_y stretching, ZERO continuous row-shearing across faces/eyes/weapons!
+    Every pixel cluster of the head, torso, and weapon stays 1:1 sharp (integer translations only),
+    while upper-body breathing, cloak flutter, and alternating rigid legs create crisp Octopath-grade motion.
+    """
+    src_h, src_w = src.shape[:2]
+    waist_y = int(round(src_h * float(anatomy["waist_frac"])))
+    split_x = int(round(src_pivot_x))
+    base_x0 = int(round(anchor_x + offset_x - src_pivot_x))
+    base_y0 = int(round(ground_y - lift_y - (src_h - 1)))
+
+    out = np.zeros((cell_h, cell_w, 4), dtype=np.uint8)
+
+    def blit_mask(mask: np.ndarray, dx: int, dy: int) -> None:
+        ys, xs = np.where(mask)
+        if len(ys) == 0:
+            return
+        ty = ys + base_y0 + dy
+        tx = xs + base_x0 + dx
+        ok = (tx >= 0) & (tx < cell_w) & (ty >= 0) & (ty < cell_h)
+        out[ty[ok], tx[ok]] = src[ys[ok], xs[ok]]
+
+    opaque = src[..., 3] > 8
+    yy, xx = np.mgrid[0:src_h, 0:src_w]
+
+    # 1. Lower body (waist down): keep thighs/cape 100% intact; only shift lowest boot band (yy >= 0.86*h)
+    lower_mask = opaque & (yy >= waist_y)
+    boot_y = int(round(src_h * 0.86))
+    thigh_mask = lower_mask & (yy < boot_y)
+    boot_mask = lower_mask & (yy >= boot_y)
+    left_boot = boot_mask & (xx < split_x)
+    right_boot = boot_mask & (xx >= split_x)
+    blit_mask(thigh_mask, 0, 0)
+    if left_leg_lift >= right_leg_lift:
+        blit_mask(right_boot, right_leg_dx, -right_leg_lift)
+        blit_mask(left_boot, left_leg_dx, -left_leg_lift)
+    else:
+        blit_mask(left_boot, left_leg_dx, -left_leg_lift)
+        blit_mask(right_boot, right_leg_dx, -right_leg_lift)
+
+    # 2. Trailing cloak/cape edge band (outer silhouette above waist) shifts crisply by integer pixels
+    upper_mask = opaque & (yy < waist_y)
+    if cloak_tail_shift_x != 0:
+        dist_x = np.abs(xx - split_x)
+        tail_thresh = max(6, int(round(src_w * 0.30)))
+        tail_mask = upper_mask & (dist_x >= tail_thresh) & (yy >= int(round(src_h * float(anatomy["neck_frac"]))))
+        core_upper = upper_mask & (~tail_mask)
+        blit_mask(tail_mask, upper_shift_x + cloak_tail_shift_x, upper_drop_y)
+        blit_mask(core_upper, upper_shift_x, upper_drop_y)
+    else:
+        blit_mask(upper_mask, upper_shift_x, upper_drop_y)
+
+    # 3. Seamless 1-2px waist bridge if upper body lifted slightly relative to legs (prevents any hairline gap)
+    if upper_drop_y < 0:
+        seam_y0 = max(0, waist_y - 2)
+        seam_y1 = min(src_h, waist_y + 2)
+        seam_mask = opaque & (yy >= seam_y0) & (yy < seam_y1)
+        blit_mask(seam_mask, upper_shift_x, 0)
+
+    return out
+
+
 def synthesize_animation_frames(
     src_cropped: np.ndarray,
     anatomy: Dict[str, Any],
@@ -504,117 +586,79 @@ def synthesize_animation_frames(
 ) -> Tuple[Dict[str, List[np.ndarray]], Dict[str, Any]]:
     """
     Synthesizes all 6 animation clips (`idle`, `walk`, `attack`, `cast`, `hurt`, `victory`)
-    with strict bottom-center foot pinning on grounded clips and honest QC telemetry.
+    using crisp Pixel-Logic rigid-part integer animation (ZERO jelly warping!) with strict
+    bottom-center foot pinning and honest QC telemetry.
     """
     src_w = int(anatomy["src_w"])
     src_h = int(anatomy["src_h"])
-    # Center source horizontally inside padded cell around blended mid/torso pivot
     mid_x = (src_w - 1) * 0.5
     src_pivot_x = 0.65 * mid_x + 0.35 * float(anatomy["torso_cx"])
 
-    # Reference neutral frame (idle frame 0) establishes the canonical foot anchor
-    neutral_frame = _warp_sprite_nearest(
+    neutral_frame = _render_rigid_pixel_pose(
         src_cropped, cell_w, cell_h, anchor_x, ground_y, src_pivot_x, anatomy
     )
     ref_foot_x, ref_foot_y1 = _measure_foot_anchor(neutral_frame)
-    # Pin neutral frame vertically to exact ground_y
     if ref_foot_y1 != ground_y:
         neutral_frame = _shift_frame_int(neutral_frame, 0, int(ground_y - ref_foot_y1))
         ref_foot_x, ref_foot_y1 = _measure_foot_anchor(neutral_frame)
 
     def render_pose(**kwargs: Any) -> np.ndarray:
-        return _warp_sprite_nearest(
+        return _render_rigid_pixel_pose(
             src_cropped, cell_w, cell_h, anchor_x, ground_y, src_pivot_x, anatomy, **kwargs
         )
 
-    # Scale kinematic amplitudes proportionally to sprite dimensions so both 48px and 384px sprites read cleanly
-    u_x = max(1.5, src_w * 0.012)
-    u_y = max(1.5, src_h * 0.012)
+    # Integer pixel step unit scaled to sprite resolution (~1px on 64px, ~2px on 128px, ~3-4px on 256px)
+    px = max(1, int(round(src_h / 72.0)))
 
     clips: Dict[str, List[np.ndarray]] = {}
 
-    # 1. IDLE (4 frames, fps=5, loop=true) — subtle volume-preserving breathing & cloak sway
-    idle_params = [
-        dict(scale_x=1.000, scale_y=1.000, cloak_sway_x=0.0, head_bob_y=0.0, torso_breathe_x=0.0),
-        dict(scale_x=0.980, scale_y=1.022, cloak_sway_x=1.4 * u_x, head_bob_y=-0.6 * u_y, torso_breathe_x=0.6 * u_x),
-        dict(scale_x=0.968, scale_y=1.034, cloak_sway_x=2.2 * u_x, head_bob_y=-1.0 * u_y, torso_breathe_x=1.1 * u_x),
-        dict(scale_x=1.016, scale_y=0.984, cloak_sway_x=-1.2 * u_x, head_bob_y=0.4 * u_y, torso_breathe_x=-0.4 * u_x),
+    # 1. IDLE (4 frames, fps=5, loop=true) — crisp Octopath integer breathing (ZERO jelly scaling!)
+    idle_specs = [
+        dict(upper_drop_y=0, cloak_tail_shift_x=0),
+        dict(upper_drop_y=px, cloak_tail_shift_x=-facing * px),
+        dict(upper_drop_y=px, cloak_tail_shift_x=-facing * (2 * px)),
+        dict(upper_drop_y=0, cloak_tail_shift_x=-facing * px),
     ]
     idle_frames: List[np.ndarray] = [neutral_frame]
-    for p in idle_params[1:]:
-        fr = _pin_frame_feet(render_pose(**p), ref_foot_x, ground_y)
-        idle_frames.append(fr)
+    for p in idle_specs[1:]:
+        idle_frames.append(_pin_frame_feet(render_pose(**p), ref_foot_x, ground_y))
     clips["idle"] = idle_frames
 
-    # 2. WALK (6 frames, fps=9, loop=true) — rhythmic stride bob, forward lean, alternating leg shear
-    walk_params = [
+    # 2. WALK (6 frames, fps=9, loop=true) — crisp classic JRPG rigid stride (<=1px foot stability, ZERO jelly!)
+    walk_specs = [
         # F0: Contact L
-        dict(scale_x=0.982, scale_y=1.018, upper_lean_x=facing * 2.0 * u_x, head_bob_y=-0.5 * u_y, cloak_sway_x=-facing * 2.4 * u_x, leg_stride_dx=3.4 * u_x, leg_lift_left=0.0, leg_lift_right=0.9 * u_y),
-        # F1: Down L (absorb squash)
-        dict(scale_x=1.044, scale_y=0.958, upper_lean_x=facing * 2.8 * u_x, head_bob_y=1.2 * u_y, cloak_sway_x=-facing * 3.4 * u_x, leg_stride_dx=4.6 * u_x, leg_lift_left=0.0, leg_lift_right=1.4 * u_y),
-        # F2: Passing L (rebound stretch)
-        dict(scale_x=0.968, scale_y=1.033, upper_lean_x=facing * 1.6 * u_x, head_bob_y=-1.2 * u_y, cloak_sway_x=-facing * 1.8 * u_x, leg_stride_dx=1.4 * u_x, leg_lift_left=0.0, leg_lift_right=1.8 * u_y),
+        dict(upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=-px, left_leg_lift=0, right_leg_dx=px, right_leg_lift=0),
+        # F1: Down / Pass R
+        dict(upper_shift_x=facing * px, upper_drop_y=px, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=0, left_leg_lift=0, right_leg_dx=px, right_leg_lift=px),
+        # F2: Crest / Pass R
+        dict(upper_shift_x=facing * (2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=0, left_leg_lift=0, right_leg_dx=px, right_leg_lift=px),
         # F3: Contact R
-        dict(scale_x=0.982, scale_y=1.018, upper_lean_x=facing * 2.0 * u_x, head_bob_y=-0.5 * u_y, cloak_sway_x=-facing * 2.0 * u_x, leg_stride_dx=-3.4 * u_x, leg_lift_left=0.9 * u_y, leg_lift_right=0.0),
-        # F4: Down R (absorb squash)
-        dict(scale_x=1.044, scale_y=0.958, upper_lean_x=facing * 2.8 * u_x, head_bob_y=1.2 * u_y, cloak_sway_x=-facing * 3.2 * u_x, leg_stride_dx=-4.6 * u_x, leg_lift_left=1.4 * u_y, leg_lift_right=0.0),
-        # F5: Passing R (rebound stretch)
-        dict(scale_x=0.968, scale_y=1.033, upper_lean_x=facing * 1.6 * u_x, head_bob_y=-1.2 * u_y, cloak_sway_x=-facing * 1.6 * u_x, leg_stride_dx=-1.4 * u_x, leg_lift_left=1.8 * u_y, leg_lift_right=0.0),
+        dict(upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=px, left_leg_lift=0, right_leg_dx=-px, right_leg_lift=0),
+        # F4: Down / Pass L
+        dict(upper_shift_x=facing * px, upper_drop_y=px, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=px, left_leg_lift=px, right_leg_dx=0, right_leg_lift=0),
+        # F5: Crest / Pass L
+        dict(upper_shift_x=facing * (2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=px, left_leg_lift=px, right_leg_dx=0, right_leg_lift=0),
     ]
-    clips["walk"] = [_pin_frame_feet(render_pose(**p), ref_foot_x, ground_y) for p in walk_params]
+    clips["walk"] = [_pin_frame_feet(render_pose(**p), ref_foot_x, ground_y) for p in walk_specs]
 
-    # 3. ATTACK (5 frames, fps=12, loop=false) — anticipation -> lunge + slash -> follow-through -> recovery
-    atk_f0 = render_pose(
-        scale_x=1.060, scale_y=0.942,
-        offset_x=-facing * src_w * 0.055,
-        upper_lean_x=-facing * src_w * 0.065,
-        head_nod_x=-facing * 1.5 * u_x,
-        cloak_sway_x=facing * 2.5 * u_x,
-    )
-    atk_f1 = render_pose(
-        scale_x=0.955, scale_y=1.048,
-        offset_x=facing * src_w * 0.115,
-        upper_lean_x=facing * src_w * 0.095,
-        head_nod_x=facing * 2.0 * u_x,
-        cloak_sway_x=-facing * 5.0 * u_x,
-        leg_stride_dx=facing * 4.2 * u_x,
-    )
+    # 3. ATTACK (5 frames, fps=12, loop=false) — crisp rigid coil-back -> lunge + blade arc -> settle
+    atk_f0 = render_pose(offset_x=-facing * (3 * px), upper_shift_x=-facing * px, upper_drop_y=px, cloak_tail_shift_x=facing * (2 * px))
+    atk_f1 = render_pose(offset_x=facing * (5 * px), upper_shift_x=facing * (2 * px), upper_drop_y=0, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=-px, right_leg_dx=2 * px)
     atk_f1 = _apply_slash_highlight(atk_f1, facing, anchor_x + facing * src_w * 0.10, ground_y, src_w, src_h, phase=0.25)
 
-    atk_f2 = render_pose(
-        scale_x=1.032, scale_y=0.968,
-        offset_x=facing * src_w * 0.140,
-        upper_lean_x=facing * src_w * 0.115,
-        head_nod_x=facing * 2.4 * u_x,
-        cloak_sway_x=-facing * 6.0 * u_x,
-        leg_stride_dx=facing * 5.0 * u_x,
-    )
+    atk_f2 = render_pose(offset_x=facing * (7 * px), upper_shift_x=facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=-facing * (4 * px), left_leg_dx=-px, right_leg_dx=2 * px)
     atk_f2 = _apply_slash_highlight(atk_f2, facing, anchor_x + facing * src_w * 0.13, ground_y, src_w, src_h, phase=0.80)
 
-    atk_f3 = render_pose(
-        scale_x=1.020, scale_y=0.980,
-        offset_x=facing * src_w * 0.055,
-        upper_lean_x=facing * src_w * 0.045,
-        cloak_sway_x=-facing * 2.8 * u_x,
-    )
-    atk_f4 = _pin_frame_feet(
-        render_pose(
-            scale_x=0.992, scale_y=1.008,
-            offset_x=facing * src_w * 0.010,
-            upper_lean_x=facing * src_w * 0.010,
-            cloak_sway_x=-facing * 0.8 * u_x,
-        ),
-        ref_foot_x,
-        ground_y,
-    )
+    atk_f3 = render_pose(offset_x=facing * (3 * px), upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px))
+    atk_f4 = _pin_frame_feet(render_pose(offset_x=facing * px, upper_drop_y=0), ref_foot_x, ground_y)
     clips["attack"] = [atk_f0, atk_f1, atk_f2, atk_f3, atk_f4]
 
-    # 4. CAST (4 frames, fps=8, loop=false) — gather energy float + luminous cyan/gold aura pulse
+    # 4. CAST (4 frames, fps=8, loop=false) — crisp rigid levitation + luminous aura pulse
     cast_specs = [
-        (dict(scale_x=1.048, scale_y=0.954, lift_y=0.0, cloak_sway_x=1.6 * u_x), 0.30, 0),
-        (dict(scale_x=0.964, scale_y=1.038, lift_y=src_h * 0.032, head_bob_y=-1.0 * u_y, cloak_sway_x=-2.4 * u_x), 0.68, 1),
-        (dict(scale_x=0.946, scale_y=1.056, lift_y=src_h * 0.055, head_bob_y=-1.5 * u_y, cloak_sway_x=3.0 * u_x), 1.00, 2),
-        (dict(scale_x=0.990, scale_y=1.010, lift_y=src_h * 0.015, cloak_sway_x=-1.0 * u_x), 0.45, 3),
+        (dict(lift_y=0.0, upper_drop_y=px, cloak_tail_shift_x=-facing * px), 0.30, 0),
+        (dict(lift_y=float(2 * px), upper_drop_y=-px, cloak_tail_shift_x=facing * (2 * px)), 0.68, 1),
+        (dict(lift_y=float(4 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px)), 1.00, 2),
+        (dict(lift_y=float(px), upper_drop_y=0, cloak_tail_shift_x=facing * px), 0.45, 3),
     ]
     cast_frames: List[np.ndarray] = []
     for pose_kw, aura_int, step_idx in cast_specs:
@@ -623,61 +667,46 @@ def synthesize_animation_frames(
         cast_frames.append(fr)
     clips["cast"] = cast_frames
 
-    # 5. HURT (3 frames, fps=10, loop=false) — knockback lean + high-contrast white hit-flash frame
-    hurt_f0 = render_pose(
-        scale_x=1.080, scale_y=0.925,
-        offset_x=-facing * src_w * 0.085,
-        upper_lean_x=-facing * src_w * 0.095,
-        head_nod_x=-facing * 2.5 * u_x,
-        cloak_sway_x=facing * 4.0 * u_x,
+    # 5. HURT (3 frames, fps=10, loop=false) — crisp knockback recoil + white hit-flash
+    hurt_f0 = _apply_hit_flash(
+        render_pose(offset_x=-facing * (4 * px), upper_shift_x=-facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=facing * (3 * px)),
+        blend=0.86,
+        tint_rgb=(255, 255, 255),
     )
-    hurt_f0 = _apply_hit_flash(hurt_f0, blend=0.86, tint_rgb=(255, 255, 255))
-
-    hurt_f1 = render_pose(
-        scale_x=1.045, scale_y=0.955,
-        offset_x=-facing * src_w * 0.110,
-        upper_lean_x=-facing * src_w * 0.080,
-        head_nod_x=-facing * 2.0 * u_x,
-        cloak_sway_x=facing * 4.5 * u_x,
+    hurt_f1 = _apply_hit_flash(
+        render_pose(offset_x=-facing * (6 * px), upper_shift_x=-facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=facing * (3 * px)),
+        blend=0.22,
+        tint_rgb=(255, 215, 200),
     )
-    hurt_f1 = _apply_hit_flash(hurt_f1, blend=0.22, tint_rgb=(255, 215, 200))
-
-    hurt_f2 = render_pose(
-        scale_x=1.018, scale_y=0.982,
-        offset_x=-facing * src_w * 0.032,
-        upper_lean_x=-facing * src_w * 0.025,
-        cloak_sway_x=facing * 1.5 * u_x,
-    )
+    hurt_f2 = render_pose(offset_x=-facing * (2 * px), upper_shift_x=-facing * px, upper_drop_y=0, cloak_tail_shift_x=facing * px)
     clips["hurt"] = [hurt_f0, hurt_f1, hurt_f2]
 
-    # 6. VICTORY (4 frames, fps=7, loop=true) — celebratory hop & flourish
-    vic_f0 = _pin_frame_feet(
-        render_pose(scale_x=1.062, scale_y=0.942, cloak_sway_x=-1.8 * u_x, head_bob_y=0.8 * u_y),
-        ref_foot_x,
+    # 6. VICTORY (4 frames, fps=7, loop=true) — crisp celebratory hop & golden sparkles
+    vic_f0 = _pin_frame_feet(render_pose(upper_drop_y=px, cloak_tail_shift_x=-facing * px), ref_foot_x, ground_y)
+    vic_f1 = _apply_victory_flourish(
+        render_pose(lift_y=float(5 * px), upper_drop_y=-px, cloak_tail_shift_x=facing * (2 * px)),
+        anchor_x,
+        ground_y - (5 * px),
+        src_w,
+        src_h,
+        phase=1,
+    )
+    vic_f2 = _apply_victory_flourish(
+        _pin_frame_feet(render_pose(upper_drop_y=px, cloak_tail_shift_x=-facing * (2 * px)), ref_foot_x, ground_y),
+        anchor_x,
         ground_y,
+        src_w,
+        src_h,
+        phase=2,
     )
-    vic_f1 = render_pose(
-        scale_x=0.938, scale_y=1.066,
-        lift_y=src_h * 0.085,
-        upper_lean_x=-facing * 1.2 * u_x,
-        head_bob_y=-1.4 * u_y,
-        cloak_sway_x=3.2 * u_x,
-    )
-    vic_f1 = _apply_victory_flourish(vic_f1, anchor_x, ground_y - int(round(src_h * 0.085)), src_w, src_h, phase=1)
-
-    vic_f2 = _pin_frame_feet(
-        render_pose(scale_x=1.044, scale_y=0.958, cloak_sway_x=-2.2 * u_x, head_bob_y=0.6 * u_y),
-        ref_foot_x,
+    vic_f3 = _apply_victory_flourish(
+        _pin_frame_feet(render_pose(upper_drop_y=0, cloak_tail_shift_x=facing * px), ref_foot_x, ground_y),
+        anchor_x,
         ground_y,
+        src_w,
+        src_h,
+        phase=3,
     )
-    vic_f2 = _apply_victory_flourish(vic_f2, anchor_x, ground_y, src_w, src_h, phase=2)
-
-    vic_f3 = _pin_frame_feet(
-        render_pose(scale_x=0.976, scale_y=1.026, head_bob_y=-0.6 * u_y, cloak_sway_x=1.6 * u_x),
-        ref_foot_x,
-        ground_y,
-    )
-    vic_f3 = _apply_victory_flourish(vic_f3, anchor_x, ground_y, src_w, src_h, phase=3)
     clips["victory"] = [vic_f0, vic_f1, vic_f2, vic_f3]
 
     # Honest QC telemetry across all clips
@@ -790,12 +819,113 @@ def build_godot_spriteframes_tres(
     return "\n".join(lines)
 
 
+def _ingest_artist_strip_frames(
+    strip_path: Path,
+    cols: int,
+    target_h: int,
+    cell_w: int,
+    cell_h: int,
+    anchor_x: float,
+    ground_y: int,
+    target_count: int,
+    flip_h: bool = False,
+) -> List[np.ndarray]:
+    """
+    Universal artist multi-frame strip ingester (v6.5):
+    Chroma-keys solid magenta (#FF00FF) exterior + enclosed holes, nearest-neighbor scales to target_h,
+    and pins every frame bottom-center to `(anchor_x, ground_y)` with zero jelly warping!
+    """
+    from collections import deque
+
+    im = Image.open(strip_path).convert("RGBA")
+    sw, sh = im.size
+    col_w = sw / float(max(1, cols))
+    raw_frames: List[np.ndarray] = []
+
+    for c in range(cols):
+        x0 = int(round(c * col_w))
+        x1 = int(round((c + 1) * col_w))
+        crop = im.crop((x0, 0, x1, sh))
+        arr = np.asarray(crop, dtype=np.uint8).copy()
+        h, w = arr.shape[:2]
+        r, g, b = arr[..., 0].astype(np.int32), arr[..., 1].astype(np.int32), arr[..., 2].astype(np.int32)
+        bg_like = (r > 170) & (b > 170) & (g < 115) & (np.abs(r - b) < 70)
+
+        # Exterior flood fill + enclosed pure-magenta hole punch
+        visited = np.zeros((h, w), dtype=bool)
+        q: deque = deque()
+        for x in range(w):
+            for y in (0, h - 1):
+                if bg_like[y, x] and not visited[y, x]:
+                    visited[y, x] = True
+                    q.append((y, x))
+        for y in range(h):
+            for x in (0, w - 1):
+                if bg_like[y, x] and not visited[y, x]:
+                    visited[y, x] = True
+                    q.append((y, x))
+        while q:
+            cy, cx = q.popleft()
+            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and bg_like[ny, nx]:
+                    visited[ny, nx] = True
+                    q.append((ny, nx))
+        inner_mag = (r > 195) & (b > 195) & (g < 75) & (np.abs(r - b) < 42)
+        kill = visited | inner_mag
+        arr[kill, 3] = 0
+        # Strip 1px magenta JPEG halo fringe
+        alpha_fg = arr[..., 3] > 20
+        halo = alpha_fg & (r > 165) & (b > 165) & (g < 120) & (np.abs(r - b) < 75)
+        arr[halo, 3] = 0
+
+        if flip_h:
+            arr = arr[:, ::-1, :].copy()
+
+        cropped_f, _ = _crop_to_opaque_bbox(arr)
+        ch, cw = cropped_f.shape[:2]
+        scale = float(target_h) / float(max(1, ch))
+        nw = max(1, int(round(cw * scale)))
+        nh = max(1, int(round(ch * scale)))
+        scaled = np.asarray(
+            Image.fromarray(cropped_f, "RGBA").resize((nw, nh), Image.Resampling.NEAREST),
+            dtype=np.uint8,
+        )
+        canvas = np.zeros((cell_h, cell_w, 4), dtype=np.uint8)
+        fx0 = int(round(anchor_x - nw * 0.5))
+        fy0 = int(ground_y - (nh - 1))
+        for sy in range(nh):
+            ty = fy0 + sy
+            if 0 <= ty < cell_h:
+                sx0 = max(0, -fx0)
+                sx1 = min(nw, cell_w - fx0)
+                if sx1 > sx0:
+                    canvas[ty, fx0 + sx0 : fx0 + sx1] = scaled[sy, sx0:sx1]
+        raw_frames.append(canvas)
+
+    # Map N artist frames cleanly to target_count (e.g. 4 -> 6 [0,1,1b,2,3,3b] cadence)
+    if len(raw_frames) == target_count:
+        return raw_frames
+    if len(raw_frames) == 4 and target_count == 6:
+        return [
+            raw_frames[0],
+            raw_frames[1],
+            _shift_frame_int(raw_frames[1], 0, -2),
+            raw_frames[2],
+            raw_frames[3],
+            _shift_frame_int(raw_frames[3], 0, -2),
+        ]
+    return [raw_frames[i % len(raw_frames)] for i in range(target_count)]
+
+
 def build_spriteframes_bundle(
     input_path: Path,
     actor_name: str,
     out_dir: Path,
     res_prefix: str,
     facing_mode: str = "auto",
+    walk_strip: Optional[Path] = None,
+    walk_cols: int = 4,
+    walk_flip_h: bool = False,
 ) -> Dict[str, Any]:
     """
     End-to-end universal pipeline:
@@ -841,6 +971,18 @@ def build_spriteframes_bundle(
         ground_y=ground_y,
         facing=facing,
     )
+    if walk_strip is not None and walk_strip.is_file():
+        clips["walk"] = _ingest_artist_strip_frames(
+            strip_path=walk_strip,
+            cols=walk_cols,
+            target_h=src_h,
+            cell_w=cell_w,
+            cell_h=cell_h,
+            anchor_x=anchor_x,
+            ground_y=ground_y,
+            target_count=6,
+            flip_h=walk_flip_h,
+        )
 
     max_cols = max(s.frame_count for s in ANIMATION_SPECS)
     num_rows = len(ANIMATION_SPECS)
@@ -928,6 +1070,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         default="auto",
         help="Optional character facing direction for lunge/recoil (default: auto)",
     )
+    ap.add_argument("--walk-strip", default="", help="Optional artist-drawn 1xN walk cycle strip (pure #FF00FF bg)")
+    ap.add_argument("--walk-cols", type=int, default=4, help="Columns in --walk-strip (default: 4)")
+    ap.add_argument("--walk-flip-h", action="store_true", help="Flip --walk-strip horizontally to match base facing")
     args = ap.parse_args(argv)
 
     result = build_spriteframes_bundle(
@@ -936,6 +1081,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         out_dir=Path(args.out_dir),
         res_prefix=args.res_prefix,
         facing_mode=args.facing,
+        walk_strip=Path(args.walk_strip) if args.walk_strip else None,
+        walk_cols=args.walk_cols,
+        walk_flip_h=bool(args.walk_flip_h),
     )
     print(json.dumps(result, indent=2, ensure_ascii=True))
     return 0

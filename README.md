@@ -1,4 +1,4 @@
-# LUDUS-HARNESS (`v6.3`)
+# LUDUS-HARNESS (`v6.5`)
 
 **An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Diorama), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
@@ -40,7 +40,7 @@
 | Gate ID | Module | What It Enforces |
 |---|---|---|
 | **`LOOP-V62-01`** | [`ludus_v6_triangulation_audit.py`](design_v2/verifiers/ludus_v6_triangulation_audit.py) | Single-command 23-Book Closed-Loop Triangulation Auditor across all 7 pillars (Color/Light, Composition/Silhouettes/Skeletal Rigs, Feel/VFX/Audio, UX/BGM/A11y, Engine/Fair-AI, Balance/Level Arch, and Track-D HD-2D/Steam Readiness) emitting `V6_TRIANGULATION_REPORT.md` |
-| **`HD2D-GODOT-V63-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall silhouette rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost combat (`HD2D-JRPG-01`), Steam shipping checklist (`STEAM-REL-01`), and `v6.3` anti-placeholder texel coherence (`HD2D-TEXEL-01`) + living `SpriteFrames` (`HD2D-ANIM-01`) |
+| **`HD2D-GODOT-V65-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost (`HD2D-JRPG-01`), Steam checklist (`STEAM-REL-01`), texel coherence (`HD2D-TEXEL-01`), commercial polish (`HD2D-AUDIO-01`/`HD2D-JUICE-01`), and Web/Steam `.pck` export + bundled CJK font safety (`HD2D-EXPORT-IO-01`/`HD2D-WEB-FONT-01`) |
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Franken-Vector stage overlays, AI dark-box HUD slop, Track-C pixel blur/smoothing leaks, and runs optional Gurney Gamut Mask + Chromatic Shadow + Framed Ink CV audits |
 | **`COMP-V60-01` / `SILH-V60-01`** | [`composition_and_silhouette_gate.py`](design_v2/verifiers/composition_and_silhouette_gate.py) | Enforces *Framed Ink* 3-mass Notan coherence, Focal Contrast Concentration (`FCCR`), Gurney edge hierarchy, Disney silhouette solidity & Anti-"Twins" / Mattesi *Force* Line-of-Action checks |
 | **`BAL-MATH-V60-01` / `ARCH-LVL-V60-01`** | [`balance_and_level_gate.py`](design_v2/verifiers/balance_and_level_gate.py) | Transitive cost-curve OLS outlier & God/Dump stat checks, intransitive payoff-matrix dominance pruning + mixed Nash equilibrium + Yomi 3-cycle, and Totten level topology (Prospect–Refuge, Arrival contrast, Molecule cyclomatic complexity, zero blind leaps, Safe Sandbox) |
@@ -74,8 +74,8 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (34 tests)
-cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py test_ludus_v63_hd2d_animation.py -v
+# 1. Run full design_v2 regression suite (38 tests)
+cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py test_ludus_v63_hd2d_animation.py test_ludus_v64_hd2d_commercial_polish.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)
 cd design/verifiers && python3 -m unittest test_ludus_verifiers.py -v
@@ -100,7 +100,7 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 ## Repository Layout
 
 - `AGENTS.md` — Mandatory engineering constitution: **Zero Game-Specific Hacks** & **Post-Iteration Books ↔ Harness ↔ Code 3-Way Alignment**
-- `design_v2/` — Active `LUDUS-HARNESS v6.3` engine (23-book engineering canon, 7 genres incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, foundry incl. Blender 5.1 `blender_hd2d_asset_foundry.py`, `hd2d_spriteframes_foundry.py` & interior-hole-punching `cel_spritesheet_slicer.py`, 13 zero-CDN runtime kits, 22 universal verifiers, orchestrator, specs `05`–`17`)
+- `design_v2/` — Active `LUDUS-HARNESS v6.5` engine (23-book engineering canon, 7 genres incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, foundry incl. Blender 5.1 `blender_hd2d_asset_foundry.py`, rigid-pixel `hd2d_spriteframes_foundry.py` with `--walk-strip` ingestion & interior-hole-punching `cel_spritesheet_slicer.py`, 13 zero-CDN runtime kits, 22 universal verifiers, orchestrator, specs `05`–`18`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets

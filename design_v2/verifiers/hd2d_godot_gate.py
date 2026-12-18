@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v6.2 — Universal Godot 4 HD-2D & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V62-01`)
+LUDUS-HARNESS v6.4 — Universal Godot 4 HD-2D & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V64-01`)
 
 Audits plain-text Godot 4 `.godot`, `.tscn`, `.tres`, `.gd`, and `.gdshader` files (ZERO game-specific
-hardcoding!) across the 6 universal HD-2D + Steam commercial laws:
+hardcoding!) across the universal HD-2D + Steam commercial laws:
   1. `HD2D-MAT-01`: Nearest-neighbor pixel filtering (`default_texture_filter=0` or `filter_nearest`)
      AND matte environment roughness (`roughness >= 0.92`, banning plastic low-roughness sheen!).
   2. `HD2D-FOLIAGE-01`: Anti-clay-sphere foliage discipline (checks for curved/card foliage or `.glb`
@@ -17,6 +17,11 @@ hardcoding!) across the 6 universal HD-2D + Steam commercial laws:
      shatter/hitstop, multi-surface footsteps, BGM ducking/audio manager).
   6. `STEAM-REL-01`: Long-horizon `docs/` 4-pack (`PROJECT_SPEC.md`, `ASSET_MANIFEST.md`,
      `MILESTONES.md`, `PROGRESS_LOG.md`), save/load persistence, settings, gamepad + keyboard bindings.
+  7. `HD2D-TEXEL-01` & `HD2D-ANIM-01` (v6.3): Living SpriteFrames actors without low-res procedural clash.
+  8. `HD2D-AUDIO-01` (v6.4): Adaptive BGM system (`AudioStreamGenerator`/`AudioStreamPlayer` with
+     mood/scene switching + impact ducking).
+  9. `HD2D-JUICE-01` (v6.4): World-space 3D combat feedback (`Label3D` floating damage numbers +
+     elemental skill VFX emitters) and diegetic title/continue entry flow.
 """
 from __future__ import annotations
 
@@ -27,7 +32,11 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 
-def audit_hd2d_godot_project(project_root: Path, enforce_strict: bool = False) -> Dict[str, Any]:
+def audit_hd2d_godot_project(
+    project_root: Path,
+    enforce_strict: bool = False,
+    enforce_commercial: bool = False,
+) -> Dict[str, Any]:
     godot_dir = project_root / "godot_project" if (project_root / "godot_project" / "project.godot").is_file() else project_root
     proj_file = godot_dir / "project.godot"
 
@@ -147,6 +156,78 @@ def audit_hd2d_godot_project(project_root: Path, enforce_strict: bool = False) -
             "use matching-density sliced pixel sheets (`cel_spritesheet_slicer.py` + `hd2d_spriteframes_foundry.py`) so NPCs & enemies match hero texel craft."
         )
 
+    # 8. HD2D-AUDIO-01 (v6.4): Adaptive BGM system (mood/scene switching + impact ducking)
+    has_audio_engine = bool(re.search(r"\b(AudioStreamGenerator|AudioStreamPlayer(?:2D|3D)?)\b", all_code))
+    has_bgm_switching = bool(
+        re.search(r"\b(set_mood|crossfade|crossfade_bgm|switch_bgm|play_bgm|bgm_mood|bgm)\b", all_gd, re.IGNORECASE)
+    )
+    has_bgm_ducking = bool(
+        re.search(r"(duck_bgm|duck_music|bgm_duck|audio_duck|\bduck(?:ing|_volume|_gain)?\b)", all_gd, re.IGNORECASE)
+    )
+    has_adaptive_bgm = has_audio_engine and has_bgm_switching and has_bgm_ducking
+    if not has_adaptive_bgm:
+        (issues if enforce_commercial else warnings).append(
+            "HD2D_AUDIO_MISSING_ADAPTIVE_BGM: implement an adaptive BGM system using AudioStreamGenerator or "
+            "AudioStreamPlayer with mood/scene switching (set_mood/crossfade/bgm) and impact ducking (duck)."
+        )
+
+    # 9. HD2D-JUICE-01 (v6.4): World-space 3D combat feedback & diegetic title/continue entry
+    has_label3d_damage = bool(
+        re.search(r"\bLabel3D\b", all_gd + "\n" + all_tres)
+        and re.search(
+            r"(damage|dmg|floating_?num|damage_?num|damage_?pop|hit_?pop|combat_?text|pop_?num|spawn_?damage|show_?damage|crit)",
+            all_gd,
+            re.IGNORECASE,
+        )
+    )
+    has_skill_vfx_emitters = bool(
+        re.search(r"\b(GPUParticles3D|CPUParticles3D|ParticleProcessMaterial)\b", all_gd + "\n" + all_tres)
+        or re.search(
+            r"(elemental_?vfx|skill_?vfx|spell_?vfx|spawn_?vfx|emit_?vfx|vfx_?emitter|burst_?particles|impact_?vfx)",
+            all_gd,
+            re.IGNORECASE,
+        )
+    )
+    has_3d_combat_juice = has_label3d_damage and has_skill_vfx_emitters
+    has_title_flow = bool(
+        re.search(r"(title_screen|start_new_game|continue_game|TitleScreen)", all_gd + "\n" + all_tres, re.IGNORECASE)
+    )
+    if not has_3d_combat_juice:
+        (issues if enforce_commercial else warnings).append(
+            "HD2D_JUICE_MISSING_3D_COMBAT_FEEDBACK: add world-space Label3D floating damage numbers and "
+            "elemental/skill 3D VFX emitters (GPUParticles3D/CPUParticles3D)."
+        )
+    if not has_title_flow:
+        (issues if enforce_commercial else warnings).append(
+            "HD2D_JUICE_MISSING_TITLE_FLOW: add diegetic title screen entry with title_screen / start_new_game / continue_game flow."
+        )
+
+    # 10. HD2D-EXPORT-IO-01 & HD2D-WEB-FONT-01 (v6.5): Exported .pck / WebAssembly asset & CJK font safety!
+    bad_export_io = bool(
+        re.search(
+            r"(?:Image\.load_from_file|append_from_file)\s*\([^\n]*?(?:globalize_path|abs_path|res://)",
+            all_gd,
+        )
+    )
+    if bad_export_io:
+        issues.append(
+            "HD2D_EXPORT_IO_UNSAFE_DISK_LOAD: detected `Image.load_from_file` / `append_from_file` on runtime `res://` assets; "
+            "this breaks exported `.pck` / WebAssembly / Steam builds (white floors & missing GLBs). Use `ResourceLoader.load(res_path)`."
+        )
+
+    has_cjk_ui = bool(re.search(r"[\u4e00-\u9fff]", all_gd))
+    has_custom_font_cfg = bool(re.search(r"custom_font\s*=\s*\"res://[^\"]+\.(?:ttf|otf|woff2?)\"", proj_txt, re.IGNORECASE))
+    bundled_font_files = [
+        p for p in godot_dir.rglob("*")
+        if p.is_file() and ".godot" not in p.parts and p.suffix.lower() in {".ttf", ".otf", ".woff", ".woff2"}
+    ]
+    has_bundled_cjk_font = has_custom_font_cfg and len(bundled_font_files) > 0
+    if has_cjk_ui and not has_bundled_cjk_font:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_WEB_FONT_MISSING_CJK: detected CJK UI strings without a bundled `.ttf/.otf` font wired to "
+            "`[gui] theme/custom_font` in `project.godot`; WebAssembly & Linux builds will render tofu boxes!"
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -165,6 +246,11 @@ def audit_hd2d_godot_project(project_root: Path, enforce_strict: bool = False) -
         "has_surface_footsteps": has_footsteps,
         "has_animated_actors": has_animated_actors,
         "proc_block_actor_detected": has_proc_block_actor,
+        "has_adaptive_bgm": has_adaptive_bgm,
+        "has_3d_combat_juice": has_3d_combat_juice,
+        "has_title_flow": has_title_flow,
+        "unsafe_export_io_detected": bad_export_io,
+        "has_bundled_cjk_font": has_bundled_cjk_font,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
@@ -174,11 +260,16 @@ def audit_hd2d_godot_project(project_root: Path, enforce_strict: bool = False) -
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v6.2 Godot 4 HD-2D & Steam Readiness Gate")
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v6.4 Godot 4 HD-2D & Steam Readiness Gate")
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")
+    ap.add_argument("--commercial", action="store_true", help="Enforce v6.4 commercial polish checks (HD2D-AUDIO-01, HD2D-JUICE-01) as hard errors.")
     args = ap.parse_args()
-    res = audit_hd2d_godot_project(Path(args.project_root), enforce_strict=args.strict)
+    res = audit_hd2d_godot_project(
+        Path(args.project_root),
+        enforce_strict=args.strict,
+        enforce_commercial=args.commercial,
+    )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["hd2d_godot_ok"] else 1
 
