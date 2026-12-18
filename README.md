@@ -80,7 +80,8 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 
 ## Repository Layout
 
-- `design_v2/` — Active `LUDUS-HARNESS v5.5` engine (6 genres incl. `fighting_2d`, style archetypes, foundry incl. `cel_spritesheet_slicer.py`, zero-CDN runtime kits, verifiers incl. `fighting_2d_feel_probe.py`, orchestrator, specs `05`–`13`)
+- `AGENTS.md` — Mandatory engineering constitution: **Zero Game-Specific Hacks** & **Post-Iteration Books ↔ Harness ↔ Code 3-Way Alignment**
+- `design_v2/` — Active `LUDUS-HARNESS v5.7` engine (6 genres incl. `fighting_2d`, style archetypes, foundry incl. `cel_spritesheet_slicer.py`, zero-CDN runtime kits, verifiers incl. `fighting_2d_feel_probe.py`, orchestrator, specs `05`–`13`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets
