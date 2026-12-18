@@ -358,15 +358,32 @@ def audit_hd2d_godot_project(
     )
     has_zero_invisible_walls_physics = (len(coord_wall_files) == 0) and ((not has_move_input) or (has_physics_actor and has_static_world))
 
-    # 16. HD2D-MOBILE-TOUCH-01 & HD2D-MOBILE-PERF-01 (v7.2-v7.4): Mobile touch, DPR cap & responsive scaling
+    # 16. HD2D-MOBILE-TOUCH-01, HD2D-MOBILE-PERF-01 & HD2D-WEB-AUDIO-PERF-01 (v7.2-v7.5)
     has_mobile_touch_support = bool(
         re.search(r"emulate_mouse_from_touch\s*=\s*true", proj_txt)
         and re.search(r"(InputEventScreenTouch|HD2DMobileTouchOverlay|VirtualThumbstick)", all_gd)
     )
-    has_mobile_web_perf_and_scale = bool(
+    patch_scripts_txt = "\n".join(
+        p.read_text(encoding="utf-8", errors="ignore")
+        for p in project_root.glob("scripts/*.py")
+        if p.is_file()
+    )
+    has_web_dpr_guard = bool(
         re.search(r"allow_hidpi\.web\s*=\s*false", proj_txt)
+        or (
+            re.search(r"allow_hidpi\.web\s*=\s*true", proj_txt)
+            and re.search(r"devicePixelRatio", patch_scripts_txt + "\n" + all_gd)
+        )
+    )
+    has_mobile_web_perf_and_scale = bool(
+        has_web_dpr_guard
         and re.search(r"content_scale_factor", all_gd)
         and re.search(r"scaling_3d_scale", all_gd)
+    )
+    uses_gen_bgm = bool(re.search(r"\bAudioStreamGenerator\b", all_gd))
+    has_web_wav_fast_path = (not uses_gen_bgm) or bool(
+        re.search(r'OS\.has_feature\s*\(\s*["\']web["\']\s*\)', all_gd)
+        and re.search(r"\bAudioStreamWAV\b", all_gd)
     )
     if not has_mobile_touch_support:
         warnings.append(
@@ -374,7 +391,11 @@ def audit_hd2d_godot_project(
         )
     if not has_mobile_web_perf_and_scale:
         warnings.append(
-            "HD2D_MOBILE_WEB_PERF_MISSING: set `window/dpi/allow_hidpi.web=false` and adapt `content_scale_factor` + `scaling_3d_scale` for mobile portrait/landscape 60fps play."
+            "HD2D_MOBILE_WEB_PERF_MISSING: configure a Web DPR cap (`allow_hidpi.web=true` + pre-boot JS `devicePixelRatio` cap <= 1.5x or `allow_hidpi.web=false`) and adapt `content_scale_factor` + `scaling_3d_scale` for crisp 60fps mobile play."
+        )
+    if not has_web_wav_fast_path:
+        warnings.append(
+            "HD2D_WEB_AUDIO_GENERATOR_STALL: `AudioStreamGenerator` per-frame GDScript PCM synthesis stalls single-threaded WebAssembly; add an `OS.has_feature('web')` pre-baked looping `AudioStreamWAV` fast path (HD2D-WEB-AUDIO-PERF-01)."
         )
 
     if coord_wall_files:
@@ -429,6 +450,7 @@ def audit_hd2d_godot_project(
         "has_zero_invisible_walls_physics": has_zero_invisible_walls_physics,
         "has_mobile_touch_support": has_mobile_touch_support,
         "has_mobile_web_perf_and_scale": has_mobile_web_perf_and_scale,
+        "has_web_wav_fast_path": has_web_wav_fast_path,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

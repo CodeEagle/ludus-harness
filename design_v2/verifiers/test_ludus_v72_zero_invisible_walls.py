@@ -90,6 +90,30 @@ class TestLudusV72ZeroInvisibleWalls(unittest.TestCase):
             ):
                 self.assertIn(expected_code, all_msgs, f"{expected_code} silently passed without warning/issue!")
 
+    def test_v75_web_audio_generator_requires_web_wav_fast_path(self) -> None:
+        """Verifies HD2D-WEB-AUDIO-PERF-01 catches raw AudioStreamGenerator without Web AudioStreamWAV fast path."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = root / "godot_project"
+            (gp / "scripts").mkdir(parents=True)
+            (gp / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+            (gp / "scripts" / "bgm.gd").write_text(
+                "extends Node\nvar gen := AudioStreamGenerator.new()\n",
+                encoding="utf-8",
+            )
+            bad = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_web_wav_fast_path"])
+            self.assertTrue(any("HD2D_WEB_AUDIO_GENERATOR_STALL" in w for w in bad["warnings"]))
+
+            (gp / "scripts" / "bgm.gd").write_text(
+                "extends Node\nvar gen := AudioStreamGenerator.new()\n"
+                "func _ready():\n\tif OS.has_feature('web'):\n\t\tvar wav := AudioStreamWAV.new()\n",
+                encoding="utf-8",
+            )
+            good = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_web_wav_fast_path"])
+            self.assertFalse(any("HD2D_WEB_AUDIO_GENERATOR_STALL" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
