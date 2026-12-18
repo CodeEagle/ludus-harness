@@ -228,6 +228,17 @@ def audit_hd2d_godot_project(
             "`[gui] theme/custom_font` in `project.godot`; WebAssembly & Linux builds will render tofu boxes!"
         )
 
+    # 11. HD2D-STORY-01 & HD2D-CHAR-01 (v6.6): Complete playable narrative arc & character portrait craft
+    has_story_arc = bool(
+        re.search(r"(opening_prologue|prologue|intro_cutscene)", all_gd, re.IGNORECASE)
+        and re.search(r"(ending_epilogue|epilogue|credits|show_epilogue_credits)", all_gd, re.IGNORECASE)
+    )
+    portrait_files = [
+        p for p in godot_dir.rglob("*")
+        if p.is_file() and ".godot" not in p.parts and "portrait" in p.name.lower() and p.suffix.lower() in {".png", ".jpg", ".webp"}
+    ]
+    has_character_portraits = len(portrait_files) >= 2 or bool(re.search(r"get_portrait_path|portrait_rect", all_gd, re.IGNORECASE))
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -251,6 +262,9 @@ def audit_hd2d_godot_project(
         "has_title_flow": has_title_flow,
         "unsafe_export_io_detected": bad_export_io,
         "has_bundled_cjk_font": has_bundled_cjk_font,
+        "has_story_arc": has_story_arc,
+        "has_character_portraits": has_character_portraits,
+        "portrait_assets_count": len(portrait_files),
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
