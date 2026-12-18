@@ -25,7 +25,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-VALID_VISUAL_TRACKS = ("layout_guided_painted", "pure_stylized_25d_procedural", "integer_grid_pixel")
+VALID_VISUAL_TRACKS = ("layout_guided_painted", "pure_stylized_25d_procedural", "integer_grid_pixel", "hd2d_3d_pixel_diorama")
 
 FRANKEN_ROAD_STROKE_RE = re.compile(
     r"(?:traceRoundedRoadPath|drawRoad|PATH_WAYPOINTS)[\s\S]{0,420}?lineWidth\s*=\s*(?:[3-9]\d|\d{3,})",

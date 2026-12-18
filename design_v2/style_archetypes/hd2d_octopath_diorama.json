@@ -1,0 +1,65 @@
+{
+  "archetype_id": "hd2d_octopath_diorama",
+  "display_name": "True-3D Matte Pixel Diorama HD-2D (Octopath Traveler II x Triangle Strategy x Live A Live)",
+  "visual_medium_track": "hd2d_3d_pixel_diorama",
+  "benchmarks": ["Octopath Traveler II", "Triangle Strategy", "Dragon Quest III HD-2D"],
+  "camera": {
+    "pitch_deg": 29,
+    "fov_deg": 24.5,
+    "projection": "true 3D telephoto perspective diorama (FOV 22-28 deg, fixed pitch -26 to -32 deg) with 3D pixel-textured architecture and crisp 2D nearest-neighbor pixel-art character billboards",
+    "negative_space_min_pct": 35
+  },
+  "palette_60_30_10": {
+    "dominant_60_ground": ["#25303A", "#3B4A48", "#6B5B4A"],
+    "secondary_30_structure": ["#D6C7AE", "#8C735B", "#4B3F36"],
+    "accent_10_focal": ["#F5B841", "#4AE0C8"],
+    "rules": "Warm lantern-lit sandstone & weathered timber contrasting deep atmospheric indigo-pine shadow mist; strictly matte surfaces (roughness >= 0.95, specular <= 0.05) with luminous warm amber lanterns and jade/gold combat sparks."
+  },
+  "lighting": {
+    "sun_shadow_angle_deg": 135,
+    "key_light": "directional warm sunlit/moonlit key casting crisp soft 3D shadows across stepped flagstones, paired with localized warm amber lantern omni-lights",
+    "ambient_bounce": "cool misty volumetric atmosphere + chromatic indigo shadow fill (never pure #000000 black)"
+  },
+  "line_and_material": "True 3D low-poly modular architecture dressed in crisp nearest-neighbor pixel textures (roughness >= 0.95, zero plastic sheen), 3D trunks with 100+ curved bowl-shaped pixel-leaf alpha-scissor cards (zero clay sphere trees), and multi-directional 2D pixel character sprites with crisp selective outlines.",
+  "hud_style": "Refined classical RPG parchment/dark-slate filigree battle HUD strictly during combat (dual-rail diamond turn timeline, compact party HP/SP/BP strip) and minimal corner compass/minimap during exploration (zero cluttered SaaS cards).",
+  "hd2d_technical_contract": {
+    "default_texture_filter": "nearest",
+    "min_environment_roughness": 0.95,
+    "max_environment_specular": 0.08,
+    "camera_pitch_range_deg": [-34.0, -24.0],
+    "camera_fov_range_deg": [20.0, 30.0],
+    "require_tilt_shift_bokeh_dof": true,
+    "require_curved_leaf_card_foliage": true,
+    "ban_smooth_sphere_trees": true,
+    "require_roof_dissolve_or_occlusion_rim": true,
+    "roof_dissolve_duration_sec": 0.45,
+    "require_battle_focus_rack_and_orbit": true
+  },
+  "gamut_and_lighting_rig": {
+    "mask_type": "complementary_split",
+    "mood_primaries_hex": ["#25303A", "#3B4A48", "#8C735B"],
+    "accent_hex": ["#F5B841", "#4AE0C8"],
+    "key_light_hex": "#FFE4B0",
+    "sky_fill_hex": "#4A6482",
+    "ground_bounce_hex": "#8C735B",
+    "shadow_polarity": "warm_key_cool_shadow",
+    "core_shadow_strength": 0.25,
+    "aerial_perspective_mode": "aerial",
+    "edge_hierarchy": "tilt_shift_bokeh_crisp_focal_plane_soft_fg_bg"
+  },
+  "composition_framed_ink": {
+    "notan_value_budget": "50% cool misty shadow framing & distant forest mass, 35% warm matte stone & timber midtones, 15% luminous lantern pools & focal battle bursts",
+    "focal_contrast_anchor": "keep highest light-dark contrast strictly on the active focal plane (player party / Boss clash); soften foreground & distant background via tilt-shift DoF bokeh",
+    "lens_mm": 65,
+    "depth_planes": "soft bokeh foreground foliage/arch -> razor-sharp focal stone plaza/sanctum -> volumetric misty blurred backdrop",
+    "shape_language": "crisp rectilinear 3D timber-stone architecture contrasting organic curved bowl-leaf trees and lively pixel character silhouettes",
+    "anti_tangents_and_silhouettes": "fixed -29 deg camera pitch preserves full upright pixel character silhouettes; dissolve occluding roofs and rim-light behind solid walls"
+  },
+  "anti_patterns": [
+    "ZERO plastic high-specular 3D floors/walls (roughness < 0.92)",
+    "ZERO clay-ball spherical 3D tree canopies",
+    "ZERO blurry linear-filtered pixel textures on 3D meshes",
+    "ZERO steep -55 deg camera pitch crushing 2D pixel sprites flat",
+    "ZERO flat 2D cardboard cutouts masquerading as 3D buildings"
+  ]
+}

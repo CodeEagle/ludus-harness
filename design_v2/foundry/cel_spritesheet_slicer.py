@@ -63,6 +63,12 @@ def chroma_key_crimson_safe(im: Image.Image, target_height: int = 340) -> Image.
 
     alpha = np.where(visited, 0.0, 255.0)
 
+    # Universal enclosed-hole pure-magenta punch (catches interior armpit/crotch #FF00FF gaps that
+    # exterior flood-fill cannot reach, while strictly sparing red/crimson cloth which has low B!)
+    pure_interior_magenta = (~visited) & (r > 195.0) & (b > 195.0) & (g < 75.0) & (rb_balance < 42.0)
+    visited = visited | pure_interior_magenta
+    alpha[pure_interior_magenta] = 0.0
+
     # 1-pixel exterior fringe feather & magenta-only despill (strictly ignores low-B crimson!)
     padded = np.pad(visited, 1, mode="constant", constant_values=False)
     adj_bg = (

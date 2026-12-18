@@ -1,6 +1,6 @@
-# LUDUS-HARNESS (`v6.1`)
+# LUDUS-HARNESS (`v6.2`)
 
-**An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction, Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
+**An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Diorama), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
 > 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
 
@@ -19,21 +19,28 @@
 
 ![Fighting Master vs Clean-Room Replica](showcase/v55_fighting_master_vs_replica.jpg)
 
+### Track D HD-2D JRPG Live Godot 4.8 + Blender 5.1 Proof (`v6.2`)
+> Left: *Mistbell Town* Matte 3D-Pixel Diorama (Tilt-Shift Bokeh DoF, Curved Bowl-Leaf Trees, Detachable Teahouse Roof) | Right: *Shattered Bell Sanctum* Break & Boost Boss Battle (`7/7` Strict Triangulation PASS)
+
+![Track D HD-2D Godot 4.8 + Blender 5.1 Proof](showcase/v62_hd2d_emberbell_proof.jpg)
+
 ---
 
 ## Core Architecture (`design_v2/`)
 
 ### 1. Single-Medium Art Direction Kernel (`v5.0`–`v5.2`)
 - **North-Star Style Frame First** ([`style_archetypes/style_archetype_loader.py`](design_v2/style_archetypes/style_archetype_loader.py)): Curated commercial style recipes (`kingdom_diorama_painted`, `bad_north_sunlit_diorama`, `graphic_cel_editorial`, `modern_integer_pixel`) locking 60-30-10 palette restraint, `>=35%` quiet negative space, camera pitch (`>=50°` top-down zero-sky), unified sun shadow angle, and frameless minimal HUD (`<=5%` viewport footprint).
-- **3 Honest Single-Medium Tracks** ([`11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md)):
+- **4 Honest Single-Medium Tracks** ([`11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md)):
   - **Track A (`layout_guided_painted`)**: [`foundry/layout_guided_map_foundry.py`](design_v2/foundry/layout_guided_map_foundry.py) turns `SPACE_TIME_LOCK.json` waypoints/pads into a 1:1 structural blueprint so the entire playable map (roads, bridges, clearings, gates) is painted seamlessly as ONE artwork (`0px` Canvas2D road/pad drawing), and sprite sheets are generated using BOTH the North-Star and unified map as direct visual references.
   - **Track B (`pure_stylized_25d_procedural`)**: *Bad North / Thronefall / Monument Valley* lineless 2.5D faceted sunlit dioramas with per-object directional cast shadows and crevice AO.
   - **Track C (`integer_grid_pixel`)**: Strict native integer-scaled pixel art (`320×180` 4× nearest-neighbor, `0` mixels, curated indexed palette).
+  - **Track D (`hd2d_3d_pixel_diorama`)**: *Octopath Traveler* true-3D matte pixel-textured modular diorama (`roughness >= 0.90`, `default_texture_filter=0`, curved bowl-leaf pixel card canopies via [`foundry/blender_hd2d_asset_foundry.py`](design_v2/foundry/blender_hd2d_asset_foundry.py)) + Godot 4 `Forward+` telephoto Tilt-Shift Bokeh DoF + crisp 2D pixel `Sprite3D` characters.
 
 ### 2. Automated Verification Gates (`design_v2/verifiers/`)
 | Gate ID | Module | What It Enforces |
 |---|---|---|
-| **`LOOP-V61-01`** | [`ludus_v6_triangulation_audit.py`](design_v2/verifiers/ludus_v6_triangulation_audit.py) | Single-command 23-Book Closed-Loop Triangulation Auditor across all 6 pillars (Color/Light, Composition/Silhouettes/Skeletal Rigs, Feel/VFX/Audio, UX/BGM/A11y, Engine/Fair-AI, Balance/Level Arch) emitting `V6_TRIANGULATION_REPORT.md` |
+| **`LOOP-V62-01`** | [`ludus_v6_triangulation_audit.py`](design_v2/verifiers/ludus_v6_triangulation_audit.py) | Single-command 23-Book Closed-Loop Triangulation Auditor across all 7 pillars (Color/Light, Composition/Silhouettes/Skeletal Rigs, Feel/VFX/Audio, UX/BGM/A11y, Engine/Fair-AI, Balance/Level Arch, and Track-D HD-2D/Steam Readiness) emitting `V6_TRIANGULATION_REPORT.md` |
+| **`HD2D-GODOT-V62-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall silhouette rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost combat (`HD2D-JRPG-01`), and Steam shipping checklist (`STEAM-REL-01`) |
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Franken-Vector stage overlays, AI dark-box HUD slop, Track-C pixel blur/smoothing leaks, and runs optional Gurney Gamut Mask + Chromatic Shadow + Framed Ink CV audits |
 | **`COMP-V60-01` / `SILH-V60-01`** | [`composition_and_silhouette_gate.py`](design_v2/verifiers/composition_and_silhouette_gate.py) | Enforces *Framed Ink* 3-mass Notan coherence, Focal Contrast Concentration (`FCCR`), Gurney edge hierarchy, Disney silhouette solidity & Anti-"Twins" / Mattesi *Force* Line-of-Action checks |
 | **`BAL-MATH-V60-01` / `ARCH-LVL-V60-01`** | [`balance_and_level_gate.py`](design_v2/verifiers/balance_and_level_gate.py) | Transitive cost-curve OLS outlier & God/Dump stat checks, intransitive payoff-matrix dominance pruning + mixed Nash equilibrium + Yomi 3-cycle, and Totten level topology (Prospect–Refuge, Arrival contrast, Molecule cyclomatic complexity, zero blind leaps, Safe Sandbox) |
@@ -67,7 +74,7 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (29 tests)
+# 1. Run full design_v2 regression suite (31 tests)
 cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)
@@ -93,7 +100,7 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 ## Repository Layout
 
 - `AGENTS.md` — Mandatory engineering constitution: **Zero Game-Specific Hacks** & **Post-Iteration Books ↔ Harness ↔ Code 3-Way Alignment**
-- `design_v2/` — Active `LUDUS-HARNESS v6.0` engine (23-book engineering canon, 6 genres incl. `fighting_2d`, 4 style archetypes with Gurney/Framed-Ink/Pixel-Logic rigs, foundry incl. Force-audited `cel_spritesheet_slicer.py`, 13 zero-CDN runtime kits, 21 universal verifiers, orchestrator, specs `05`–`14`)
+- `design_v2/` — Active `LUDUS-HARNESS v6.2` engine (23-book engineering canon, 7 genres incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, foundry incl. Blender 5.1 `blender_hd2d_asset_foundry.py` & interior-hole-punching `cel_spritesheet_slicer.py`, 13 zero-CDN runtime kits, 22 universal verifiers, orchestrator, specs `05`–`16`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets

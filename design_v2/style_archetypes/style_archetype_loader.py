@@ -26,6 +26,7 @@ DEFAULT_BY_GENRE = {
     "fighting_2d": "graphic_cel_editorial",
     "ccg_strategy_avg": "modern_integer_pixel",
     "rhythm": "graphic_cel_editorial",
+    "jrpg_hd2d": "hd2d_octopath_diorama",
 }
 
 

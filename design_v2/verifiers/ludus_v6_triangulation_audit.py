@@ -48,6 +48,7 @@ from composition_and_silhouette_gate import (
     audit_sprite_sheet_directory,
 )
 from craft_and_alignment_gate import audit_craft_and_alignment
+from hd2d_godot_gate import audit_hd2d_godot_project
 from north_star_fidelity_gate import audit_north_star_fidelity
 from oklch_palette_engine import (
     audit_lighting_and_shadow_physics,
@@ -165,8 +166,14 @@ def run_v6_triangulation_audit(
                 rig_issues.append(f"INCOMPLETE_SKELETAL_RIG: {rb.name} has {len(rd.get('joints') or [])} joints & {len(rd.get('parts') or {})} parts.")
         except Exception as exc:
             rig_issues.append(f"CORRUPT_SKELETAL_RIG: {rb.name} ({exc})")
+    is_godot = (project_root / "godot_project" / "project.godot").is_file() or (project_root / "project.godot").is_file()
+    godot_gd_src = ""
+    if is_godot:
+        groot = project_root / "godot_project" if (project_root / "godot_project" / "project.godot").is_file() else project_root
+        godot_gd_src = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in sorted(groot.rglob("*.gd")))
     uses_living_or_skeletal = bool(
         re.search(r"(LudusLivingCharacterKit|LudusSkeletal2DKit|OpenBone|drawLivingSprite|createSkeletalPuppet|createLivingActor)", combined_src)
+        or (is_godot and re.search(r"(Sprite3D|AnimatedSprite3D|Skeleton2D|AnimationPlayer)", godot_gd_src))
     )
 
     # Pillar 3: Feel, VFX & Craft
@@ -224,6 +231,24 @@ def run_v6_triangulation_audit(
     p6_warns = list(bal_transitive.get("warnings", [])) + list(bal_intransitive.get("warnings", [])) + list(lvl_arch.get("warnings", []))
     add_pillar("6. Balance Math & Level Architecture", "Schreiber & Romero / Adams & Dormans / Totten", p6_issues, p6_warns, {"has_cost_curve": bool(bal_transitive), "has_payoff_matrix": bool(bal_intransitive), "has_level_topology": bool(lvl_arch)})
 
+    # Optional Pillar 7 (Engine-Native HD-2D Godot 4 Gate when project.godot is present)
+    godot_res = {}
+    if (project_root / "godot_project" / "project.godot").is_file() or (project_root / "project.godot").is_file():
+        godot_res = audit_hd2d_godot_project(project_root, enforce_strict=enforce_strict)
+        add_pillar(
+            "7. HD-2D 3D-Pixel Diorama & Steam Readiness",
+            "Octopath HD-2D / Blender / Godot 4 / Steam Checklist",
+            list(godot_res.get("issues", [])),
+            list(godot_res.get("warnings", [])),
+            {
+                "glb_assets_count": godot_res.get("glb_assets_count"),
+                "has_matte_roughness": godot_res.get("has_matte_roughness"),
+                "has_tilt_shift_dof": godot_res.get("has_tilt_shift_dof"),
+                "has_break_and_boost": godot_res.get("has_break_and_boost"),
+                "has_save_load": godot_res.get("has_save_load"),
+            },
+        )
+
     total_issues = sum(len(p["issues"]) for p in pillars)
     total_warns = sum(len(p["warnings"]) for p in pillars)
     passed_pillars = sum(1 for p in pillars if p["status"] == "PASS")
@@ -269,7 +294,7 @@ def render_markdown_report(report: Dict[str, Any]) -> str:
             lines.append(f"- **[WARN]** {w}")
         lines.append("")
     if report["total_issues"] == 0 and report["total_warnings"] == 0:
-        lines.append("All 6 pillars (23-book engineering canon) passed cleanly with zero issues and zero warnings!")
+        lines.append(f"All {len(pillars)} pillars (23-book engineering canon) passed cleanly with zero issues and zero warnings!")
     return "\n".join(lines) + "\n"
 
 

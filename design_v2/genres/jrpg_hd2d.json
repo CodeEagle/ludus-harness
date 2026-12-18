@@ -1,0 +1,52 @@
+{
+  "genre_id": "jrpg_hd2d",
+  "display_name": "HD-2D Turn-Based Tactical JRPG (Octopath Traveler Break & Boost)",
+  "default_style_archetype": "hd2d_octopath_diorama",
+  "engine_targets": ["godot_4", "webgl2"],
+  "core_pillars": [
+    "True-3D matte pixel-textured diorama exploration (roughness >= 0.95, nearest filtering, tilt-shift bokeh DoF, fixed -29 deg pitch, smooth roof dissolve & behind-wall gold rim)",
+    "Multi-directional consistent pixel party (4-dir/8-dir walk/run + 8-action battle spritesheets via mannequin-guided generation)",
+    "Octopath-style Break & Boost tactical turn-based combat (dual-rail diamond turn timeline, hidden '?' weaknesses revealed on hit, 3-tier BP Boost with rising pitch & aura, Shield Break hitstop + 3D crystal shatter + 2x stun damage)",
+    "Cinematic battle camera orbit & focus rack (near-caster bokeh vs far-Boss focus rack + Phase-2 awakening)",
+    "Rich foley & adaptive audio (4 surface footsteps: stone/wood/grass/water; menu ticks, BP boost pitch climb, shield shatter, adaptive BGM with voice/SFX ducking)",
+    "Steam commercial readiness (persistent docs/ 4-pack memory, multi-slot save/load, gamepad + keyboard seamless input, settings/audio/i18n)"
+  ],
+  "book_anchors": [
+    "James Gurney (Color and Light): Matte roughness >= 0.95, warm lantern key vs cool indigo shadows, volumetric aerial haze, complementary-split Gamut Mask.",
+    "Marcos Mateu-Mestre (Framed Ink): 3-plane bokeh depth staging, focal contrast concentration on active combatant, readable silhouettes at fixed -29 deg pitch.",
+    "Michael Azzi (Pixel Logic): Nearest-neighbor crisp pixel textures, selective outlines, zero mixels, consistent multi-directional character proportions.",
+    "Christopher W. Totten (Architectural Approach to Level Design): Town Plaza Weenie landmark, Prospect-Refuge exploration (Town -> Trail -> Sanctum), seamless interior cutaway transitions.",
+    "Ian Schreiber & Brenda Romero / Adams & Dormans (Game Balance & Machinations): BP/SP/Shield Break economy with positive/negative feedback balance, meaningful weapon/element weakness coverage, non-degenerate Boss pacing.",
+    "Steve Swink / Joseph Gilland / Stevens & Raybould (Game Feel & Audio): Turn-based console juice (hitstop on Break, 3D crystal shatter, camera orbit/shake, 4-surface footsteps, pitch-escalating Boost chime, BGM ducking)."
+  ],
+  "wave1_lock_contract": {
+    "required_keys": [
+      "party_roster",
+      "weakness_taxonomy",
+      "bp_boost_multipliers",
+      "cost_curve",
+      "payoff_matrix",
+      "level_topology",
+      "scene_manifest"
+    ]
+  },
+  "steam_release_contract": {
+    "required_docs": [
+      "docs/PROJECT_SPEC.md",
+      "docs/ASSET_MANIFEST.md",
+      "docs/MILESTONES.md",
+      "docs/PROGRESS_LOG.md"
+    ],
+    "required_features": [
+      "save_load_persistence",
+      "settings_audio_and_display",
+      "keyboard_and_gamepad_bindings",
+      "localization_table_zh_en"
+    ]
+  },
+  "forbidden_cross_genre_markers": [
+    "wallJump",
+    "doubleJump",
+    "bulletHellSpread"
+  ]
+}

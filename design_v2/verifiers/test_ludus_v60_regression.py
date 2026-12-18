@@ -463,6 +463,57 @@ class TestLudusV60BalanceLevelAndAiGates(unittest.TestCase):
             self.assertEqual(audit["pillars_total"], 6)
             self.assertIn("23-Book Triangulation Audit", render_markdown_report(audit))
 
+    def test_v62_hd2d_godot_gate_pass_and_defect_blocks(self) -> None:
+        from hd2d_godot_gate import audit_hd2d_godot_project
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            gdir = root / "godot_project"
+            (gdir / "scripts").mkdir(parents=True)
+            (root / "docs").mkdir()
+            for fn in ("PROJECT_SPEC.md", "ASSET_MANIFEST.md", "MILESTONES.md", "PROGRESS_LOG.md"):
+                (root / "docs" / fn).write_text("# doc\n", encoding="utf-8")
+
+            # Clean HD-2D Godot project passes strict gate
+            (gdir / "project.godot").write_text(
+                'config_version=5\n[rendering]\ntextures/canvas_textures/default_texture_filter=0\n'
+                '[input]\nmove_up={"events":[InputEventJoypadMotion]}\n',
+                encoding="utf-8",
+            )
+            (gdir / "scripts" / "hd2d_rig.gd").write_text(
+                """
+                var pitch_degrees := -29.0
+                var default_fov := 24.5
+                func setup():
+                  mat.roughness = 0.96
+                  lens.dof_blur_near_enabled = true
+                  lens.dof_blur_far_enabled = true
+                  var focal_override = Vector3.ZERO
+                  var roof_dissolve = 0.45
+                  var boost_level = 0
+                  var shield = 5
+                  var revealed_weaknesses = []
+                  var footstep_surface = "stone_wood_grass"
+                  var f = FileAccess.open("user://save_0.json", FileAccess.WRITE)
+                """,
+                encoding="utf-8",
+            )
+            ok_res = audit_hd2d_godot_project(root, enforce_strict=True)
+            self.assertTrue(ok_res["hd2d_godot_ok"], ok_res)
+
+            # Bad project: clay SphereMesh tree + steep -56 pitch + missing nearest filter -> MUST FAIL!
+            bad_root = Path(td) / "bad"
+            (bad_root / "scripts").mkdir(parents=True)
+            (bad_root / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+            (bad_root / "scripts" / "bad.gd").write_text(
+                "var pitch_degrees := -56.0\nvar tree_canopy = SphereMesh.new()\n",
+                encoding="utf-8",
+            )
+            bad_res = audit_hd2d_godot_project(bad_root, enforce_strict=True)
+            self.assertFalse(bad_res["hd2d_godot_ok"])
+            self.assertTrue(bad_res["clay_sphere_tree_detected"])
+            self.assertTrue(any("HD2D_CAM_PITCH_OUT_OF_RANGE" in x for x in bad_res["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()
