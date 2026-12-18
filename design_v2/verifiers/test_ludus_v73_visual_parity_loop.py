@@ -53,6 +53,26 @@ class TestLudusV73VisualParityLoop(unittest.TestCase):
             self.assertIn("EXPOSURE_GAP", codes)
             self.assertIn("TOP_SKY_BACKDROP_GAP", codes)
 
+    def test_v76_catches_highlight_clip_and_mobile_blur_regression(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ref = root / "ref.png"
+            desk = root / "desk.png"
+            blurry_mob = root / "mob.png"
+            blown = root / "blown.png"
+
+            _save_synthetic_frame(ref, (92, 114, 146), (82, 86, 70), (54, 60, 46), noise=22)
+            _save_synthetic_frame(desk, (92, 114, 146), (82, 86, 70), (54, 60, 46), noise=22)
+            _save_synthetic_frame(blurry_mob, (92, 114, 146), (82, 86, 70), (54, 60, 46), noise=2)
+            _save_synthetic_frame(blown, (254, 254, 254), (82, 86, 70), (54, 60, 46), noise=18)
+
+            mob_res = compare_to_reference(ref, blurry_mob, mode="overworld", desktop_live_path=desk)
+            self.assertFalse(mob_res["parity_ok"])
+            self.assertIn("MOBILE_BLUR_REGRESSION", {g["code"] for g in mob_res["top_gaps"]})
+
+            clip_res = compare_to_reference(ref, blown, mode="overworld")
+            self.assertIn("HIGHLIGHT_CLIP_GAP", {g["code"] for g in clip_res["top_gaps"]})
+
 
 if __name__ == "__main__":
     unittest.main()

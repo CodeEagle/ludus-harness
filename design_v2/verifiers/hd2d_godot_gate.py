@@ -107,16 +107,16 @@ def audit_hd2d_godot_project(
     if clay_sphere_tree:
         issues.append("HD2D_FOLIAGE_CLAY_SPHERE_BANNED: detected SphereMesh tree canopy; use Blender curved bowl-shaped pixel-leaf alpha-scissor cards (`blender_hd2d_asset_foundry.py`).")
 
-    # 3. HD2D-CAM-01: Fixed pitch (-35..-22 deg), telephoto FOV (18..32), roof dissolve / gold occlusion rim
+    # 3. HD2D-CAM-01: Fixed pitch (-35..-15 deg for telephoto horizon dioramas), telephoto FOV (18..32)
     pitch_matches = [float(m.group(1)) for m in re.finditer(r"pitch_degrees\s*:?=\s*(-?[0-9]+\.?[0-9]*)", all_gd)]
     fov_matches = [float(m.group(1)) for m in re.finditer(r"(?:default_fov|fov)\s*:?=\s*([0-9]+\.?[0-9]*)", all_gd)]
-    pitch_ok = bool(pitch_matches) and all(-36.0 <= p <= -20.0 for p in pitch_matches)
+    pitch_ok = bool(pitch_matches) and all(-36.0 <= p <= -15.0 for p in pitch_matches)
     fov_ok = bool(fov_matches) and any(18.0 <= f <= 34.0 for f in fov_matches)
     has_roof_or_rim = bool(re.search(r"(roof_dissolve|dissolve|occluded_silhouette|silhouette_rim|fade_roof|Roof)", all_code, re.IGNORECASE))
 
     if not pitch_ok:
         (issues if enforce_strict else warnings).append(
-            f"HD2D_CAM_PITCH_OUT_OF_RANGE: detected pitch_degrees={pitch_matches}; lock HD-2D camera pitch within [-35, -22] deg so 2D sprites never flatten."
+            f"HD2D_CAM_PITCH_OUT_OF_RANGE: detected pitch_degrees={pitch_matches}; lock HD-2D camera pitch within [-35, -15] deg so 2D sprites never flatten."
         )
     if not fov_ok:
         warnings.append(f"HD2D_CAM_FOV_NOT_TELEPHOTO: detected fov={fov_matches}; recommend telephoto diorama FOV in [20, 30] deg.")
