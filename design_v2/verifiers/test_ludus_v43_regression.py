@@ -1535,6 +1535,131 @@ module.exports = {{ createSimulation }};
             self.assertFalse(fid_bad["fidelity_ok"])
             self.assertIn("MIXEL_POLLUTION_DETECTED", " ".join(fid_bad["issues"]))
 
+    def test_v53_post_hit_vfx_dual_clock_audio_and_feel_gate(self) -> None:
+        """
+        [v5.3]: Verifies all 3 upgraded post-hit runtime kits via live Node.js execution
+        (decoupled simDt/vfxDt dual clock, Williams tremor + directional squash-stretch + 2-stage flash,
+        9-layer VFX spawnHitImpact + decals + afterimages, 3-layer audio anti-repetition & 0.3s voice cap,
+        single-call CombatFeedbackBus.emitHitConfirm) and enforces FEEL-V53-01 gate.
+        """
+        from vfx_and_style_gate import audit_post_hit_feel_v53
+
+        runtime_dir = HARNESS_ROOT / "runtime"
+        node_script = f"""
+        const assert = require('assert');
+        const feel = require({json.dumps(str(runtime_dir / "ludus_game_feel_kit.js"))});
+        const vfxKit = require({json.dumps(str(runtime_dir / "ludus_vfx_kit.js"))});
+        const audioKit = require({json.dumps(str(runtime_dir / "ludus_audio_feel_kit.js"))});
+
+        // 1. Dual-clock hitstop keeps vfxDt alive while simDt == 0 + kill slow-mo eases back smoothly
+        const clock = feel.createTimeScaleController();
+        clock.triggerHitStop(3);
+        const f1 = clock.step(1 / 60);
+        assert.strictEqual(f1.inHitStop, true);
+        assert.strictEqual(f1.simDt, 0);
+        assert.ok(f1.vfxDt > 0.015, 'vfxDt must keep moving during hitstop');
+        clock.step(1 / 60); clock.step(1 / 60);
+        clock.triggerKillSlowMo(0.20, 120);
+        const s1 = clock.step(1 / 60);
+        assert.strictEqual(s1.inHitStop, false);
+        assert.ok(s1.slowMoFactor >= 0.20 && s1.slowMoFactor < 0.50, 'kill slow-mo must dilate simDt');
+
+        // 2. Unified CombatFeedbackBus.emitHitConfirm coordinates all 9 channels in one call
+        const vfx = vfxKit.createVfxDirector({{ seed: 42 }});
+        const audio = audioKit.createAudioFeelEngine({{ maxVoicesPer300ms: 3, seed: 7 }});
+        const bus = feel.createCombatFeedbackBus({{ vfx, audio }});
+        const boss = {{ x: 400, y: 260 }};
+        const out = bus.emitHitConfirm({{
+          x: 400, y: 260, angle: 0.4, damage: 145, isCrit: true,
+          surface: 'armor', target: boss, combo: 5, groundY: 310
+        }});
+        assert.strictEqual(out.tier, 'crit');
+        assert.ok(vfx.count() >= 18, 'crit hit must spawn crossStar + cutLine + sparks + ring + dust');
+        assert.strictEqual(vfx.decalCount(), 1, 'crit hit must stamp persistent ground decal');
+        assert.strictEqual(vfx.hasActiveImpactFrame(), true);
+        assert.strictEqual(bus.floaters.items().length, 1);
+
+        // Step VFX & actor reaction during hitstop (vfxDt)
+        const r1 = feel.stepActorHitReaction(boss, 1 / 60);
+        const r2 = feel.stepActorHitReaction(boss, 1 / 60);
+        assert.strictEqual(r1.flashPhase, 'white');
+        assert.ok(r1.tremorX * r2.tremorX <= 0, 'Williams tremor must alternate sign');
+        assert.ok(r1.scaleX < 1.0 && r1.scaleY > 1.0, 'Horizontal hit must squash X and stretch Y');
+        const shake = bus.feedback.getWorldShake();
+        assert.ok(shake.zoom > 1.01, 'Heavy/crit hit must trigger camera zoom-punch');
+
+        // 3. Afterimage pool & negative feedback
+        const ghosts = vfxKit.createAfterimagePool(8);
+        ghosts.spawn(100, 100, {{ w: 48, h: 48, life: 6 }});
+        assert.strictEqual(ghosts.count(), 1);
+        bus.emitNegativeFeedback(120, 140, 'BLOCKED', boss);
+        assert.strictEqual(bus.floaters.items().length, 2);
+
+        // 4. Audio voice-avalanche cap blocks >3 rapid small hits in 300ms, allows priority kill
+        const a1 = audio.playHitImpact({{ tier: 'small', surface: 'flesh' }});
+        const a2 = audio.playHitImpact({{ tier: 'small', surface: 'flesh' }});
+        const a3 = audio.playHitImpact({{ tier: 'small', surface: 'flesh' }});
+        const a4 = audio.playHitImpact({{ tier: 'small', surface: 'flesh' }});
+        assert.notStrictEqual(a1.variant, a2.variant, 'anti-repetition shuffle must avoid consecutive identical variant');
+        assert.strictEqual(a4.reason, 'voice_avalanche_capped');
+        const ak = audio.playHitImpact({{ tier: 'kill', surface: 'armor', isKill: true }});
+        assert.notStrictEqual(ak.reason, 'voice_avalanche_capped');
+        console.log('V53_NODE_OK');
+        """
+        proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, f"v5.3 Node runtime test failed:\nSTDOUT:{proc.stdout}\nSTDERR:{proc.stderr}")
+        self.assertIn("V53_NODE_OK", proc.stdout)
+
+        # 5. Verify FEEL-V53-01 catches naive frozen-VFX hitstop + shallow sparks + monotone WebAudio
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bad_html = root / "naive_combat.html"
+            bad_html.write_text(
+                """<!doctype html><html><body><script>
+                const ac = new AudioContext();
+                function playBeep() { const o = ac.createOscillator(); o.frequency.value = 300; o.start(); }
+                function step() {
+                  if (st.hitStopFrames > 0) {
+                    st.hitStopFrames -= 1;
+                    return;
+                  }
+                  updateParticles();
+                }
+                </script></body></html>""",
+                encoding="utf-8",
+            )
+            bad = audit_post_hit_feel_v53([bad_html], genre="platformer_action", enforce_strict=True)
+            self.assertFalse(bad["feel_v53_ok"], f"Naive hitstop-freezes-VFX build MUST fail FEEL-V53-01: {bad}")
+            joined = " ".join(bad["issues"])
+            self.assertIn("HITSTOP_FREEZES_VFX", joined)
+            self.assertIn("SHALLOW_POST_HIT_VFX", joined)
+            self.assertIn("MONOTONE_COMBAT_AUDIO", joined)
+
+            good_html = root / "v53_combat.html"
+            good_html.write_text(
+                """<!doctype html><html><body><script>
+                const clock = LudusGameFeelKit.createTimeScaleController();
+                const vfx = LudusVfxKit.createVfxDirector();
+                const audio = LudusAudioFeelKit.createAudioFeelEngine();
+                const bus = LudusGameFeelKit.createCombatFeedbackBus({ vfx, audio, time: clock });
+                function onHit(e) {
+                  bus.emitHitConfirm({ x: e.x, y: e.y, angle: 0.2, damage: 90, tier: 'heavy', surface: 'armor', target: e });
+                  vfx.spawnHitCross(e.x, e.y, 0.2);
+                  vfx.spawnDecal(e.x, e.y, 'slash_scar', 0.2);
+                }
+                function frame(dt) {
+                  const { simDt, vfxDt } = clock.step(dt);
+                  if (simDt > 0) stepSim(simDt);
+                  vfx.step(vfxDt);
+                }
+                </script></body></html>""",
+                encoding="utf-8",
+            )
+            good = audit_post_hit_feel_v53([good_html], genre="platformer_action", enforce_strict=True)
+            self.assertTrue(good["feel_v53_ok"], f"Clean v5.3 combat build must pass FEEL-V53-01: {good}")
+            self.assertFalse(good["hitstop_freezes_vfx"])
+            self.assertGreaterEqual(good["layer_count"], 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

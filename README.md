@@ -1,6 +1,6 @@
-# LUDUS-HARNESS (`v5.2`)
+# LUDUS-HARNESS (`v5.3`)
 
-**An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, Deterministic 6-Layer Game Feel, and Non-Bypassable Verification.**
+**An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, 9-Layer Post-Hit VFX & Game Feel, and Non-Bypassable Verification.**
 
 > 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
 
@@ -31,14 +31,16 @@
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Canvas2D vector road/pad overlays over painted backdrops (`FRANKEN_VECTOR_STAGE_OVERLAY`), generic dark-navy gold-bordered CSS boxes (`AI_DARK_BOX_HUD_SLOP`), horizon perspective leaks, and CV-only fake taste passes (`UNVERIFIED_CV_ONLY`) |
 | **`FIDELITY-V52-01`** | [`north_star_fidelity_gate.py`](design_v2/verifiers/north_star_fidelity_gate.py) | Cross-track fidelity vs. `north_star_style_frame.png`: palette/exposure harmony, Track A map correlation, Track B 2.5D facet shadow contrast, and Track C automated zero-mixel block audit |
 | **`CRAFT-V46-01`** | [`craft_and_alignment_gate.py`](design_v2/verifiers/craft_and_alignment_gate.py) | Blocks renderer-only `visOffY` visual-physics desync, write-only orphaned beam emitters, player-coupled camera shake, shallow shake-only hit-feel (`>=3/5` non-shake layers), and unfulfilled copy promises |
+| **`FEEL-V53-01`** | [`vfx_and_style_gate.py`](design_v2/verifiers/vfx_and_style_gate.py) | Catches frozen-VFX hitstop anti-pattern (`HITSTOP_FREEZES_VFX`), shallow 360° dot sparks (`SHALLOW_POST_HIT_VFX`), and monotone WebAudio hits without pitch/detune variation (`MONOTONE_COMBAT_AUDIO`) |
 | **`FEEL-V42-01`** | [`game_feel_live_probe.py`](design_v2/verifiers/game_feel_live_probe.py) | Genre-routed live causal probes (`platformer_action`, `shmup_survivors`, `tower_defense`, `rhythm`, `ccg_strategy_avg`) |
 | **`REPLAY-FUZZ`** | [`deterministic_replay_fuzzer.py`](design_v2/verifiers/deterministic_replay_fuzzer.py) | Bit-exact SHA-256 deterministic replay verification + adversarial fuzzer + Delta-Debug minimal reproducer |
 | **`SELFTEST-HASH`** | [`source_bound_selftest_gate.py`](design_v2/verifiers/source_bound_selftest_gate.py) | SHA-256 playable-source-bound 3-tier solvability sweep (`Idle` loses `<2500f`, `Skilled > Weak`) |
 | **`MASTER-GATE`** | [`ludus_v4_gate.py`](design_v2/verifiers/ludus_v4_gate.py) | Unified CLI entrypoint combining black-box Playwright probing, OKLCH palette/art bible, VFX craft, multi-agent checks, and strict offline CSP |
 
 ### 3. Zero-CDN Reusable Runtime Kits (`design_v2/runtime/`)
-- [`ludus_game_feel_kit.js`](design_v2/runtime/ludus_game_feel_kit.js): 3-tier proportional feedback, decoupled world shake, per-actor recoil/squash, `Ghost-HP`, combo escalation, input hygiene.
-- [`ludus_vfx_kit.js`](design_v2/runtime/ludus_vfx_kit.js): Pre-rendered luminous glow/beam stamps, particle director, and needle-tapered `drawCalligraphicSlash()` ribbons.
+- [`ludus_game_feel_kit.js`](design_v2/runtime/ludus_game_feel_kit.js): 6-tier proportional feedback (`small..kill`), decoupled dual-clock hitstop & kill slow-mo (`createTimeScaleController`), directional camera shake + zoom-punch, Williams perpendicular hitstop tremor + directional squash-stretch + 2-stage hit-flash (`triggerActorHitReaction`), overshoot damage popups, and single-call `createCombatFeedbackBus().emitHitConfirm()`.
+- [`ludus_vfx_kit.js`](design_v2/runtime/ludus_vfx_kit.js): 9-layer post-hit VFX (`spawnHitCross`, `spawnCutLine`, material-differentiated `spawnDirectionalSparks` with drag/gravity/bounce, 2.5D `spawnEllipticalRing` + chromatic split, `spawnKnockbackDust`, pooled ground `spawnDecal`, localized `triggerImpactFrame` speed-lines), `createAfterimagePool`, and `drawCalligraphicSlash()`.
+- [`ludus_audio_feel_kit.js`](design_v2/runtime/ludus_audio_feel_kit.js): Vertical 3-layer procedural WebAudio impact synthesis (`transient × body × chime/sub`), ±9% anti-repetition pitch jitter & variant shuffle, Stevens `0.3s` voice-avalanche cap, compressor + ambient pre-ducking, and `playRejectTing()` negative feedback.
 - [`ludus_diorama_lighting_kit.js`](design_v2/runtime/ludus_diorama_lighting_kit.js): Soft blurred directional cast shadows (`sun_shadow_angle_deg`) & detail-preserving translucent hit-flash silhouettes.
 - [`ludus_one_hand_input.js`](design_v2/runtime/ludus_one_hand_input.js): Unified Pointer/Touch controls, opposing-key cancel, `blur`/`visibilitychange` anti-stuck hygiene.
 
@@ -47,7 +49,7 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (18 tests)
+# 1. Run full design_v2 regression suite (19 tests)
 cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)
@@ -72,7 +74,7 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 
 ## Repository Layout
 
-- `design_v2/` — Active `LUDUS-HARNESS v5.2` engine (genres, style archetypes, foundry, zero-CDN runtime kits, verifiers, orchestrator, specifications)
+- `design_v2/` — Active `LUDUS-HARNESS v5.3` engine (genres, style archetypes, foundry, zero-CDN runtime kits, verifiers, orchestrator, specifications incl. `12_LUDUS_HARNESS_V53_POST_HIT_VFX_AND_BOOK_TRIANGULATION.md`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets

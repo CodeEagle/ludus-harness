@@ -23,7 +23,8 @@ jobs:
         run: |
           python -m py_compile design_v2/verifiers/*.py design_v2/foundry/*.py design_v2/orchestrator/*.py design_v2/style_archetypes/*.py
           node --check design_v2/verifiers/blackbox_playtest_runner.mjs
-      - name: Run design_v2 regression suite (18 tests)
+          for f in design_v2/runtime/*.js; do node --check "$f"; done
+      - name: Run design_v2 regression suite (19 tests)
         working-directory: design_v2/verifiers
         run: python -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py -v
       - name: Run design v1 baseline suite (9 tests)

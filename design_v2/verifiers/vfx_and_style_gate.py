@@ -116,3 +116,126 @@ def audit_vfx_and_style_craft(
         "issues": issues,
         "warnings": warnings,
     }
+
+
+def audit_post_hit_feel_v53(
+    source_files: Sequence[Path],
+    genre: str = "auto",
+    enforce_strict: bool = False,
+) -> Dict[str, Any]:
+    """
+    LUDUS-HARNESS v5.3 — Post-Hit VFX Depth, Decoupled Hitstop & Anti-Repetition Audio Gate (`FEEL-V53-01`).
+
+    Catches the top 3 Books <-> Harness <-> Game combat-feel regressions observed in live builds:
+      1. `HITSTOP_FREEZES_VFX`: Returning early on `hitStopFrames > 0` without advancing VFX/particles/slashes,
+         which kills impact energy instead of letting sparks & cut-lines tear across frozen actors.
+      2. `SHALLOW_POST_HIT_VFX`: Combat builds relying solely on uniform 360° sparks or screen shake without
+         layered post-hit anatomy (cross-star / cut-line / directional cone / elliptical ring / target squash-tremor / decals).
+      3. `MONOTONE_COMBAT_AUDIO`: Synthesizing combat WebAudio SFX with zero pitch/detune randomization.
+    """
+    combined_js = ""
+    for p in source_files:
+        if not p.is_file():
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        low = p.suffix.lower()
+        if low in {".html", ".htm"}:
+            for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", txt, re.IGNORECASE):
+                combined_js += "\n" + m.group(1)
+        elif low in {".js", ".mjs", ".ts"}:
+            combined_js += "\n" + txt
+
+    issues: List[str] = []
+    warnings: List[str] = []
+
+    combat_genre = genre in {"platformer_action", "shmup_survivors", "tower_defense", "auto"}
+    if not combined_js.strip() or not combat_genre:
+        return {
+            "feel_v53_ok": True,
+            "genre": genre,
+            "detected_layers": [],
+            "hitstop_freezes_vfx": False,
+            "has_audio_pitch_variation": False,
+            "issues": issues,
+            "warnings": warnings,
+        }
+
+    # 1. Check for Hitstop-freezes-VFX anti-pattern:
+    #    `if (...hitStopFrames > 0) { ... return; }` with NO VFX step / vfxDt / stepVfx inside the block!
+    hitstop_freezes_vfx = False
+    has_dual_clock = bool(
+        re.search(r"(createTimeScaleController|vfxDt|stepVfx|vfx\.step\(|updateVfx|updateParticles)", combined_js)
+    )
+    for m in re.finditer(r"if\s*\([^)]*hitStopFrames\s*>\s*0[^)]*\)\s*\{([\s\S]{0,420}?)\}", combined_js):
+        body = m.group(1)
+        if "return" in body:
+            steps_vfx_inside = bool(
+                re.search(r"(vfx|particle|spark|slash|decal|floater|tremor|hitReact|stepVfx|updateVfx)", body, re.IGNORECASE)
+            )
+            if not steps_vfx_inside and not re.search(r"(createTimeScaleController|vfxDt)", combined_js):
+                hitstop_freezes_vfx = True
+                break
+
+    if hitstop_freezes_vfx:
+        msg = (
+            "HITSTOP_FREEZES_VFX: `hitStopFrames > 0` returns early without advancing particles/VFX/target tremor; "
+            "use `createTimeScaleController()` (`simDt` vs `vfxDt`) or advance VFX during hitstop so sparks & cut-lines stay alive."
+        )
+        if enforce_strict:
+            issues.append(msg)
+        else:
+            warnings.append(msg)
+
+    # 2. Detect layered post-hit feedback mechanisms
+    layer_patterns = {
+        "unified_bus_or_impact": r"(emitHitConfirm|spawnHitImpact|createCombatFeedbackBus)",
+        "cross_star_flash": r"(spawnHitCross|crossStar|drawHitCross|starburst)",
+        "bisect_cut_line": r"(spawnCutLine|cutLine|slashCut|drawCutLine)",
+        "directional_sparks": r"(spawnDirectionalSparks|dirSpark|coneCenter|hitAngle|counterRatio)",
+        "elliptical_or_chromatic_ring": r"(spawnEllipticalRing|ellipticalRing|perspectiveY|chromatic)",
+        "actor_tremor_or_squash": r"(triggerActorHitReaction|stepActorHitReaction|tremor|squash|scaleX)",
+        "ground_decals": r"(spawnDecal|renderGroundDecals|slash_scar|ink_splat|scorch)",
+        "impact_frame_or_zoom_punch": r"(triggerImpactFrame|renderImpactPostFx|zoomPunch|triggerKillSlowMo)",
+        "afterimage_or_overshoot_popup": r"(createAfterimagePool|createDamageFloaters|damageFloaters|overshoot)",
+    }
+    detected_layers = [name for name, pat in layer_patterns.items() if re.search(pat, combined_js)]
+    if len(detected_layers) < 3:
+        msg = (
+            f"SHALLOW_POST_HIT_VFX: detected only {len(detected_layers)} post-hit feedback layers ({detected_layers}); "
+            "combat games should wire `LudusVfxKit.spawnHitImpact` + `LudusGameFeelKit.createCombatFeedbackBus` (>= 3 layers)."
+        )
+        if enforce_strict:
+            issues.append(msg)
+        else:
+            warnings.append(msg)
+
+    # 3. Check WebAudio combat anti-repetition pitch/detune variation
+    has_webaudio = bool(re.search(r"(AudioContext|webkitAudioContext|createAudioFeelEngine)", combined_js))
+    has_audio_pitch_var = bool(
+        re.search(r"(createAudioFeelEngine|playHitImpact|pitchJitter|detune|playbackRate|random\(\)\s*\*\s*0\.[0-3])", combined_js)
+    )
+    if has_webaudio and not has_audio_pitch_var:
+        msg = (
+            "MONOTONE_COMBAT_AUDIO: WebAudio SFX detected without pitch/detune randomization or `LudusAudioFeelKit`; "
+            "add ±8-12% pitch jitter + vertical layering + 0.3s voice cap to avoid ear fatigue."
+        )
+        if enforce_strict:
+            issues.append(msg)
+        else:
+            warnings.append(msg)
+
+    return {
+        "feel_v53_ok": len(issues) == 0,
+        "genre": genre,
+        "detected_layers": detected_layers,
+        "layer_count": len(detected_layers),
+        "has_dual_clock": has_dual_clock,
+        "hitstop_freezes_vfx": hitstop_freezes_vfx,
+        "has_webaudio": has_webaudio,
+        "has_audio_pitch_variation": has_audio_pitch_var,
+        "issues": issues,
+        "warnings": warnings,
+    }
