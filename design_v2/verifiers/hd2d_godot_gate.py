@@ -239,6 +239,36 @@ def audit_hd2d_godot_project(
     ]
     has_character_portraits = len(portrait_files) >= 2 or bool(re.search(r"get_portrait_path|portrait_rect", all_gd, re.IGNORECASE))
 
+    # 12. HD2D-8DIR-01, HD2D-ATLAS-PACK-01 & HD2D-POV-01 (v6.8): 8-way spriteframes, WebGL2 <=4096px atlas cap, dynamic POV/storyboard
+    dir8_actors = 0
+    oversized_atlases: List[str] = []
+    for meta_p in godot_dir.rglob("*_anim_meta.json"):
+        if ".godot" in meta_p.parts:
+            continue
+        try:
+            mdata = json.loads(meta_p.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        if mdata.get("directional_8way"):
+            dir8_actors += 1
+        sw = int(mdata.get("sheet_width", 0) or 0)
+        sh = int(mdata.get("sheet_height", 0) or 0)
+        if sw > 4096 or sh > 4096:
+            oversized_atlases.append(f"{meta_p.name}({sw}x{sh})")
+    has_8dir_locomotion = dir8_actors > 0 or bool(
+        re.search(r"(vector_to_dir8|update_locomotion|walk_nw|walk_se)", all_gd + "\n" + all_tres)
+    )
+    if oversized_atlases:
+        issues.append(
+            "HD2D_ATLAS_EXCEEDS_WEBGL2_4096: animated sprite sheets exceed 4096x4096 WebGL2 limit: "
+            + ", ".join(oversized_atlases)
+            + ". Repack with compact 2D atlas layout in hd2d_spriteframes_foundry.py."
+        )
+    has_dynamic_pov = bool(
+        re.search(r"(active_party_ids|set_story_act|set_active_party|pov_character)", all_gd, re.IGNORECASE)
+    )
+    has_storyboard_doc = (project_root / "docs" / "STORYBOARD.md").is_file()
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -265,6 +295,11 @@ def audit_hd2d_godot_project(
         "has_story_arc": has_story_arc,
         "has_character_portraits": has_character_portraits,
         "portrait_assets_count": len(portrait_files),
+        "has_8dir_locomotion": has_8dir_locomotion,
+        "dir8_actors_count": dir8_actors,
+        "oversized_atlases": oversized_atlases,
+        "has_dynamic_pov": has_dynamic_pov,
+        "has_storyboard_doc": has_storyboard_doc,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

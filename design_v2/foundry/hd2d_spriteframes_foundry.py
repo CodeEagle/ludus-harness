@@ -46,6 +46,9 @@ class AnimationSpec:
     grounded: bool
 
 
+DIR8_ORDER: Tuple[str, ...] = ("s", "sw", "w", "nw", "n", "ne", "e", "se")
+DIR5_ROW_ORDER: Tuple[str, ...] = ("s", "sw", "w", "nw", "n")
+
 ANIMATION_SPECS: Tuple[AnimationSpec, ...] = (
     AnimationSpec(name="idle", frame_count=4, fps=5.0, loop=True, grounded=True),
     AnimationSpec(name="walk", frame_count=6, fps=9.0, loop=True, grounded=True),
@@ -759,10 +762,12 @@ def build_godot_spriteframes_tres(
     cell_w: int,
     cell_h: int,
     specs: Tuple[AnimationSpec, ...] = ANIMATION_SPECS,
+    anim_regions: Optional[Dict[str, Any]] = None,
 ) -> str:
     """
     Generates a valid Godot 4 native `SpriteFrames` `.tres` file (`format=3`) using
     `AtlasTexture` sub-resources referencing `<res_prefix>/<actor_name>_anim_sheet.png`.
+    Supports both 1-column vertical sheets and compact 2D WebGL2-safe atlases (`<= 4096px`).
     """
     clean_prefix = res_prefix.rstrip("/")
     sheet_res_path = f"{clean_prefix}/{actor_name}_anim_sheet.png"
@@ -781,15 +786,24 @@ def build_godot_spriteframes_tres(
     sub_ids_by_anim: Dict[str, List[str]] = {}
     for row_idx, spec in enumerate(specs):
         ids: List[str] = []
+        reg_list = (anim_regions or {}).get(spec.name, {}).get("regions")
         for col_idx in range(spec.frame_count):
             sub_id = f"AtlasTexture_{spec.name}_{col_idx}"
             ids.append(sub_id)
-            rx = col_idx * cell_w
-            ry = row_idx * cell_h
+            if reg_list and col_idx < len(reg_list):
+                rx = int(reg_list[col_idx]["x"])
+                ry = int(reg_list[col_idx]["y"])
+                rw = int(reg_list[col_idx]["w"])
+                rh = int(reg_list[col_idx]["h"])
+            else:
+                rx = col_idx * cell_w
+                ry = row_idx * cell_h
+                rw = cell_w
+                rh = cell_h
             lines.extend([
                 f'[sub_resource type="AtlasTexture" id="{sub_id}"]',
                 'atlas = ExtResource("1")',
-                f"region = Rect2({rx}, {ry}, {cell_w}, {cell_h})",
+                f"region = Rect2({rx}, {ry}, {rw}, {rh})",
                 "",
             ])
         sub_ids_by_anim[spec.name] = ids
@@ -819,6 +833,207 @@ def build_godot_spriteframes_tres(
     return "\n".join(lines)
 
 
+def _chroma_key_and_fit_cell(
+    crop_im: Image.Image,
+    target_h: int,
+    cell_w: int,
+    cell_h: int,
+    anchor_x: float,
+    ground_y: int,
+    flip_h: bool = False,
+) -> np.ndarray:
+    """
+    Universal chroma-key + nearest-neighbor foot-pinned cell fitter (v6.8):
+    Removes solid magenta (#FF00FF) exterior + enclosed holes + 1px JPEG halo,
+    scales cleanly to `target_h` (clamping width inside `cell_w - 4`), and pins
+    feet flush to `(anchor_x, ground_y)` with 0.0px vertical drift.
+    """
+    from collections import deque
+
+    arr = np.asarray(crop_im.convert("RGBA"), dtype=np.uint8).copy()
+    h, w = arr.shape[:2]
+    r, g, b = arr[..., 0].astype(np.int32), arr[..., 1].astype(np.int32), arr[..., 2].astype(np.int32)
+    bg_like = (r > 170) & (b > 170) & (g < 115) & (np.abs(r - b) < 70)
+
+    visited = np.zeros((h, w), dtype=bool)
+    q: deque = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            if bg_like[y, x] and not visited[y, x]:
+                visited[y, x] = True
+                q.append((y, x))
+    for y in range(h):
+        for x in (0, w - 1):
+            if bg_like[y, x] and not visited[y, x]:
+                visited[y, x] = True
+                q.append((y, x))
+    while q:
+        cy, cx = q.popleft()
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and bg_like[ny, nx]:
+                visited[ny, nx] = True
+                q.append((ny, nx))
+    inner_mag = (r > 195) & (b > 195) & (g < 75) & (np.abs(r - b) < 42)
+    kill = visited | inner_mag
+    arr[kill, 3] = 0
+    alpha_fg = arr[..., 3] > 20
+    halo = alpha_fg & (r > 155) & (b > 155) & (g < 125) & (np.abs(r - b) < 80)
+    arr[halo, 3] = 0
+    # 1px boundary magenta despill: strip residual purple JPEG compression bleed touching transparent edge
+    a_mask = arr[..., 3] > 20
+    pad_a = np.pad(a_mask, 1, mode="constant", constant_values=False)
+    is_border = a_mask & (~pad_a[:-2, 1:-1] | ~pad_a[2:, 1:-1] | ~pad_a[1:-1, :-2] | ~pad_a[1:-1, 2:])
+    purple_bleed = is_border & (r > g + 28) & (b > g + 28) & (np.abs(r - b) < 85)
+    if np.any(purple_bleed):
+        kill_soft = purple_bleed & (r > 125) & (b > 125) & (g < 95)
+        arr[kill_soft, 3] = 0
+        despill = purple_bleed & ~kill_soft
+        if np.any(despill):
+            g_ref = arr[despill, 1].astype(np.int32)
+            arr[despill, 0] = np.minimum(arr[despill, 0], np.clip(g_ref + 14, 0, 255)).astype(np.uint8)
+            arr[despill, 2] = np.minimum(arr[despill, 2], np.clip(g_ref + 14, 0, 255)).astype(np.uint8)
+
+    if flip_h:
+        arr = arr[:, ::-1, :].copy()
+
+    cropped_f, _ = _crop_to_opaque_bbox(arr)
+    ch, cw = cropped_f.shape[:2]
+    scale = float(target_h) / float(max(1, ch))
+    max_w = max(8, cell_w - 4)
+    if cw * scale > max_w:
+        scale = float(max_w) / float(max(1, cw))
+    nw = max(1, int(round(cw * scale)))
+    nh = max(1, int(round(ch * scale)))
+    scaled = np.asarray(
+        Image.fromarray(cropped_f, "RGBA").resize((nw, nh), Image.Resampling.NEAREST),
+        dtype=np.uint8,
+    )
+    # Pin horizontally by foot-span midpoint so strides never jitter sideways
+    foot_mid_x, _ = _measure_foot_anchor(scaled)
+    canvas = np.zeros((cell_h, cell_w, 4), dtype=np.uint8)
+    fx0 = int(round(anchor_x - foot_mid_x))
+    fy0 = int(ground_y - (nh - 1))
+    for sy in range(nh):
+        ty = fy0 + sy
+        if 0 <= ty < cell_h:
+            sx0 = max(0, -fx0)
+            sx1 = min(nw, cell_w - fx0)
+            if sx1 > sx0:
+                canvas[ty, fx0 + sx0 : fx0 + sx1] = scaled[sy, sx0:sx1]
+    return canvas
+
+
+def _find_grid_cuts(fg_mask: np.ndarray, count: int, axis: int) -> List[int]:
+    """
+    Bounded projection-valley grid cutter: searches +/-12% around uniform splits
+    for the scanline with minimum foreground pixels so heads/feet never clip across rows.
+    """
+    length = fg_mask.shape[axis]
+    # Sum over the orthogonal axis
+    proj = fg_mask.sum(axis=1 - axis)
+    cuts = [0]
+    step = length / float(max(1, count))
+    radius = max(2, int(round(step * 0.12)))
+    for i in range(1, count):
+        center = int(round(i * step))
+        lo = max(cuts[-1] + 4, center - radius)
+        hi = min(length - 4, center + radius)
+        if lo >= hi:
+            cuts.append(center)
+        else:
+            window = proj[lo : hi + 1]
+            min_val = int(window.min())
+            # Prefer cut closest to uniform center among ties
+            best_rel = min(
+                (idx for idx, val in enumerate(window) if int(val) == min_val),
+                key=lambda idx: abs((lo + idx) - center),
+            )
+            cuts.append(lo + best_rel)
+    cuts.append(length)
+    return cuts
+
+
+def _synthesize_idle_from_keyframe(base_frame: np.ndarray, ground_y: int) -> List[np.ndarray]:
+    """
+    Pixel-Logic 4-frame idle breathing loop built from a single directional keyframe:
+    shifts upper torso/head (above 74% height) down by 1px on exhale while feet remain 100% locked.
+    """
+    a = base_frame[..., 3] > ALPHA_SOLID_THRESHOLD
+    ys, _ = np.where(a)
+    if len(ys) == 0:
+        return [base_frame.copy() for _ in range(4)]
+    y0, y1 = int(ys.min()), int(ys.max())
+    split_y = y0 + int(round((y1 - y0) * 0.74))
+    inhale = base_frame.copy()
+    exhale = base_frame.copy()
+    if split_y > y0 + 2:
+        exhale[y0 + 1 : split_y + 1, :] = base_frame[y0:split_y, :]
+        exhale[y0, :] = 0
+    return [inhale, exhale.copy(), exhale.copy(), inhale.copy()]
+
+
+def _ingest_directional_sheet(
+    sheet_path: Path,
+    mode: str,
+    cols: int,
+    target_h: int,
+    cell_w: int,
+    cell_h: int,
+    anchor_x: float,
+    ground_y: int,
+) -> Dict[str, List[np.ndarray]]:
+    """
+    Ingests a 5-direction (S, SW, W, NW, N -> mirrored to 8-way) or 8-direction
+    (S, SW, W, NW, N, NE, E, SE) multi-frame artist sprite sheet into 16 directional
+    clips (`idle_<dir>` & `walk_<dir>` for all 8 compass directions).
+    """
+    row_names = DIR5_ROW_ORDER if mode == "dir5" else DIR8_ORDER
+    expected_rows = len(row_names)
+    im = Image.open(sheet_path).convert("RGBA")
+    arr = np.asarray(im, dtype=np.uint8)
+    r, g, b = arr[..., 0].astype(np.int32), arr[..., 1].astype(np.int32), arr[..., 2].astype(np.int32)
+    fg_mask = ~((r > 170) & (b > 170) & (g < 115) & (np.abs(r - b) < 70))
+
+    y_cuts = _find_grid_cuts(fg_mask, expected_rows, axis=0)
+    x_cuts = _find_grid_cuts(fg_mask, cols, axis=1)
+
+    walk_by_dir: Dict[str, List[np.ndarray]] = {}
+    for r_idx, dname in enumerate(row_names):
+        y0, y1 = y_cuts[r_idx], y_cuts[r_idx + 1]
+        frames: List[np.ndarray] = []
+        for c_idx in range(cols):
+            x0, x1 = x_cuts[c_idx], x_cuts[c_idx + 1]
+            crop = im.crop((x0, y0, x1, y1))
+            frames.append(
+                _chroma_key_and_fit_cell(
+                    crop, target_h=target_h, cell_w=cell_w, cell_h=cell_h,
+                    anchor_x=anchor_x, ground_y=ground_y, flip_h=False,
+                )
+            )
+        walk_by_dir[dname] = frames
+
+    if mode == "dir5":
+        mirror_map = (("se", "sw"), ("e", "w"), ("ne", "nw"))
+        for dst_dir, src_dir in mirror_map:
+            mirrored: List[np.ndarray] = []
+            for fr in walk_by_dir[src_dir]:
+                flipped = fr[:, ::-1, :].copy()
+                # Re-pin flipped frame foot midpoint to anchor_x
+                fx, fy1 = _measure_foot_anchor(flipped)
+                dx = int(round(anchor_x - fx))
+                dy = int(ground_y - fy1)
+                mirrored.append(_shift_frame_int(flipped, dx, dy))
+            walk_by_dir[dst_dir] = mirrored
+
+    dir_clips: Dict[str, List[np.ndarray]] = {}
+    for dname in DIR8_ORDER:
+        wframes = walk_by_dir[dname]
+        dir_clips[f"walk_{dname}"] = wframes
+        idle_key = wframes[1] if len(wframes) >= 2 else wframes[0]
+        dir_clips[f"idle_{dname}"] = _synthesize_idle_from_keyframe(idle_key, ground_y)
+    return dir_clips
+
+
 def _ingest_artist_strip_frames(
     strip_path: Path,
     cols: int,
@@ -835,8 +1050,6 @@ def _ingest_artist_strip_frames(
     Chroma-keys solid magenta (#FF00FF) exterior + enclosed holes, nearest-neighbor scales to target_h,
     and pins every frame bottom-center to `(anchor_x, ground_y)` with zero jelly warping!
     """
-    from collections import deque
-
     im = Image.open(strip_path).convert("RGBA")
     sw, sh = im.size
     col_w = sw / float(max(1, cols))
@@ -846,61 +1059,12 @@ def _ingest_artist_strip_frames(
         x0 = int(round(c * col_w))
         x1 = int(round((c + 1) * col_w))
         crop = im.crop((x0, 0, x1, sh))
-        arr = np.asarray(crop, dtype=np.uint8).copy()
-        h, w = arr.shape[:2]
-        r, g, b = arr[..., 0].astype(np.int32), arr[..., 1].astype(np.int32), arr[..., 2].astype(np.int32)
-        bg_like = (r > 170) & (b > 170) & (g < 115) & (np.abs(r - b) < 70)
-
-        # Exterior flood fill + enclosed pure-magenta hole punch
-        visited = np.zeros((h, w), dtype=bool)
-        q: deque = deque()
-        for x in range(w):
-            for y in (0, h - 1):
-                if bg_like[y, x] and not visited[y, x]:
-                    visited[y, x] = True
-                    q.append((y, x))
-        for y in range(h):
-            for x in (0, w - 1):
-                if bg_like[y, x] and not visited[y, x]:
-                    visited[y, x] = True
-                    q.append((y, x))
-        while q:
-            cy, cx = q.popleft()
-            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
-                if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and bg_like[ny, nx]:
-                    visited[ny, nx] = True
-                    q.append((ny, nx))
-        inner_mag = (r > 195) & (b > 195) & (g < 75) & (np.abs(r - b) < 42)
-        kill = visited | inner_mag
-        arr[kill, 3] = 0
-        # Strip 1px magenta JPEG halo fringe
-        alpha_fg = arr[..., 3] > 20
-        halo = alpha_fg & (r > 165) & (b > 165) & (g < 120) & (np.abs(r - b) < 75)
-        arr[halo, 3] = 0
-
-        if flip_h:
-            arr = arr[:, ::-1, :].copy()
-
-        cropped_f, _ = _crop_to_opaque_bbox(arr)
-        ch, cw = cropped_f.shape[:2]
-        scale = float(target_h) / float(max(1, ch))
-        nw = max(1, int(round(cw * scale)))
-        nh = max(1, int(round(ch * scale)))
-        scaled = np.asarray(
-            Image.fromarray(cropped_f, "RGBA").resize((nw, nh), Image.Resampling.NEAREST),
-            dtype=np.uint8,
+        raw_frames.append(
+            _chroma_key_and_fit_cell(
+                crop, target_h=target_h, cell_w=cell_w, cell_h=cell_h,
+                anchor_x=anchor_x, ground_y=ground_y, flip_h=flip_h,
+            )
         )
-        canvas = np.zeros((cell_h, cell_w, 4), dtype=np.uint8)
-        fx0 = int(round(anchor_x - nw * 0.5))
-        fy0 = int(ground_y - (nh - 1))
-        for sy in range(nh):
-            ty = fy0 + sy
-            if 0 <= ty < cell_h:
-                sx0 = max(0, -fx0)
-                sx1 = min(nw, cell_w - fx0)
-                if sx1 > sx0:
-                    canvas[ty, fx0 + sx0 : fx0 + sx1] = scaled[sy, sx0:sx1]
-        raw_frames.append(canvas)
 
     # Map N artist frames cleanly to target_count (e.g. 4 -> 6 [0,1,1b,2,3,3b] cadence)
     if len(raw_frames) == target_count:
@@ -926,10 +1090,14 @@ def build_spriteframes_bundle(
     walk_strip: Optional[Path] = None,
     walk_cols: int = 4,
     walk_flip_h: bool = False,
+    dir5_sheet: Optional[Path] = None,
+    dir8_sheet: Optional[Path] = None,
+    dir_cols: int = 4,
 ) -> Dict[str, Any]:
     """
     End-to-end universal pipeline:
-      single transparent RGBA PNG -> multi-animation sheet PNG + Godot 4 `.tres` + metadata JSON.
+      single transparent RGBA PNG (+ optional --walk-strip or --dir5-sheet / --dir8-sheet)
+      -> multi-animation sheet PNG + Godot 4 `.tres` + metadata JSON.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = Image.open(input_path).convert("RGBA")
@@ -984,23 +1152,79 @@ def build_spriteframes_bundle(
             flip_h=walk_flip_h,
         )
 
-    max_cols = max(s.frame_count for s in ANIMATION_SPECS)
-    num_rows = len(ANIMATION_SPECS)
-    sheet_w = max_cols * cell_w
-    sheet_h = num_rows * cell_h
+    active_specs: List[AnimationSpec] = list(ANIMATION_SPECS)
+    has_dir8 = False
+    dir_source = dir8_sheet if (dir8_sheet is not None and dir8_sheet.is_file()) else (
+        dir5_sheet if (dir5_sheet is not None and dir5_sheet.is_file()) else None
+    )
+    if dir_source is not None:
+        dir_mode = "dir8" if (dir8_sheet is not None and dir8_sheet.is_file()) else "dir5"
+        dir_clips = _ingest_directional_sheet(
+            sheet_path=dir_source,
+            mode=dir_mode,
+            cols=dir_cols,
+            target_h=src_h,
+            cell_w=cell_w,
+            cell_h=cell_h,
+            anchor_x=anchor_x,
+            ground_y=ground_y,
+        )
+        has_dir8 = True
+        for dname in DIR8_ORDER:
+            clips[f"idle_{dname}"] = dir_clips[f"idle_{dname}"]
+            clips[f"walk_{dname}"] = dir_clips[f"walk_{dname}"]
+            active_specs.append(AnimationSpec(name=f"idle_{dname}", frame_count=len(dir_clips[f"idle_{dname}"]), fps=4.5, loop=True, grounded=True))
+            active_specs.append(AnimationSpec(name=f"walk_{dname}", frame_count=len(dir_clips[f"walk_{dname}"]), fps=8.0, loop=True, grounded=True))
+        # Upgrade legacy `idle` / `walk` aliases to real directional frames too
+        clips["idle"] = dir_clips["idle_s"]
+        base_walk = dir_clips["walk_se"] if facing > 0 else dir_clips["walk_sw"]
+        clips["walk"] = [base_walk[i % len(base_walk)] for i in range(6)]
+
+    specs_tuple = tuple(active_specs)
+    # WebGL2-safe compact 2D atlas packing (guarantees width & height <= 4096px for 8-way sheets!)
+    max_frames_per_anim = max(s.frame_count for s in specs_tuple)
+    num_anims = len(specs_tuple)
+    atlas_cols_of_strips = 2 if num_anims > 10 else 1
+    atlas_rows_of_strips = (num_anims + atlas_cols_of_strips - 1) // atlas_cols_of_strips
+
+    # If packing would still exceed 4096px on either axis (common on high-res 8-way bosses),
+    # nearest-neighbor downscale cell dimensions cleanly to fit strictly inside 4096x4096.
+    raw_sheet_w = atlas_cols_of_strips * max_frames_per_anim * cell_w
+    raw_sheet_h = atlas_rows_of_strips * cell_h
+    pack_scale = 1.0
+    if raw_sheet_w > 4096 or raw_sheet_h > 4096:
+        pack_scale = min(4096.0 / float(raw_sheet_w), 4096.0 / float(raw_sheet_h))
+        new_cw = max(16, int(math.floor(cell_w * pack_scale)) & ~1)
+        new_ch = max(16, int(math.floor(cell_h * pack_scale)) & ~1)
+        for s_name, f_list in list(clips.items()):
+            clips[s_name] = [
+                np.asarray(Image.fromarray(fr, "RGBA").resize((new_cw, new_ch), Image.Resampling.NEAREST), dtype=np.uint8)
+                for fr in f_list
+            ]
+        cell_w, cell_h = new_cw, new_ch
+        anchor_x = cell_w * 0.5
+        ground_y = cell_h - 1 - max(1, int(round(pad_bottom * pack_scale)))
+
+    sheet_w = atlas_cols_of_strips * max_frames_per_anim * cell_w
+    sheet_h = atlas_rows_of_strips * cell_h
     sheet_arr = np.zeros((sheet_h, sheet_w, 4), dtype=np.uint8)
 
     anim_regions: Dict[str, Any] = {}
-    for row_idx, spec in enumerate(ANIMATION_SPECS):
+    for anim_idx, spec in enumerate(specs_tuple):
+        strip_col = anim_idx // atlas_rows_of_strips
+        strip_row = anim_idx % atlas_rows_of_strips
+        base_x = strip_col * max_frames_per_anim * cell_w
+        base_y = strip_row * cell_h
         frames = clips[spec.name]
         rects: List[Dict[str, int]] = []
         for col_idx, fr in enumerate(frames):
-            x0 = col_idx * cell_w
-            y0 = row_idx * cell_h
+            x0 = base_x + col_idx * cell_w
+            y0 = base_y
             sheet_arr[y0 : y0 + cell_h, x0 : x0 + cell_w] = fr
             rects.append({"x": x0, "y": y0, "w": cell_w, "h": cell_h})
         anim_regions[spec.name] = {
-            "row": row_idx,
+            "row": strip_row,
+            "strip_col": strip_col,
             "frames": spec.frame_count,
             "fps": spec.fps,
             "loop": spec.loop,
@@ -1018,17 +1242,20 @@ def build_spriteframes_bundle(
         res_prefix=res_prefix,
         cell_w=cell_w,
         cell_h=cell_h,
-        specs=ANIMATION_SPECS,
+        specs=specs_tuple,
+        anim_regions=anim_regions,
     )
     tres_path.write_text(tres_text, encoding="utf-8")
 
     meta: Dict[str, Any] = {
-        "schema": "ludus.hd2d_spriteframes.v1",
+        "schema": "ludus.hd2d_spriteframes.v2" if has_dir8 else "ludus.hd2d_spriteframes.v1",
         "actor_name": actor_name,
         "res_prefix": res_prefix.rstrip("/"),
         "sheet_res_path": f"{res_prefix.rstrip('/')}/{actor_name}_anim_sheet.png",
         "tres_res_path": f"{res_prefix.rstrip('/')}/{actor_name}_frames.tres",
         "facing": "left" if facing < 0 else "right",
+        "directional_8way": has_dir8,
+        "directions": list(DIR8_ORDER) if has_dir8 else [],
         "source_crop_bbox": crop_bbox,
         "anatomy": anatomy,
         "cell_width": cell_w,
@@ -1046,19 +1273,20 @@ def build_spriteframes_bundle(
     return {
         "ok": True,
         "actor_name": actor_name,
+        "directional_8way": has_dir8,
         "sheet_path": str(sheet_path),
         "tres_path": str(tres_path),
         "meta_path": str(meta_path),
         "cell_size": [cell_w, cell_h],
         "sheet_size": [sheet_w, sheet_h],
         "grounded_max_foot_drift_px": qc_summary["grounded_max_foot_drift_px"],
-        "animations": [s.name for s in ANIMATION_SPECS],
+        "animations": [s.name for s in specs_tuple],
     }
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v6.3 Universal HD-2D Multi-Animation SpriteFrames Foundry"
+        description="LUDUS-HARNESS v6.8 Universal HD-2D 8-Direction Multi-Animation SpriteFrames Foundry"
     )
     ap.add_argument("--input", required=True, help="Single transparent character RGBA PNG")
     ap.add_argument("--name", required=True, help="Actor identifier (output prefix)")
@@ -1073,6 +1301,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--walk-strip", default="", help="Optional artist-drawn 1xN walk cycle strip (pure #FF00FF bg)")
     ap.add_argument("--walk-cols", type=int, default=4, help="Columns in --walk-strip (default: 4)")
     ap.add_argument("--walk-flip-h", action="store_true", help="Flip --walk-strip horizontally to match base facing")
+    ap.add_argument("--dir5-sheet", default="", help="Optional 5-row (S,SW,W,NW,N) x N-col walk sheet expanded to full 8-way animations")
+    ap.add_argument("--dir8-sheet", default="", help="Optional 8-row (S,SW,W,NW,N,NE,E,SE) x N-col walk sheet")
+    ap.add_argument("--dir-cols", type=int, default=4, help="Columns per direction row in --dir5-sheet/--dir8-sheet (default: 4)")
     args = ap.parse_args(argv)
 
     result = build_spriteframes_bundle(
@@ -1084,6 +1315,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         walk_strip=Path(args.walk_strip) if args.walk_strip else None,
         walk_cols=args.walk_cols,
         walk_flip_h=bool(args.walk_flip_h),
+        dir5_sheet=Path(args.dir5_sheet) if args.dir5_sheet else None,
+        dir8_sheet=Path(args.dir8_sheet) if args.dir8_sheet else None,
+        dir_cols=args.dir_cols,
     )
     print(json.dumps(result, indent=2, ensure_ascii=True))
     return 0

@@ -1,4 +1,4 @@
-# LUDUS-HARNESS (`v6.7`)
+# LUDUS-HARNESS (`v6.8`)
 
 **An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Diorama), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
@@ -24,9 +24,9 @@
 
 ![Track D HD-2D Godot 4.8 + Blender 5.1 3-Zone Proof](showcase/v63_hd2d_emberbell_3zone_proof.jpg)
 
-> **Clean-Room Rainy Gothic Nocturne (*Painted Skin: Taiyuan Nocturne / 《画皮·太原诡夜》*, `v6.7` Multi-Biome Foundry `--palette gothic_nocturne`)**: Left: *Taiyuan Rainy Dusk Market* | Center: *Desolate Temple Road* | Right: *Dual-Form Boss Phase-2 Azure-Fanged Yaksha `BREAK!`* (`0` issues, `0` Playwright Chromium WebGL errors)
+> **Clean-Room Rainy Gothic Nocturne (*Painted Skin: Taiyuan Nocturne / 《画皮·太原诡夜》*, `v6.8` 8-Dir Turnaround + GPU Behind-Wall Silhouette Outline + Dynamic Story POV)**: Left: *Act 1 Solo Wang Sheng & Crimson Beauty* | Center: *True GPU Depth-Tested Behind-Wall Golden Outline (`HD2D-OCCLUDE-01`)* | Right: *Act 4B 2-Hero Exorcism Showdown vs Phase-2 Azure-Fanged Yaksha* (`0` issues, `0` Playwright Chromium WebGL2 errors)
 
-![Track D HD-2D Gothic Nocturne Clean-Room Proof](showcase/v67_hd2d_painted_skin_3zone_proof.jpg)
+![Track D HD-2D v6.8 8-Dir & Dynamic POV Proof](showcase/v68_hd2d_8dir_occlude_proof.jpg)
 
 ---
 
@@ -78,8 +78,8 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (40 tests)
-cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py test_ludus_v63_hd2d_animation.py test_ludus_v64_hd2d_commercial_polish.py test_ludus_v67_multi_biome_foundry.py -v
+# 1. Run full design_v2 regression suite (42 tests)
+cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py test_ludus_v63_hd2d_animation.py test_ludus_v64_hd2d_commercial_polish.py test_ludus_v67_multi_biome_foundry.py test_ludus_v68_8dir_animation.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)
 cd design/verifiers && python3 -m unittest test_ludus_verifiers.py -v
@@ -104,7 +104,7 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 ## Repository Layout
 
 - `AGENTS.md` — Mandatory engineering constitution: **Zero Game-Specific Hacks** & **Post-Iteration Books ↔ Harness ↔ Code 3-Way Alignment**
-- `design_v2/` — Active `LUDUS-HARNESS v6.7` engine (23-book engineering canon, 7 genres incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, multi-biome Blender 5.1 `blender_hd2d_asset_foundry.py --palette eastern_dusk|gothic_nocturne`, rigid-pixel `hd2d_spriteframes_foundry.py` with `--walk-strip` ingestion & interior-hole-punching `cel_spritesheet_slicer.py`, 13 zero-CDN runtime kits, 22 universal verifiers, orchestrator, specs `05`–`19`)
+- `design_v2/` — Active `LUDUS-HARNESS v6.8` engine (23-book engineering canon, 7 genres incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, multi-biome Blender 5.1 `blender_hd2d_asset_foundry.py --palette eastern_dusk|gothic_nocturne`, true 8-direction WebGL2-safe `hd2d_spriteframes_foundry.py --dir5-sheet/--dir8-sheet`, cross-renderer GPU behind-wall silhouette outline `HD2D-OCCLUDE-01`, dynamic story POV `HD2D-POV-01`, 13 zero-CDN runtime kits, 22 universal verifiers, orchestrator, specs `05`–`20`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets
