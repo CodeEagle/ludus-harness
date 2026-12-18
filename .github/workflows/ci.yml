@@ -1,0 +1,31 @@
+name: LUDUS-HARNESS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip pillow numpy
+      - name: Syntax check Python & JS modules
+        run: |
+          python -m py_compile design_v2/verifiers/*.py design_v2/foundry/*.py design_v2/orchestrator/*.py design_v2/style_archetypes/*.py
+          node --check design_v2/verifiers/blackbox_playtest_runner.mjs
+      - name: Run design_v2 regression suite (18 tests)
+        working-directory: design_v2/verifiers
+        run: python -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py -v
+      - name: Run design v1 baseline suite (9 tests)
+        working-directory: design/verifiers
+        run: python -m unittest test_ludus_verifiers.py -v

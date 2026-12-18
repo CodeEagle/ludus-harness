@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/intent_and_summary_packet.schema.json",
+  "title": "IntentAndSummaryPacketContract",
+  "description": "LUDUS-HARNESS 反泰勒制分布式权威双向通信报文契约：下行高层意图包（Intent-Down，防空降微操篡权 Arrogation）与上行浓缩知识摘要/Braintrust 同行诊断包（Summary-Up）（溯源：Sylvester Ch 14 & 16 [PAGE 348-355, 371-377], Lemarchand Ch 20 [PAGE 178-185], Kramarzewski Ch 4 [PAGE 95-110]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "packet_id",
+    "timestamp_utc",
+    "lifecycle_stage",
+    "packet_direction",
+    "sender_role",
+    "recipient_role",
+    "problem_statement"
+  ],
+  "properties": {
+    "packet_id": {
+      "type": "string",
+      "pattern": "^PKT_(DOWN|UP)_[A-Z0-9_]+$"
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lifecycle_stage": {
+      "type": "string",
+      "enum": [
+        "S0_IDEATION",
+        "S1_PREPRODUCTION_SLICE",
+        "S2_ALPHA_PRODUCTION",
+        "S3_BETA_POLISH",
+        "S4_POSTPROD_WAVES",
+        "S5_RC_CERT_GOLD"
+      ]
+    },
+    "packet_direction": {
+      "type": "string",
+      "enum": ["INTENT_DOWN", "SUMMARY_UP"]
+    },
+    "sender_role": {
+      "type": "string",
+      "enum": [
+        "ORCHESTRATOR_DIRECTOR",
+        "MECHANICS_ECONOMY_ARCHITECT",
+        "WORLD_LEVEL_CHOREOGRAPHER",
+        "FEEL_3CS_COMBAT_ENGINEER",
+        "AUDIOVISUAL_DIRECTOR",
+        "COGNITIVE_UX_ETHICS_AUDITOR",
+        "BRAINTRUST_PEER_CRITIC",
+        "QA_TELEMETRY_GATEKEEPER"
+      ]
+    },
+    "recipient_role": {
+      "type": "string",
+      "enum": [
+        "ORCHESTRATOR_DIRECTOR",
+        "MECHANICS_ECONOMY_ARCHITECT",
+        "WORLD_LEVEL_CHOREOGRAPHER",
+        "FEEL_3CS_COMBAT_ENGINEER",
+        "AUDIOVISUAL_DIRECTOR",
+        "COGNITIVE_UX_ETHICS_AUDITOR",
+        "HUMAN_SOVEREIGN_BOARD"
+      ]
+    },
+    "problem_statement": {
+      "type": "string",
+      "minLength": 15,
+      "pattern": "^(?!(.*\\b(could|might|should)\\b)).+$",
+      "description": "Schell Lens #14 问题陈述，且强制拦截 Kramarzewski [PAGE 95] 违禁模糊情态词 could/might/should。"
+    },
+    "intent_down_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "macro_purpose",
+        "user_story_acceptance_criteria",
+        "entry_state_contract",
+        "exit_state_contract",
+        "locked_identity_knobs",
+        "free_natural_authority_knobs",
+        "referenced_symbolic_variables"
+      ],
+      "properties": {
+        "macro_purpose": {
+          "type": "string",
+          "minLength": 15,
+          "description": "该模块在全局价值尖峰与兴趣曲线中承担的高层体验意图。"
+        },
+        "user_story_acceptance_criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^As a player, I can .+ so that .+"
+          },
+          "description": "Kramarzewski [PAGE 29] 玩家视角可测试用户故事格式。"
+        },
+        "entry_state_contract": { "type": "string", "minLength": 5 },
+        "exit_state_contract": { "type": "string", "minLength": 5 },
+        "locked_identity_knobs": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^\\$[A-Z0-9_]+$" },
+          "description": "Sylvester [PAGE 175] 极化锁死的核心身份符号变量，下游无权削弱。"
+        },
+        "free_natural_authority_knobs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^\\$[A-Z0-9_]+$" },
+          "description": "完全授予一线生产 Agent 自然权威（Natural Authority）自主迭代的外围旋钮。"
+        },
+        "referenced_symbolic_variables": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^\\$[A-Z0-9_]+$" },
+          "description": "Kramarzewski [PAGE 110] 符号变量引用表（严禁在散文中硬编码具体常量）。"
+        },
+        "eight_dimensional_change_impact": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Sylvester Ch 16 [PAGE 371-377] 后期复杂决策八维影响评估向量。",
+          "required": [
+            "design_ripple",
+            "implementation_cost_hours",
+            "immaturity_burden",
+            "critical_failure_risk",
+            "process_coordination_tax",
+            "stakeholder_friction",
+            "cultural_climate_impact",
+            "low_risk_probe_first"
+          ],
+          "properties": {
+            "design_ripple": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "SEVERE"] },
+            "implementation_cost_hours": { "type": "integer", "enum": [1, 2, 4, 8] },
+            "immaturity_burden": { "type": "string" },
+            "critical_failure_risk": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+            "process_coordination_tax": { "type": "string" },
+            "stakeholder_friction": { "type": "string" },
+            "cultural_climate_impact": { "type": "string" },
+            "low_risk_probe_first": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "summary_up_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "knowledge_discovery_summary",
+        "validated_certainty_estimate",
+        "gates_verified"
+      ],
+      "properties": {
+        "knowledge_discovery_summary": {
+          "type": "string",
+          "minLength": 20,
+          "description": "一线灰盒试错或盲审浓缩上传的结构性规律摘要（含意外之喜 Serendipity 或失效证伪）。"
+        },
+        "validated_certainty_estimate": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "gates_verified": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(SYS|UX|FEEL|VIS|AUD)-GATE-(0[1-9]|10)$"
+          }
+        },
+        "braintrust_peer_diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "专供 07_braintrust_peer_critic 的零行政命令感官诊断结构（Lemarchand Ch 20 [PAGE 182-185]）。",
+          "required": [
+            "contains_prescriptive_mandates",
+            "proposes_post_alpha_new_features",
+            "persistent_core_disease_red_flag",
+            "sensory_anchored_observations",
+            "i_like_i_wish_what_if"
+          ],
+          "properties": {
+            "contains_prescriptive_mandates": {
+              "type": "boolean",
+              "const": false,
+              "description": "硬校验：Pixar Braintrust 严禁下达强制行政命令。"
+            },
+            "proposes_post_alpha_new_features": {
+              "type": "boolean",
+              "const": false
+            },
+            "persistent_core_disease_red_flag": {
+              "type": "boolean",
+              "description": "同一核心体验顽疾连续两轮里程碑未收敛时置 true 上报人类主权委员会。"
+            },
+            "activated_schell_lenses": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^LENS_[0-9]+(_HALF|_INF)?$" }
+            },
+            "sensory_anchored_observations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["timestamp_mm_ss_ms", "modality", "severity_bucket", "diagnostic_observation"],
+                "properties": {
+                  "timestamp_mm_ss_ms": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}\\.[0-9]{3}$" },
+                  "modality": { "type": "string", "enum": ["SCREEN_VISUAL", "SPEAKER_AUDIO", "CONTROLLER_FEEL", "CROSS_MODAL_DISSONANCE"] },
+                  "severity_bucket": { "type": "string", "enum": ["BROKEN_MUST_FIX", "QUESTION_MAYBE_FIX", "STAGE_APPROPRIATE_WHAT_IF"] },
+                  "diagnostic_observation": { "type": "string", "minLength": 15 }
+                }
+              }
+            },
+            "i_like_i_wish_what_if": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["i_like", "i_wish", "what_if"],
+              "properties": {
+                "i_like": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                "i_wish": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                "what_if": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "packet_direction": { "const": "INTENT_DOWN" } },
+        "required": ["packet_direction"]
+      },
+      "then": {
+        "required": ["intent_down_payload"],
+        "properties": {
+          "sender_role": { "const": "ORCHESTRATOR_DIRECTOR" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "packet_direction": { "const": "SUMMARY_UP" } },
+        "required": ["packet_direction"]
+      },
+      "then": {
+        "required": ["summary_up_payload"]
+      }
+    }
+  ]
+}

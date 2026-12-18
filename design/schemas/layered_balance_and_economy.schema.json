@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/layered_balance_and_economy.schema.json",
+  "title": "LayeredBalanceAndEconomyContract",
+  "description": "LUDUS-HARNESS 统一价值单位（UU）+ MBT 锚点 + 五层修饰符自动派生数值架构（SYS-GATE-06）、反纯纳什均衡与反奇点博弈审计（SYS-GATE-05）、决策心流杯与活奖励回流（SYS-GATE-07/08）及善意伦理反八大暗黑模式一票否决账本（UX-GATE-09）（溯源：Kramarzewski Ch 11 & 14-15 [PAGE 256-273, 365-410], Sylvester Ch 5-8 [PAGE 135-226], Hodent Ch 17 [PAGE 250-263]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "lifecycle_stage",
+    "s4_changed_balance_knobs_in_commit",
+    "unified_unit_economy_anchor",
+    "mbt_pillar_benchmark",
+    "five_tier_layered_modifiers",
+    "locked_identity_knobs",
+    "subgame_nash_and_yomi_audits",
+    "closed_feedback_loops",
+    "decision_flow_and_reward_alignment",
+    "benevolence_anti_dark_pattern_audit"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "lifecycle_stage": {
+      "type": "string",
+      "enum": [
+        "S0_IDEATION",
+        "S1_PREPRODUCTION_SLICE",
+        "S2_ALPHA_PRODUCTION",
+        "S3_BETA_POLISH",
+        "S4_POSTPROD_WAVES",
+        "S5_RC_CERT_GOLD"
+      ]
+    },
+    "s4_changed_balance_knobs_in_commit": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Lemarchand [PAGE 280] & SYS-GATE-06：在 S4_POSTPROD_WAVES 阶段单次提交严禁同时修改 >= 2 个平衡变量。"
+    },
+    "unified_unit_economy_anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "one_uu_standard_playtime_minutes",
+        "currency_to_uu_rates",
+        "zero_arbitrage_cycle_verified",
+        "loot_tables_use_nested_weights",
+        "bundle_ev_ratio_range"
+      ],
+      "properties": {
+        "one_uu_standard_playtime_minutes": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Kramarzewski [PAGE 258] 1 UU 对应的标准游玩分钟数（如 5.0 分钟）。"
+        },
+        "currency_to_uu_rates": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0.0
+          }
+        },
+        "zero_arbitrage_cycle_verified": { "type": "boolean", "const": true },
+        "loot_tables_use_nested_weights": {
+          "type": "boolean",
+          "const": true,
+          "description": "强制使用 P_i = w_i / sum(w) 嵌套权重表而非易破损的硬编码百分比表（Kramarzewski [PAGE 401]）。"
+        },
+        "bundle_ev_ratio_range": {
+          "type": "array",
+          "prefixItems": [
+            { "type": "number", "minimum": 1.0, "maximum": 1.6 },
+            { "type": "number", "minimum": 1.0, "maximum": 1.6 }
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "礼包期望价值比严格钳制在 [1.00, 1.60] 防经济通胀崩盘。"
+        }
+      }
+    },
+    "mbt_pillar_benchmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Kramarzewski [PAGE 260-261] 主战坦克（Main Battle Tank）十进制规整锚点与兰彻斯特集火减员建模。",
+      "required": ["unit_id", "hp", "dps", "attack_speed", "range", "speed", "cost_uu", "lanchester_focus_fire_modeled"],
+      "properties": {
+        "unit_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "hp": { "type": "number", "const": 100 },
+        "dps": { "type": "number", "const": 10 },
+        "attack_speed": { "type": "number", "exclusiveMinimum": 0.0 },
+        "range": { "type": "number", "exclusiveMinimum": 0.0 },
+        "speed": { "type": "number", "const": 10 },
+        "cost_uu": { "type": "number", "const": 100 },
+        "lanchester_focus_fire_modeled": {
+          "type": "boolean",
+          "const": true,
+          "description": "显式核算多轻坦分拆编队受集火减员导致的逐回合边际 DPS 腰斩，拒绝简单总属性求和。"
+        }
+      }
+    },
+    "five_tier_layered_modifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "SYS-GATE-06 五层修饰符流水线：Tier 1 -> Tier 2 -> Tier 3 -> Tier 4 -> Tier 5 100% 公式自动生成，严禁手工改单级单元格。",
+      "required": [
+        "tier1_globals",
+        "tier2_character_classes",
+        "tier3_character_archetypes",
+        "tier4_upgrade_paths",
+        "tier5_codegen_policy",
+        "tier5_manual_cell_overrides_count"
+      ],
+      "properties": {
+        "tier1_globals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base_growth_exponent", "clean_stat_significant_figures", "bounded_zone_level_scaling"],
+          "properties": {
+            "base_growth_exponent": { "type": "number", "minimum": 1.0, "maximum": 1.5 },
+            "clean_stat_significant_figures": { "type": "integer", "const": 2 },
+            "bounded_zone_level_scaling": {
+              "type": "boolean",
+              "const": true,
+              "description": "SYS-GATE-07 强制采用区域上下界钳制缩放，严禁无界全局怪物等级 1:1 随动。"
+            }
+          }
+        },
+        "tier2_character_classes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["internal_class_id", "player_facing_class_name", "hp_mult", "dps_mult"],
+            "properties": {
+              "internal_class_id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+              "player_facing_class_name": { "type": "string", "minLength": 2 },
+              "hp_mult": { "type": "number", "exclusiveMinimum": 0.0 },
+              "dps_mult": { "type": "number", "exclusiveMinimum": 0.0 }
+            }
+          }
+        },
+        "tier3_character_archetypes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["archetype_id", "class_ref", "bespoke_hp_mult", "bespoke_dps_mult", "cost_uu"],
+            "properties": {
+              "archetype_id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+              "class_ref": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+              "bespoke_hp_mult": { "type": "number", "exclusiveMinimum": 0.0 },
+              "bespoke_dps_mult": { "type": "number", "exclusiveMinimum": 0.0 },
+              "cost_uu": { "type": "number", "exclusiveMinimum": 0.0 }
+            }
+          }
+        },
+        "tier4_upgrade_paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tier_step", "stat_multiplier"],
+            "properties": {
+              "tier_step": { "type": "integer", "minimum": 1 },
+              "stat_multiplier": { "type": "number", "minimum": 1.0 }
+            }
+          }
+        },
+        "tier5_codegen_policy": {
+          "type": "string",
+          "const": "STRICT_FORMULA_DERIVED_ZERO_MANUAL_EDITS"
+        },
+        "tier5_manual_cell_overrides_count": {
+          "type": "integer",
+          "const": 0
+        }
+      }
+    },
+    "locked_identity_knobs": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Sylvester [PAGE 175-176] 极化并彻底锁死的核心机制身份旋钮（平衡时只准调外围代价旋钮）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["knob_symbol", "extreme_identity_value", "peripheral_cost_knobs_for_tuning", "mutated_after_lock"],
+        "properties": {
+          "knob_symbol": { "type": "string", "pattern": "^\\$[A-Z0-9_]+$" },
+          "extreme_identity_value": { "type": "number" },
+          "peripheral_cost_knobs_for_tuning": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^\\$[A-Z0-9_]+$" }
+          },
+          "mutated_after_lock": { "type": "boolean", "const": false }
+        }
+      }
+    },
+    "subgame_nash_and_yomi_audits": {
+      "type": "array",
+      "minItems": 1,
+      "description": "SYS-GATE-05 核心对抗子博弈无唯一纯纳什均衡（RPS / Matching Pennies）与 5 类模糊边缘审计。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subgame_id",
+          "equilibrium_topology",
+          "has_strictly_dominant_strategy",
+          "pure_nash_equilibria_count",
+          "max_single_strategy_selfplay_pick_rate",
+          "yomi_fuzzy_edges_implemented"
+        ],
+        "properties": {
+          "subgame_id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "equilibrium_topology": {
+            "type": "string",
+            "enum": ["SYMMETRIC_RPS_CYCLE", "ASYMMETRIC_MATCHING_PENNIES_CYCLE"]
+          },
+          "has_strictly_dominant_strategy": { "type": "boolean", "const": false },
+          "pure_nash_equilibria_count": {
+            "type": "integer",
+            "const": 0,
+            "description": "核心循环对抗矩阵纯策略纳什均衡数必须为 0（强制进入混合均衡心理博弈）。"
+          },
+          "max_single_strategy_selfplay_pick_rate": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 0.70
+          },
+          "yomi_fuzzy_edges_implemented": {
+            "type": "array",
+            "minItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "SMOOTHLY_BLENDED_CONTINUOUS_RATIOS",
+                "CONTEXT_DEPENDENT_PAYOFF_REVERSAL",
+                "HUMAN_PSEUDO_RANDOM_SEQUENCE_WINDOW",
+                "SEEK_DENY_DECEIVE_INFO_MANIPULATION",
+                "LOCAL_2_TO_3_PLAYER_ISOLATION"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "closed_feedback_loops": {
+      "type": "array",
+      "description": "SYS-GATE-05 反《晨风》炼金正反馈奇点：所有无硬顶闭合回路增益乘积必须 < 1.0。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["loop_id", "cycle_path", "closed_loop_gain_product"],
+        "properties": {
+          "loop_id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "cycle_path": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "type": "string" }
+          },
+          "closed_loop_gain_product": {
+            "type": "number",
+            "minimum": 0.0,
+            "exclusiveMaximum": 1.0
+          }
+        }
+      }
+    },
+    "decision_flow_and_reward_alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "SYS-GATE-07 & SYS-GATE-08 决策心流杯、GameFAQs 透明测试、反橡皮筋 DDA 与活奖励回流。",
+      "required": [
+        "max_hard_input_deprivation_stun_ms",
+        "max_combat_decision_flow_gap_ms",
+        "gamefaqs_transparency_test_passed",
+        "overt_rubber_band_dda_disabled",
+        "dead_end_rewards_count",
+        "bioshock_detached_ab_moral_popups_count",
+        "skilled_bot_mandatory_rote_grind_replays"
+      ],
+      "properties": {
+        "max_hard_input_deprivation_stun_ms": { "type": "number", "minimum": 0.0, "maximum": 1000.0 },
+        "max_combat_decision_flow_gap_ms": { "type": "number", "minimum": 0.0, "maximum": 2000.0 },
+        "gamefaqs_transparency_test_passed": { "type": "boolean", "const": true },
+        "overt_rubber_band_dda_disabled": { "type": "boolean", "const": true },
+        "dead_end_rewards_count": { "type": "integer", "const": 0 },
+        "bioshock_detached_ab_moral_popups_count": { "type": "integer", "const": 0 },
+        "skilled_bot_mandatory_rote_grind_replays": { "type": "integer", "const": 0 }
+      }
+    },
+    "benevolence_anti_dark_pattern_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "UX-GATE-09 善意伦理一票否决：八大暗黑模式 + Kompu Gacha + 真钱价格 A/B 测试 100% 清零。",
+      "required": [
+        "guilt_tripping_copy",
+        "monetized_loss_aversion_extortion",
+        "predatory_fomo_battlepass_grind",
+        "punishing_disengagement_streak_wipe",
+        "insidious_pay_to_win",
+        "artificial_friction_to_sell_paid_skips",
+        "real_money_or_minor_variable_loot_boxes",
+        "illegal_kompu_gacha_complete_set",
+        "auto_play_opt_out_countdown",
+        "real_money_direct_price_ab_testing",
+        "under_25_positive_rest_incentive_enabled",
+        "human_ethics_board_signature"
+      ],
+      "properties": {
+        "guilt_tripping_copy": { "type": "boolean", "const": false },
+        "monetized_loss_aversion_extortion": { "type": "boolean", "const": false },
+        "predatory_fomo_battlepass_grind": { "type": "boolean", "const": false },
+        "punishing_disengagement_streak_wipe": { "type": "boolean", "const": false },
+        "insidious_pay_to_win": { "type": "boolean", "const": false },
+        "artificial_friction_to_sell_paid_skips": { "type": "boolean", "const": false },
+        "real_money_or_minor_variable_loot_boxes": { "type": "boolean", "const": false },
+        "illegal_kompu_gacha_complete_set": { "type": "boolean", "const": false },
+        "auto_play_opt_out_countdown": { "type": "boolean", "const": false },
+        "real_money_direct_price_ab_testing": { "type": "boolean", "const": false },
+        "under_25_positive_rest_incentive_enabled": { "type": "boolean", "const": true },
+        "human_ethics_board_signature": { "type": "string", "pattern": "^SIG_HUMAN_ETHICS_[a-f0-9]{16,64}$" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "lifecycle_stage": { "enum": ["S4_POSTPROD_WAVES", "S5_RC_CERT_GOLD"] }
+        },
+        "required": ["lifecycle_stage"]
+      },
+      "then": {
+        "properties": {
+          "s4_changed_balance_knobs_in_commit": { "maximum": 1 }
+        }
+      }
+    }
+  ]
+}

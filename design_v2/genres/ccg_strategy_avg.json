@@ -1,0 +1,44 @@
+{
+  "genre_id": "ccg_strategy_avg",
+  "display_name": "Tactical Deckbuilder, CCG & Narrative Strategy",
+  "book_anchors": [
+    "Sylvester A2 & Kramarzewski A4: Non-degenerate strategy space (multi-bot Monte-Carlo entropy >= 1.2 bits; random bot fails, >=2 distinct archetypes viable)",
+    "Hodent B2: <=4 concurrent HUD resource clusters, Diegetic engraved tabletop/card frames (no generic SaaS pills), clear card hover affordances & undo/preview arithmetic before commit",
+    "Swink C1 & Gilland C4: Snappy card-play tactile feedback (<=50ms lift/snap, hit-stop on heavy finisher, zero clutter over card text)",
+    "Block D1: Clean foreground card typography contrast against recessed stage backdrop, zero blown-out light orb washout"
+  ],
+  "wave1_lock_contract": {
+    "required_file": "SPACE_TIME_LOCK.json",
+    "required_keys": ["genre", "economy_curve", "archetypes", "multi_bot_balance_matrix"]
+  },
+  "depth_requirements": {
+    "min_card_or_tactic_archetypes": 4,
+    "min_distinct_cards_or_units": 16,
+    "min_bot_policies_tested": 3,
+    "require_random_bot_inferiority": true
+  },
+  "v42_art_taste_requirements": {
+    "require_art_bible": true,
+    "min_commercial_benchmarks": 2,
+    "min_run_animation_frames": 0,
+    "forbid_css_pill_chrome": true,
+    "forbid_cheap_radial_glow_washout": true,
+    "forbid_top_washout_band": true,
+    "vlm_taste_min_overall": 8.0,
+    "cv_taste_min_overall": 7.5
+  },
+  "v42_live_feel_probe_thresholds": {
+    "max_dom_input_latency_frames": 6,
+    "min_camera_roll_shake_deg_on_finisher": 0.15
+  },
+  "forbidden_cross_genre_markers": [
+    "coyoteTimeSec",
+    "apexFallGravityMultiplier",
+    "shortHopFastFallGravityMps2",
+    "wallSideFriction",
+    "foot_l_planted",
+    "homing_missile",
+    "whip_stream",
+    "corridor_beam"
+  ]
+}

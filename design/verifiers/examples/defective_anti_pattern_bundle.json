@@ -1,0 +1,451 @@
+{
+  "bundle_id": "DEFECTIVE_ANTI_PATTERN_NIGHTMARE_BUNDLE",
+  "bundle_version": "1.0.0",
+  "description": "Deliberately seeded anti-pattern bundle covering canonical failure modes across all 13 reference books.",
+  "dependency_and_scope": {
+    "dependency_stack": [
+      {
+        "module_id": "paper_character_draft",
+        "depends_on": [],
+        "local_certainty": 0.70,
+        "allocation_stage": "MASS_PRODUCTION"
+      },
+      {
+        "module_id": "unverified_crafting_tree",
+        "depends_on": ["paper_character_draft"],
+        "local_certainty": 0.65,
+        "allocation_stage": "MASS_PRODUCTION"
+      },
+      {
+        "module_id": "goblin_fortress_siege_raids",
+        "depends_on": ["unverified_crafting_tree"],
+        "local_certainty": 0.60,
+        "allocation_stage": "MASS_PRODUCTION"
+      }
+    ],
+    "sprint_scope": {
+      "team_size": 3,
+      "weekly_hours_per_member": 58.0,
+      "sprint_weeks": 2.0,
+      "zero_crunch_budget_cap_hours": 240.0,
+      "tasks": [
+        {
+          "task_id": "TASK-BAD-01_monolithic_feature",
+          "priority": "P1",
+          "estimated_hours": 16,
+          "remaining_hours": 16,
+          "is_load_bearing": true,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-BAD-02_crunch_art_pack",
+          "priority": "P2",
+          "estimated_hours": 7,
+          "remaining_hours": 260,
+          "is_load_bearing": false,
+          "is_strikethrough_cut": false
+        }
+      ]
+    },
+    "vertical_slice": {
+      "target_sequence_id": "act_1_opening_tutorial",
+      "is_opening_tutorial": true
+    }
+  },
+  "verb_scene_grammar": {
+    "core_verbs": [
+      {
+        "verb_id": "plasma_cutter_fire",
+        "consumes_resource": true,
+        "zero_cost_fallback": false
+      },
+      {
+        "verb_id": "pull_exit_lever_once",
+        "consumes_resource": false,
+        "zero_cost_fallback": false
+      }
+    ],
+    "interactive_objects": [
+      { "object_id": "slag_crate", "is_lethal": false },
+      { "object_id": "titanium_bulkhead", "is_lethal": false },
+      { "object_id": "boss_exit_lever", "is_lethal": false },
+      { "object_id": "ambush_ceiling_spikes", "is_lethal": true },
+      { "object_id": "homing_drone_swarm", "is_lethal": true }
+    ],
+    "verb_object_matrix": {
+      "plasma_cutter_fire": {
+        "slag_crate": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Melts crate"
+        },
+        "titanium_bulkhead": null,
+        "boss_exit_lever": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Sparks harmlessly"
+        },
+        "ambush_ceiling_spikes": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Destroys spike rack"
+        },
+        "homing_drone_swarm": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Vaporizes drone"
+        }
+      },
+      "pull_exit_lever_once": {
+        "slag_crate": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Cannot pull crate"
+        },
+        "titanium_bulkhead": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "No handle"
+        },
+        "boss_exit_lever": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Opens level end gate once per stage"
+        },
+        "ambush_ceiling_spikes": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Out of reach"
+        },
+        "homing_drone_swarm": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Cannot grab moving drone"
+        }
+      }
+    },
+    "scenes": [
+      {
+        "scene_id": "S01_sargent_tutorial_death_trap",
+        "scene_role": "INTRODUCE",
+        "stage": "EARLY",
+        "is_combat": false,
+        "introduced_objects": ["slag_crate", "ambush_ceiling_spikes"],
+        "referenced_objects": ["slag_crate", "ambush_ceiling_spikes"],
+        "teach_by_death_risk": 0.90,
+        "has_pure_text_popup": true,
+        "unique_ai_movement_rules": 1,
+        "moment_of_inversion": false
+      },
+      {
+        "scene_id": "S02_blob_swarm_unintroduced_layered",
+        "scene_role": "LAYERED",
+        "stage": "LATE",
+        "is_combat": true,
+        "introduced_objects": [],
+        "referenced_objects": ["ambush_ceiling_spikes", "homing_drone_swarm"],
+        "teach_by_death_risk": 0.65,
+        "has_pure_text_popup": false,
+        "unique_ai_movement_rules": 1,
+        "moment_of_inversion": false
+      }
+    ],
+    "rewards": [
+      {
+        "reward_id": "CHEEVO_POPUP_TROPHY_01",
+        "reward_type": "DEAD_END_REWARD",
+        "feeds_back_to_core_loop": false
+      }
+    ]
+  },
+  "balance_and_economy": {
+    "core_combat_payoff_matrix": {
+      "row_strategies": ["OP_Chuck_Norris_Cannon", "Standard_Rifle", "Combat_Knife"],
+      "col_strategies": ["Bunker_Guard", "Kite_Retreat", "Flank_Rush"],
+      "row_payoffs": [
+        [5.0, 4.0, 6.0],
+        [1.0, 0.0, 2.0],
+        [2.0, -1.0, 1.0]
+      ]
+    },
+    "feedback_graph": {
+      "nodes": [
+        { "node_id": "intelligence_stat", "has_hard_cap_damper": false },
+        { "node_id": "fortify_int_potion_strength", "has_hard_cap_damper": false }
+      ],
+      "edges": [
+        {
+          "source": "intelligence_stat",
+          "target": "fortify_int_potion_strength",
+          "gain": 1.35,
+          "polarity": "POSITIVE",
+          "has_hard_cap_damper": false
+        },
+        {
+          "source": "fortify_int_potion_strength",
+          "target": "intelligence_stat",
+          "gain": 1.25,
+          "polarity": "POSITIVE",
+          "has_hard_cap_damper": false
+        }
+      ]
+    },
+    "uu_economy": {
+      "resources": ["gold", "gems"],
+      "units_per_1_uu": { "gold": 100.0, "gems": 10.0 },
+      "exchange_rate_matrix": [
+        [1.0, 0.5],
+        [5.0, 1.0]
+      ]
+    },
+    "five_tier_modifiers": {
+      "tier_1_globals": {},
+      "tier_2_classes": {},
+      "tier_5_manual_cell_edits": 14
+    },
+    "locked_identity_knobs": ["jetpack_top_speed_mps"],
+    "balance_patches": [
+      {
+        "patch_id": "PATCH-S4-PANIC",
+        "stage": "S4_POSTPROD",
+        "modified_parameter_count": 3,
+        "modified_parameters": ["jetpack_top_speed_mps", "rifle_damage", "armor_hp"]
+      }
+    ],
+    "decision_flow_pacing": {
+      "max_stun_ms": 2200.0,
+      "max_flow_gap_ms": 4500.0
+    }
+  },
+  "cognitive_ux_and_ethics": {
+    "state_affordance_specs": [
+      {
+        "entity_name": "mysteryDoorNoFeedback",
+        "states": [
+          {
+            "state_id": "LOCKED",
+            "informative_sign": "Looks identical to openable doors"
+          }
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "sequence_id": "SEQ_BAD_INFO_DUMP",
+        "is_combat": false,
+        "wm_chunk_count": 5,
+        "has_timed_auto_disappearing_critical_popup": true,
+        "npc_vo_and_mismatched_popup_overlap": true
+      },
+      {
+        "sequence_id": "SEQ_BAD_COMBAT_TUTORIAL",
+        "is_combat": true,
+        "wm_chunk_count": 4,
+        "has_timed_auto_disappearing_critical_popup": false,
+        "npc_vo_and_mismatched_popup_overlap": false
+      }
+    ],
+    "visual_clarity": {
+      "font_count": 5,
+      "red_overload": true,
+      "near_death_black_red_blindness": true,
+      "shape_plus_color": false
+    },
+    "accessibility_defaults": {
+      "full_remapping": false,
+      "subtitles_default": false,
+      "public_voip_default": true,
+      "anti_toxicity_3e_engineering": false
+    },
+    "onboarding_plan": [
+      {
+        "what": "3D Multi-Axis Building Grid",
+        "category": "Building",
+        "priority": 0,
+        "when": "Minute 2",
+        "tutorial_order": 1.1,
+        "difficulty": "Difficult",
+        "why": "Forced tutorial room",
+        "how": "Timed text wall",
+        "narrative_wrapper": "Sargent yells at recruit",
+        "ux_feedback": "Unverified",
+        "lock_before_key": false,
+        "learning_penalty_fatal": true
+      },
+      {
+        "what": "Real-Time Blueprint Matrix Editing",
+        "category": "Building",
+        "priority": 0,
+        "when": "Minute 3",
+        "tutorial_order": 1.2,
+        "difficulty": "Difficult",
+        "why": "Next checklist item",
+        "how": "Timed text wall",
+        "narrative_wrapper": "Sargent yells again",
+        "ux_feedback": "Unverified",
+        "lock_before_key": true,
+        "learning_penalty_fatal": false
+      }
+    ],
+    "ethics_and_safety": {
+      "detected_dark_patterns": [
+        "PUNISHING_DISENGAGEMENT_STREAK_RESET"
+      ],
+      "streak_reset_on_missed_day": true,
+      "vr_enabled": true,
+      "vr_min_fps": 60.0,
+      "human_playtest_required": false
+    }
+  },
+  "feel_anim_vfx": {
+    "input_to_motion_ms": 140.0,
+    "adsr_locomotion": {
+      "frame1_impulse": 0.0,
+      "decay_speed": 11.5,
+      "sustain_speed": 7.5,
+      "wall_side_friction": 0.65
+    },
+    "jump_envelope": {
+      "early_release_clamp": false,
+      "apex_gravity_multiplier": 1.0,
+      "coyote_frames": 0,
+      "input_buffer_frames": 1
+    },
+    "player_combat": {
+      "anticipation_frames": 11,
+      "pure_contact_frame_before_hitstop": false,
+      "hitstop_on_miss_frames": 4,
+      "early_cancel_ratio": 0.92
+    },
+    "pve_enemy_heavy_attacks": [
+      {
+        "attack_id": "shadow_brute_ambush_cleave",
+        "telegraph_frames": 12
+      }
+    ],
+    "camera_rig": {
+      "camera_attached_to_anim_bone": true,
+      "shake_preserves_center_reticle": false,
+      "camera_snatch_cutscenes_in_gameplay": 3
+    },
+    "hitbox_and_vfx": {
+      "player_hitbox_ge_visual": false,
+      "player_hurtbox_lt_visual": false,
+      "vfx_mirror_symmetry": true,
+      "vfx_full_flash_frames": 7,
+      "vfx_hitbox_opaque_occlusion_frames": 12
+    },
+    "engineering_hygiene": {
+      "asset_names": [
+        "temp_player",
+        "playerTest_old",
+        "door_temp"
+      ],
+      "uses_default_skybox": true
+    }
+  },
+  "audiovisual_structure": {
+    "visual": {
+      "conflict_intensity_curve": [10, 25, 45, 60, 80, 100, 15],
+      "primary_visual_contrast_curve": [20, 100, 35, 30, 50, 90, 85],
+      "climax_index": 5,
+      "constant_visual_variables_count": 11,
+      "tonal_affinity_segments": [
+        { "segment_id": "seg_broken_half_gray_affinity", "gray_span_pct": 52.0 }
+      ],
+      "shot_cuts": [
+        {
+          "cut_id": "cut_chaotic_whip_jump",
+          "duration_s": 0.55,
+          "pre_quadrant": "Q1",
+          "post_quadrant": "Q9"
+        }
+      ],
+      "max_silhouette_overlap": 0.89,
+      "space_clue_violations": 2,
+      "directorial_beats": [
+        { "beat_id": "beat_flat_unmarked_turn", "flipped_components_count": 0 }
+      ]
+    },
+    "audio": {
+      "replica_count": 1,
+      "uses_commercial_temp_track": true,
+      "lfe_contains_exclusive_gameplay_cue": true,
+      "audio_files": [
+        {
+          "filename": "footstep metal final v2.wav",
+          "head_silence_ms": 28.0,
+          "dc_offset": 0.015,
+          "true_peak_dbfs": 0.0,
+          "is_3d_spatialized": true,
+          "channels": 2,
+          "is_music_loop_with_tail": true,
+          "has_first_play_and_loop_pair": false
+        }
+      ],
+      "high_freq_sound_cues": [
+        {
+          "cue_id": "SC_Footstep_Metal_Monotonous",
+          "layer_variants": [3],
+          "without_replacement": false
+        }
+      ],
+      "weapons": [
+        {
+          "weapon_id": "heavy_minigun_800rpm",
+          "rpm": 800,
+          "fire_audio_mode": "single_shot_retrigger"
+        }
+      ],
+      "rigid_body_collision_throttle": {
+        "group_aggregation_enabled": false,
+        "sliding_window_s": 1.0,
+        "max_individual_hits_in_window": 32
+      },
+      "mix_stress_test": {
+        "mission_vo_dropped": 4,
+        "player_weapon_dropped": 9,
+        "lifo_snapshot_stack_restored": false
+      },
+      "extreme_bot_music_quantization_ms": {
+        "creeper": 14.5,
+        "blazer": 22.0,
+        "completist": 9.8
+      }
+    }
+  },
+  "governance_and_qa": {
+    "project_stage": "S5_RC_SOAK",
+    "bug_transitions": [
+      {
+        "bug_id": "BUG-404",
+        "actor_role": "RING_1_AUTHOR",
+        "from_state": "Acknowledged",
+        "to_state": "Fixed"
+      },
+      {
+        "bug_id": "BUG-405",
+        "actor_role": "RING_1_AUTHOR",
+        "from_state": "Acknowledged",
+        "to_state": "Closed_wont_or_cant_fix"
+      }
+    ],
+    "trunk_commits": [
+      {
+        "commit_id": "bad_art_push_wave1",
+        "stage": "S4_WAVE_1_FROZEN",
+        "discipline": "ART_3D",
+        "executive_emergency_override": false
+      },
+      {
+        "commit_id": "bad_level_push_wave2",
+        "stage": "S4_WAVE_2_FROZEN",
+        "discipline": "LEVEL_DESIGN",
+        "executive_emergency_override": false
+      }
+    ],
+    "rc_soak_state": {
+      "initial_soak_elapsed_hours": 46.0,
+      "code_changed_during_soak": true,
+      "soak_elapsed_hours": 46.0,
+      "events": [
+        {
+          "event_type": "CODE_CHANGE",
+          "commit_id": "sneaky_1_line_rc_tweak",
+          "reported_soak_elapsed_hours": 46.0
+        }
+      ]
+    }
+  }
+}

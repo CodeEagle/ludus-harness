@@ -1,0 +1,51 @@
+{
+  "genre_id": "shmup_survivors",
+  "display_name": "Arcade Shmup, Bullet-Hell & Horde Survivors",
+  "book_anchors": [
+    "Swink C1 & Cooper C2: 0-latency cursor/vector response, Frame-1 ADSR velocity response, >=4-frame animated ship/avatar propulsion or stride & generous player-favoring hurtbox (<=0.82x visual)",
+    "Sylvester A2 & Schell A1: Triangularity risk-reward (graze / close-range overdrive) & orthogonal weapon synergies",
+    "Gilland C4 & Block D1: Unified photorealistic PBR metallic aviation style, localized additive ('lighter') energy bloom on weapons/thrusters/reactor cores & multi-layer painterly fireball explosions (forbid full-screen milky washout AND flat hard-edged fillRect matchstick bullets), integrated heraldic title nameplate, sleek industrial sans-serif HUD with miniature ship life icons",
+    "Stevens & Raybould D2: >=600RPM rapid-fire voice-cap & pitch-shuffled impact transients"
+  ],
+  "wave1_lock_contract": {
+    "required_file": "SPACE_TIME_LOCK.json",
+    "required_keys": ["genre", "arena_metrics", "weapon_topologies", "enemy_kinematics"]
+  },
+  "depth_requirements": {
+    "min_player_weapon_topologies": 4,
+    "expected_weapon_kinds": ["vulcan", "lance", "plasma", "missile", "homing_missile", "chain_lightning", "orbital_blade", "laser_beam", "shrapnel"],
+    "min_enemy_kinematic_families": 6,
+    "expected_enemy_bullet_kinds": ["orb", "needle", "heavy", "petal", "cluster_orb", "mine", "whip_stream", "boomerang", "corridor_beam", "spiral"],
+    "require_splitting_and_curved_kinematics": true
+  },
+  "v42_art_taste_requirements": {
+    "require_art_bible": true,
+    "min_commercial_benchmarks": 2,
+    "min_run_animation_frames": 4,
+    "min_hero_vs_terrain_hue_deg": 28,
+    "min_hero_vs_enemy_hue_deg": 32,
+    "forbid_css_pill_chrome": true,
+    "forbid_cheap_radial_glow_washout": true,
+    "forbid_top_washout_band": true,
+    "vlm_taste_min_overall": 8.0,
+    "cv_taste_min_overall": 7.5
+  },
+  "v42_live_feel_probe_thresholds": {
+    "require_frame1_impulse_gt_zero": true,
+    "max_turnaround_frames": 6,
+    "max_turnaround_to_coast_ratio": 0.70,
+    "max_player_light_startup_frames": 4,
+    "min_enemy_telegraph_frames": 20,
+    "whiff_hitstop_frames": 0,
+    "hit_hitstop_min_frames": 2,
+    "hit_hitstop_max_frames": 10,
+    "min_camera_roll_shake_deg": 0.15,
+    "max_reticle_ray_delta_deg": 0.05
+  },
+  "forbidden_cross_genre_markers": [
+    "coyoteTimeSec",
+    "foot_l_planted",
+    "footPlantedMaxSlipCm",
+    "CrownDominance"
+  ]
+}

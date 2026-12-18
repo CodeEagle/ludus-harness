@@ -1,0 +1,51 @@
+{
+  "genre_id": "rhythm",
+  "display_name": "Rhythm & Music Action (4-Lane / Multi-Lane / Beat Stage)",
+  "book_anchors": [
+    "Swink C1: <=33ms Perfect judgment window & AudioContext hardware clock phase-lock with pure DOM input latency <= 6f",
+    "Stevens & Raybould D2: 0.0ms attack-transient hit SFX & micro-pitch anti-comb-filtering",
+    "Gilland C4: <=2f contact flash & <=3f negative-space donut erosion over lane receptors",
+    "Block D1: Low-frequency dimmed highway scrim isolating falling notes from stage art, Diegetic stage-integrated score/combo bezels (no SaaS CSS pills), no blown-out glow washout",
+    "Anthropy A3 & Hodent B2: Low-density intro bars (onboarding by doing) + sawtooth phrase density"
+  ],
+  "wave1_lock_contract": {
+    "required_file": "SPACE_TIME_LOCK.json",
+    "required_keys": ["genre", "tracks", "judgment_windows_ms"],
+    "track_required_keys": ["track_id", "bpm", "duration_ms", "lead_in_ms", "onset_grid_ms"]
+  },
+  "depth_requirements": {
+    "min_distinct_note_mechanics": 3,
+    "expected_note_kinds": ["tap", "hold", "slide", "accent", "flick", "catch"],
+    "min_tracks_or_stages": 3,
+    "require_hardware_audio_clock": true,
+    "min_onset_beatmap_alignment": 0.85
+  },
+  "v42_art_taste_requirements": {
+    "require_art_bible": true,
+    "min_commercial_benchmarks": 2,
+    "min_run_animation_frames": 0,
+    "forbid_css_pill_chrome": true,
+    "forbid_cheap_radial_glow_washout": true,
+    "forbid_top_washout_band": true,
+    "vlm_taste_min_overall": 8.0,
+    "cv_taste_min_overall": 7.5
+  },
+  "v42_live_feel_probe_thresholds": {
+    "max_perfect_window_ms": 33,
+    "max_dom_input_latency_frames": 6,
+    "max_contact_flash_frames": 3
+  },
+  "forbidden_cross_genre_markers": [
+    "coyoteTimeSec",
+    "coyote_time_grace_ms",
+    "apexFallGravityMultiplier",
+    "shortHopFastFallGravityMps2",
+    "wallSideFriction",
+    "foot_l_planted",
+    "footPlantedMaxSlipCm",
+    "homing_missile",
+    "chain_lightning",
+    "whip_stream",
+    "corridor_beam"
+  ]
+}

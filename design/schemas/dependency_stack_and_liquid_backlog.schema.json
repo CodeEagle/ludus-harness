@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/dependency_stack_and_liquid_backlog.schema.json",
+  "title": "DependencyStackAndLiquidBacklogContract",
+  "description": "LUDUS-HARNESS 依赖栈级联不确定性锁（SYS-GATE-01: P = prod(c_i) < 0.50 强制液化）与离散 {1,2,4,8}h 无加班燃尽排期账本契约（溯源：Sylvester Ch 13 [PAGE 332-344], Lemarchand Ch 15 & 19 [PAGE 126-130, 163-176]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "core_gameplay_floor_ids",
+    "dependency_nodes",
+    "liquid_design_backlog",
+    "production_work_hour_budget",
+    "schedule_tasks"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "core_gameplay_floor_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Sylvester [PAGE 340-344] 剥离至不可再删的栈底核心玩法模块集合（如 Civ V = 地图+城市+移民+勇士）。"
+    },
+    "dependency_nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "depends_on",
+          "is_core_gameplay_floor",
+          "validation_maturity",
+          "local_certainty",
+          "cascading_certainty",
+          "allocation_state"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z][a-z0-9_]*$"
+          },
+          "depends_on": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          },
+          "is_core_gameplay_floor": {
+            "type": "boolean"
+          },
+          "validation_maturity": {
+            "type": "string",
+            "enum": [
+              "PAPER_HYPOTHESIS",
+              "GREYBOX_SELF_TESTED",
+              "KLEENEX_PLAYTEST_VALIDATED"
+            ]
+          },
+          "local_certainty": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "当前模块局部一版做对确定性 c_i in [0.0, 1.0]。"
+          },
+          "cascading_certainty": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "级联存活确定性 P = prod_{u in Anc*(v)} c_u in [0.0, 1.0]（SYS-GATE-01）。"
+          },
+          "allocation_state": {
+            "type": "string",
+            "enum": [
+              "LOCKED_IN_LIQUID_BACKLOG",
+              "GREYBOX_PROTOTYPING_ONLY",
+              "UNLOCKED_FOR_FULL_PRODUCTION"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "cascading_certainty": { "exclusiveMaximum": 0.50 }
+              },
+              "required": ["cascading_certainty"]
+            },
+            "then": {
+              "properties": {
+                "allocation_state": {
+                  "enum": ["LOCKED_IN_LIQUID_BACKLOG", "GREYBOX_PROTOTYPING_ONLY"]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "allOf": [
+                {
+                  "properties": {
+                    "is_core_gameplay_floor": { "const": false },
+                    "cascading_certainty": { "exclusiveMaximum": 0.50 }
+                  },
+                  "required": ["is_core_gameplay_floor", "cascading_certainty"]
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "allocation_state": { "const": "LOCKED_IN_LIQUID_BACKLOG" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "liquid_design_backlog": {
+      "type": "array",
+      "description": "解除硬耦合排期绑定的液态灵感蓄水池（Sylvester [PAGE 338-340]）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["idea_id", "summary", "blocked_until_floor_certainty_gte"],
+        "properties": {
+          "idea_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "summary": { "type": "string", "minLength": 5 },
+          "blocked_until_floor_certainty_gte": {
+            "type": "number",
+            "minimum": 0.85,
+            "maximum": 1.0
+          },
+          "cut_decision_log_rationale": {
+            "type": "string",
+            "description": "Kramarzewski [PAGE 425] 记录为何砍掉或搁置该想法，防止数月后重复翻旧账。"
+          }
+        }
+      }
+    },
+    "production_work_hour_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Lemarchand [PAGE 127-130, 164-168] T = N * P * W 零加班反 Crunch 总人时预算锁。",
+      "required": [
+        "team_size_n",
+        "weekly_hours_per_member_p",
+        "weeks_remaining_w",
+        "total_available_hours_t",
+        "total_estimated_active_hours",
+        "audio_kicker_buffer_pct"
+      ],
+      "properties": {
+        "team_size_n": { "type": "integer", "minimum": 1 },
+        "weekly_hours_per_member_p": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 50.0,
+          "description": "硬封顶 <= 50h/周，严禁越过 55h 生产力断崖！"
+        },
+        "weeks_remaining_w": { "type": "number", "minimum": 0.5 },
+        "total_available_hours_t": { "type": "number", "minimum": 1.0 },
+        "total_estimated_active_hours": { "type": "number", "minimum": 0.0 },
+        "audio_kicker_buffer_pct": {
+          "type": "number",
+          "minimum": 15.0,
+          "description": "Aaron Marks [PAGE 117] 强制 +15% Kicker 容错缓冲。"
+        }
+      }
+    },
+    "schedule_tasks": {
+      "type": "array",
+      "description": "Lemarchand Simple Schedule & Burndown Chart（只记剩余工时，严禁统计已打卡工时）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task_id",
+          "module_id",
+          "macro_sequence_ref",
+          "title",
+          "priority",
+          "is_load_bearing",
+          "assigned_agent_role",
+          "estimated_work_hours",
+          "work_hours_remaining",
+          "strikethrough_cut"
+        ],
+        "properties": {
+          "task_id": { "type": "string", "pattern": "^TASK_[A-Z0-9_]+$" },
+          "module_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "macro_sequence_ref": { "type": "string", "pattern": "^SEQ_[A-Z0-9_]+$" },
+          "title": { "type": "string", "minLength": 4, "maxLength": 160 },
+          "priority": {
+            "type": "string",
+            "enum": ["P1", "P2", "P3"],
+            "description": "P1(~40%) 核心一级 / P2(~30%) 重要二级 / P3(~30%) 首选裁剪缓冲池。"
+          },
+          "is_load_bearing": {
+            "type": "boolean",
+            "description": "Mark Cerny 承重墙标记：true 代表承担关键叙事/核心循环因果，燃尽超支时优先砍 false 项。"
+          },
+          "assigned_agent_role": {
+            "type": "string",
+            "enum": [
+              "ORCHESTRATOR_DIRECTOR",
+              "MECHANICS_ECONOMY_ARCHITECT",
+              "WORLD_LEVEL_CHOREOGRAPHER",
+              "FEEL_3CS_COMBAT_ENGINEER",
+              "AUDIOVISUAL_DIRECTOR",
+              "COGNITIVE_UX_ETHICS_AUDITOR",
+              "QA_TELEMETRY_GATEKEEPER"
+            ]
+          },
+          "estimated_work_hours": {
+            "type": "integer",
+            "enum": [1, 2, 4, 8],
+            "description": "Jeremy Gibson Bond / Lemarchand [PAGE 167] 强制离散估时枚举 {1, 2, 4, 8} 小时（>8h 自动拒收强制拆解）。"
+          },
+          "work_hours_remaining": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 8.0,
+            "description": "日度燃尽图唯一追踪指标：当前还需几小时完成（完成或加删除线砍除均填 0）。"
+          },
+          "strikethrough_cut": {
+            "type": "boolean",
+            "description": "燃尽图超支裁剪标记：保留原行加删除线并将 work_hours_remaining 置 0。"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "strikethrough_cut": { "const": true } },
+              "required": ["strikethrough_cut"]
+            },
+            "then": {
+              "properties": { "work_hours_remaining": { "const": 0 } }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

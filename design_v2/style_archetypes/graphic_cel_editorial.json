@@ -1,0 +1,29 @@
+{
+  "archetype_id": "graphic_cel_editorial",
+  "display_name": "Bold Graphic Editorial Cel-Shading (Hades x Nine Sols x Sable x Moebius)",
+  "visual_medium_track": "layout_guided_painted",
+  "benchmarks": ["Hades", "Nine Sols", "Sable", "Monument Valley"],
+  "camera": {
+    "pitch_deg": 50,
+    "projection": "dramatic isometric architectural temple arena with stepped monolithic floor tiles, generous sculpted stone negative space, clean readable combat silhouettes",
+    "negative_space_min_pct": 40
+  },
+  "palette_60_30_10": {
+    "dominant_60_ground": ["#262430", "#343040", "#4A3F4B"],
+    "secondary_30_structure": ["#C46D4E", "#8D4E42", "#E8D5B7"],
+    "accent_10_focal": ["#38D6B4", "#FFBF47"],
+    "rules": "Deep plum-charcoal temple slate recessed floor, warm sunlit terracotta & sandstone monoliths, razor-sharp jade-teal hero blade/talisman slash & molten gold boss glow. Strictly 3 color families — zero muddy midtone soup."
+  },
+  "lighting": {
+    "sun_shadow_angle_deg": 140,
+    "key_light": "sculptural warm amber temple shafts cutting diagonally across dark slate floor with crisp graphic cel-shadow edges",
+    "ambient_bounce": "cool violet-slate shadow blocks with sharp rim highlights"
+  },
+  "line_and_material": "Crisp graphic novel ink-and-cel-block illustration inspired by Moebius & Supergiant Games: deliberate bold shadow shapes, clean flat color fills with subtle painted brush grain, razor-sharp kinetic slash arcs, zero blurry airbrush glow.",
+  "hud_style": "Ultra-sleek asymmetric graphic slash bar (top-left minimal painted life ribbon + crisp sans numeral, <= 5% viewport area, zero boxy web cards).",
+  "anti_patterns": [
+    "ZERO blurry soft airbrush neon circles",
+    "ZERO dark SaaS/web dashboard cards",
+    "ZERO cluttered busy floor noise competing with characters"
+  ]
+}

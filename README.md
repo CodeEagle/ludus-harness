@@ -1,0 +1,82 @@
+# LUDUS-HARNESS (`v5.2`)
+
+**An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, Deterministic 6-Layer Game Feel, and Non-Bypassable Verification.**
+
+> 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
+
+---
+
+## Visual Taste Leap (`v4.6` Franken-Collage → `v5.2` Single-Medium Art Direction)
+
+![v4.6 vs v5.0 Taste Comparison](showcase/v46_vs_v50_taste_comparison.jpg)
+
+### 4 Playable Games Split-Diff Proof (Left 50%: North-Star Concept Art | Right 50%: Live Browser Build)
+
+![Four-Track Visual Split Proof](showcase/v52_four_track_split_proof.jpg)
+
+---
+
+## Core Architecture (`design_v2/`)
+
+### 1. Single-Medium Art Direction Kernel (`v5.0`–`v5.2`)
+- **North-Star Style Frame First** ([`style_archetypes/style_archetype_loader.py`](design_v2/style_archetypes/style_archetype_loader.py)): Curated commercial style recipes (`kingdom_diorama_painted`, `bad_north_sunlit_diorama`, `graphic_cel_editorial`, `modern_integer_pixel`) locking 60-30-10 palette restraint, `>=35%` quiet negative space, camera pitch (`>=50°` top-down zero-sky), unified sun shadow angle, and frameless minimal HUD (`<=5%` viewport footprint).
+- **3 Honest Single-Medium Tracks** ([`11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md)):
+  - **Track A (`layout_guided_painted`)**: [`foundry/layout_guided_map_foundry.py`](design_v2/foundry/layout_guided_map_foundry.py) turns `SPACE_TIME_LOCK.json` waypoints/pads into a 1:1 structural blueprint so the entire playable map (roads, bridges, clearings, gates) is painted seamlessly as ONE artwork (`0px` Canvas2D road/pad drawing), and sprite sheets are generated using BOTH the North-Star and unified map as direct visual references.
+  - **Track B (`pure_stylized_25d_procedural`)**: *Bad North / Thronefall / Monument Valley* lineless 2.5D faceted sunlit dioramas with per-object directional cast shadows and crevice AO.
+  - **Track C (`integer_grid_pixel`)**: Strict native integer-scaled pixel art (`320×180` 4× nearest-neighbor, `0` mixels, curated indexed palette).
+
+### 2. Automated Verification Gates (`design_v2/verifiers/`)
+| Gate ID | Module | What It Enforces |
+|---|---|---|
+| **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Canvas2D vector road/pad overlays over painted backdrops (`FRANKEN_VECTOR_STAGE_OVERLAY`), generic dark-navy gold-bordered CSS boxes (`AI_DARK_BOX_HUD_SLOP`), horizon perspective leaks, and CV-only fake taste passes (`UNVERIFIED_CV_ONLY`) |
+| **`FIDELITY-V52-01`** | [`north_star_fidelity_gate.py`](design_v2/verifiers/north_star_fidelity_gate.py) | Cross-track fidelity vs. `north_star_style_frame.png`: palette/exposure harmony, Track A map correlation, Track B 2.5D facet shadow contrast, and Track C automated zero-mixel block audit |
+| **`CRAFT-V46-01`** | [`craft_and_alignment_gate.py`](design_v2/verifiers/craft_and_alignment_gate.py) | Blocks renderer-only `visOffY` visual-physics desync, write-only orphaned beam emitters, player-coupled camera shake, shallow shake-only hit-feel (`>=3/5` non-shake layers), and unfulfilled copy promises |
+| **`FEEL-V42-01`** | [`game_feel_live_probe.py`](design_v2/verifiers/game_feel_live_probe.py) | Genre-routed live causal probes (`platformer_action`, `shmup_survivors`, `tower_defense`, `rhythm`, `ccg_strategy_avg`) |
+| **`REPLAY-FUZZ`** | [`deterministic_replay_fuzzer.py`](design_v2/verifiers/deterministic_replay_fuzzer.py) | Bit-exact SHA-256 deterministic replay verification + adversarial fuzzer + Delta-Debug minimal reproducer |
+| **`SELFTEST-HASH`** | [`source_bound_selftest_gate.py`](design_v2/verifiers/source_bound_selftest_gate.py) | SHA-256 playable-source-bound 3-tier solvability sweep (`Idle` loses `<2500f`, `Skilled > Weak`) |
+| **`MASTER-GATE`** | [`ludus_v4_gate.py`](design_v2/verifiers/ludus_v4_gate.py) | Unified CLI entrypoint combining black-box Playwright probing, OKLCH palette/art bible, VFX craft, multi-agent checks, and strict offline CSP |
+
+### 3. Zero-CDN Reusable Runtime Kits (`design_v2/runtime/`)
+- [`ludus_game_feel_kit.js`](design_v2/runtime/ludus_game_feel_kit.js): 3-tier proportional feedback, decoupled world shake, per-actor recoil/squash, `Ghost-HP`, combo escalation, input hygiene.
+- [`ludus_vfx_kit.js`](design_v2/runtime/ludus_vfx_kit.js): Pre-rendered luminous glow/beam stamps, particle director, and needle-tapered `drawCalligraphicSlash()` ribbons.
+- [`ludus_diorama_lighting_kit.js`](design_v2/runtime/ludus_diorama_lighting_kit.js): Soft blurred directional cast shadows (`sun_shadow_angle_deg`) & detail-preserving translucent hit-flash silhouettes.
+- [`ludus_one_hand_input.js`](design_v2/runtime/ludus_one_hand_input.js): Unified Pointer/Touch controls, opposing-key cancel, `blur`/`visibilitychange` anti-stuck hygiene.
+
+---
+
+## Quick Start & Testing
+
+```bash
+# 1. Run full design_v2 regression suite (18 tests)
+cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py -v
+
+# 2. Run design v1 baseline verifier suite (9 tests)
+cd design/verifiers && python3 -m unittest test_ludus_verifiers.py -v
+
+# 3. Scaffold a new multi-wave project (dry-run)
+python3 design_v2/orchestrator/ludus_multi_agent_dispatcher.py \
+  --project-root ./my_game \
+  --project-tag MyGame \
+  --genre tower_defense \
+  --game-prompt "Stylized Japanese watercolor mountain shrine tower defense" \
+  --backend agy-cli --dry-run
+
+# 4. Run cross-track North-Star fidelity audit
+python3 design_v2/verifiers/north_star_fidelity_gate.py \
+  --live ./my_game/audit/live_combat.png \
+  --north-star ./my_game/audit/north_star_style_frame.png \
+  --track integer_grid_pixel --pixel-scale 4
+```
+
+---
+
+## Repository Layout
+
+- `design_v2/` — Active `LUDUS-HARNESS v5.2` engine (genres, style archetypes, foundry, zero-CDN runtime kits, verifiers, orchestrator, specifications)
+- `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
+- `reference_audit/` — Regression fixture used by automated anti-false-positive tests
+- `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets
+
+## License
+
+MIT

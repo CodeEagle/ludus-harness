@@ -1,0 +1,445 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/qa_bug_and_gur_diagnostic_ticket.schema.json",
+  "title": "QaBugAndGurDiagnosticTicketContract",
+  "description": "LUDUS-HARNESS 17 列 11 态分权 Bug 追踪单（严禁 Ring 1 构建者越权标 Fixed 或无人类主权签字标 Closed）与 Data-Informed 盲测×遥测联合诊断三级修复路由工单契约（1.Bug -> 2.Content/Clarity -> 3.Design）（溯源：Lemarchand Ch 24-27 & 33 [PAGE 208-248, 285-287], Hodent Ch 14-15 [PAGE 214-238], Schell Ch 28 [SECTION 37] FFWWDD, Sylvester Ch 1 [PAGE 23-27]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ticket_type",
+    "author_role",
+    "standalone_executable_build_verified"
+  ],
+  "properties": {
+    "ticket_type": {
+      "type": "string",
+      "enum": ["QA_17COL_BUG_RECORD", "GUR_TELEMETRY_PAIRED_DIAGNOSTIC"]
+    },
+    "author_role": {
+      "type": "string",
+      "enum": [
+        "ORCHESTRATOR_DIRECTOR",
+        "MECHANICS_ECONOMY_ARCHITECT",
+        "WORLD_LEVEL_CHOREOGRAPHER",
+        "FEEL_3CS_COMBAT_ENGINEER",
+        "AUDIOVISUAL_DIRECTOR",
+        "COGNITIVE_UX_ETHICS_AUDITOR",
+        "QA_TELEMETRY_GATEKEEPER",
+        "HUMAN_SOVEREIGN_BOARD"
+      ],
+      "description": "当前执行状态迁移或提单的责任角色（受严格分权状态机约束）。"
+    },
+    "standalone_executable_build_verified": {
+      "type": "boolean",
+      "const": true,
+      "description": "Lemarchand [PAGE 243] 铁律：严禁在编辑器 PIE 裸测提单或签收，必须基于独立打包可执行 Build！"
+    },
+    "qa_17col_bug": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Lemarchand Ch 27 [PAGE 244-248] 17 列标准缺陷记录与 11 态闭环流转。",
+      "required": [
+        "col01_bug_number",
+        "col02_submitted_at_utc",
+        "col03_standalone_build_id",
+        "col04_summary",
+        "col05_severity_class",
+        "col06_priority",
+        "col07_discipline_category",
+        "col08_expected_vs_actual_description",
+        "col09_location_and_xyz",
+        "col10_reproducibility",
+        "col11_steps_to_reproduce",
+        "col12_script_or_asset_involved",
+        "col13_assigned_to_role",
+        "col14_bug_status",
+        "col15_attachments",
+        "col16_discussion_notes",
+        "col17_resolution_notes",
+        "is_disguised_missing_beta_content"
+      ],
+      "properties": {
+        "col01_bug_number": { "type": "integer", "minimum": 1 },
+        "col02_submitted_at_utc": { "type": "string", "format": "date-time" },
+        "col03_standalone_build_id": { "type": "string", "pattern": "^build_[a-z0-9_]+$" },
+        "col04_summary": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "col05_severity_class": {
+          "type": "string",
+          "enum": ["Showstopper", "A", "B", "C", "Comment"],
+          "description": "5 级严重度：Showstopper > Class A (A3 高于 B1!) > Class B > Class C > Comment。"
+        },
+        "col06_priority": {
+          "type": "integer",
+          "enum": [1, 2, 3]
+        },
+        "col07_discipline_category": {
+          "type": "string",
+          "enum": [
+            "Programming",
+            "2D art",
+            "3D art",
+            "Game design",
+            "Writing",
+            "Animation",
+            "Audio",
+            "Music",
+            "Visual effects",
+            "Haptics",
+            "UI",
+            "Subtitles",
+            "Other"
+          ]
+        },
+        "col08_expected_vs_actual_description": {
+          "type": "string",
+          "minLength": 15,
+          "description": "仅清晰陈述预期发生什么 vs 实际发生什么，不混入坐标与步序。"
+        },
+        "col09_location_and_xyz": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level_or_sequence_id", "coordinates_xyz"],
+          "properties": {
+            "level_or_sequence_id": { "type": "string" },
+            "coordinates_xyz": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        "col10_reproducibility": {
+          "type": "string",
+          "enum": ["Always", "Sometimes", "Rarely", "Seen once"]
+        },
+        "col11_steps_to_reproduce": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 3 }
+        },
+        "col12_script_or_asset_involved": { "type": "string" },
+        "col13_assigned_to_role": {
+          "type": "string",
+          "enum": [
+            "ORCHESTRATOR_DIRECTOR",
+            "MECHANICS_ECONOMY_ARCHITECT",
+            "WORLD_LEVEL_CHOREOGRAPHER",
+            "FEEL_3CS_COMBAT_ENGINEER",
+            "AUDIOVISUAL_DIRECTOR",
+            "COGNITIVE_UX_ETHICS_AUDITOR",
+            "QA_TELEMETRY_GATEKEEPER",
+            "HUMAN_SOVEREIGN_BOARD"
+          ]
+        },
+        "col14_bug_status": {
+          "type": "string",
+          "enum": [
+            "New",
+            "Acknowledged",
+            "Request information",
+            "Claim fixed",
+            "Unable to reproduce",
+            "Duplicate",
+            "Fix failed",
+            "Fixed",
+            "Closed (can't fix)",
+            "Closed (won't fix)",
+            "Reopened"
+          ],
+          "description": "11 态缺陷状态枚举：Ring 1 构建者最高仅限写至 Claim fixed，严禁自标 Fixed！"
+        },
+        "col15_attachments": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "col16_discussion_notes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "col17_resolution_notes": { "type": "string" },
+        "human_sovereign_close_signature": {
+          "type": "string",
+          "pattern": "^SIG_HUMAN_[a-f0-9]{16,64}$"
+        },
+        "is_disguised_missing_beta_content": {
+          "type": "boolean",
+          "const": false,
+          "description": "Lemarchand [PAGE 272-273] 严禁把未做完的缺失内容伪装成 Class A Bug 混过 Beta。"
+        }
+      }
+    },
+    "gur_telemetry_diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Data-Informed 盲测×遥测联合诊断单与 1.Bug -> 2.Content/Clarity -> 3.Design 三级串联分诊路由。",
+      "required": [
+        "diagnostic_id",
+        "safety_build_frozen_t_minus_3_days",
+        "kleenex_human_testers_count",
+        "ai_virtual_testers_substituted",
+        "hypothesis_pair",
+        "quantitative_telemetry_what_where",
+        "qualitative_gur_why",
+        "serial_three_step_triage_routing"
+      ],
+      "properties": {
+        "diagnostic_id": { "type": "string", "pattern": "^DIAG_[A-Z0-9_]+$" },
+        "safety_build_frozen_t_minus_3_days": { "type": "boolean", "const": true },
+        "kleenex_human_testers_count": {
+          "type": "integer",
+          "minimum": 6,
+          "description": "外部从未接触过本作的真实人类受试者人数（每周常规 6-10 人）。"
+        },
+        "includes_disabled_accessibility_testers": { "type": "boolean" },
+        "vr_45min_post_test_recovery_enforced": { "type": "boolean" },
+        "ai_virtual_testers_substituted": {
+          "type": "boolean",
+          "const": false,
+          "description": "UX-GATE-10 严禁用 LLM/AI 代替真实人类受试者。"
+        },
+        "hypothesis_pair": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["experimental_hypothesis_h1", "null_hypothesis_h0"],
+          "properties": {
+            "experimental_hypothesis_h1": { "type": "string", "minLength": 15 },
+            "null_hypothesis_h0": { "type": "string", "minLength": 15 }
+          }
+        },
+        "quantitative_telemetry_what_where": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "checkpoint_id",
+            "attempts_mean",
+            "attempts_median",
+            "attempts_std_dev",
+            "exceeds_6_attempts_red_flag"
+          ],
+          "properties": {
+            "checkpoint_id": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+            "attempts_mean": { "type": "number", "minimum": 0.0 },
+            "attempts_median": { "type": "number", "minimum": 0.0 },
+            "attempts_std_dev": { "type": "number", "minimum": 0.0 },
+            "exceeds_6_attempts_red_flag": {
+              "type": "boolean",
+              "description": "Lemarchand [PAGE 235] 单检查点均值或中位数 > 6 次自动拉响难度/可读性红旗。"
+            },
+            "bad_jumps_3d_cluster_xyz": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        "qualitative_gur_why": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "zero_verbal_help_during_session",
+            "likert_completed_before_any_conversation",
+            "demographics_placed_at_end_of_survey",
+            "objective_only_behavior_logs",
+            "contains_mind_reading_intent_speculation",
+            "likert_5pt_summary",
+            "fog_flow_grid_medians",
+            "ffwwdd_exit_debrief"
+          ],
+          "properties": {
+            "zero_verbal_help_during_session": { "type": "boolean", "const": true },
+            "likert_completed_before_any_conversation": { "type": "boolean", "const": true },
+            "demographics_placed_at_end_of_survey": { "type": "boolean", "const": true },
+            "objective_only_behavior_logs": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 10 },
+              "description": "Hodent [PAGE 218-219] 只准记录纯客观停留时长与动作，严禁主观脑补玩家意图。"
+            },
+            "contains_mind_reading_intent_speculation": { "type": "boolean", "const": false },
+            "likert_5pt_summary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["group_mean", "group_median", "delta_from_last_test"],
+              "properties": {
+                "group_mean": { "type": "number", "minimum": 1.0, "maximum": 5.0 },
+                "group_median": { "type": "number", "minimum": 1.0, "maximum": 5.0 },
+                "delta_from_last_test": { "type": "number", "minimum": -4.0, "maximum": 4.0 }
+              }
+            },
+            "fog_flow_grid_medians": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["concentration_0_to_4", "enjoyment_0_to_3", "frustration_0_to_3"],
+              "properties": {
+                "concentration_0_to_4": { "type": "number", "minimum": 0.0, "maximum": 4.0 },
+                "enjoyment_0_to_3": { "type": "number", "minimum": 0.0, "maximum": 3.0 },
+                "frustration_0_to_3": { "type": "number", "minimum": 0.0, "maximum": 3.0 }
+              }
+            },
+            "ffwwdd_exit_debrief": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["frustrating", "favorite", "wanted", "wand", "doing", "describe"],
+              "properties": {
+                "frustrating": { "type": "string" },
+                "favorite": { "type": "string" },
+                "wanted": { "type": "string" },
+                "wand": { "type": "string" },
+                "doing": { "type": "string" },
+                "describe": { "type": "string" }
+              }
+            }
+          }
+        },
+        "serial_three_step_triage_routing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Lemarchand [PAGE 232] 强制三级串联排查：未排除 Step 1 Bug 与 Step 2 Content/Clarity 前，严禁路由至 Step 3 乱改设计或盲砍热门角色！",
+          "required": [
+            "step1_code_or_framerate_bug_excluded",
+            "step2_lighting_affordance_audio_clarity_excluded",
+            "active_routed_tier",
+            "assigned_target_agent",
+            "actionable_directive"
+          ],
+          "properties": {
+            "step1_code_or_framerate_bug_excluded": { "type": "boolean" },
+            "step2_lighting_affordance_audio_clarity_excluded": { "type": "boolean" },
+            "active_routed_tier": {
+              "type": "string",
+              "enum": [
+                "STEP_1_PROGRAMMING_OR_COLLISION_BUG",
+                "STEP_2_CONTENT_LIGHTING_CLARITY_AFFORDANCE",
+                "STEP_3_DESIGN_MECHANICS_ONBOARDING_BALANCE"
+              ]
+            },
+            "assigned_target_agent": {
+              "type": "string",
+              "enum": [
+                "MECHANICS_ECONOMY_ARCHITECT",
+                "WORLD_LEVEL_CHOREOGRAPHER",
+                "FEEL_3CS_COMBAT_ENGINEER",
+                "AUDIOVISUAL_DIRECTOR",
+                "COGNITIVE_UX_ETHICS_AUDITOR"
+              ]
+            },
+            "actionable_directive": { "type": "string", "minLength": 15 }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": { "active_routed_tier": { "const": "STEP_3_DESIGN_MECHANICS_ONBOARDING_BALANCE" } },
+                "required": ["active_routed_tier"]
+              },
+              "then": {
+                "properties": {
+                  "step1_code_or_framerate_bug_excluded": { "const": true },
+                  "step2_lighting_affordance_audio_clarity_excluded": { "const": true }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "ticket_type": { "const": "QA_17COL_BUG_RECORD" } },
+        "required": ["ticket_type"]
+      },
+      "then": {
+        "required": ["qa_17col_bug"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "ticket_type": { "const": "GUR_TELEMETRY_PAIRED_DIAGNOSTIC" } },
+        "required": ["ticket_type"]
+      },
+      "then": {
+        "required": ["gur_telemetry_diagnostic"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "author_role": {
+            "enum": [
+              "MECHANICS_ECONOMY_ARCHITECT",
+              "WORLD_LEVEL_CHOREOGRAPHER",
+              "FEEL_3CS_COMBAT_ENGINEER",
+              "AUDIOVISUAL_DIRECTOR"
+            ]
+          }
+        },
+        "required": ["author_role"]
+      },
+      "then": {
+        "properties": {
+          "qa_17col_bug": {
+            "properties": {
+              "col14_bug_status": {
+                "not": {
+                  "enum": [
+                    "Fixed",
+                    "Fix failed",
+                    "Reopened",
+                    "Closed (can't fix)",
+                    "Closed (won't fix)"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "qa_17col_bug": {
+            "properties": {
+              "col14_bug_status": {
+                "enum": ["Closed (can't fix)", "Closed (won't fix)"]
+              }
+            },
+            "required": ["col14_bug_status"]
+          }
+        },
+        "required": ["qa_17col_bug"]
+      },
+      "then": {
+        "properties": {
+          "author_role": { "const": "HUMAN_SOVEREIGN_BOARD" },
+          "qa_17col_bug": {
+            "required": ["human_sovereign_close_signature"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "qa_17col_bug": {
+            "properties": {
+              "col14_bug_status": {
+                "enum": ["Fixed", "Fix failed", "Reopened"]
+              }
+            },
+            "required": ["col14_bug_status"]
+          }
+        },
+        "required": ["qa_17col_bug"]
+      },
+      "then": {
+        "properties": {
+          "author_role": { "const": "QA_TELEMETRY_GATEKEEPER" }
+        }
+      }
+    }
+  ]
+}

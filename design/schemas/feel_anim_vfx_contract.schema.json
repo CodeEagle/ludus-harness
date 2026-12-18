@@ -1,0 +1,414 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/feel_anim_vfx_contract.schema.json",
+  "title": "FeelAnimVfxContract",
+  "description": "LUDUS-HARNESS 60fps 实时手感、非牛顿 ADSR 机动与分段跳跃（FEEL-GATE-01/02）、零侧壁摩擦胶囊与 Gym 只读锁（FEEL-GATE-03）、敌我不对称帧预算与纯接触帧/命中顿帧震颤（FEEL-GATE-04）、相机根解耦与保准星 Roll 震屏（FEEL-GATE-05）、偏向玩家的不对称判定框（FEEL-GATE-06）及 Gilland 有机能量特效与 100ms 遮挡预算契约（FEEL-GATE-07）（溯源：Swink, Cooper, Williams, Gilland）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "target_framerate_fps",
+    "mhp_latency_and_input_disambiguation",
+    "locomotion_adsr_and_capsule_physics",
+    "non_newtonian_jump_envelope",
+    "gym_spatial_metrics_lock",
+    "camera_3c_rig_and_shake",
+    "hitbox_hurtbox_asymmetry",
+    "animation_frame_data_contracts",
+    "gilland_organic_vfx_contracts"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "target_framerate_fps": {
+      "type": "integer",
+      "enum": [60, 90, 120]
+    },
+    "mhp_latency_and_input_disambiguation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "FEEL-GATE-01 & FEEL-GATE-02 MHP 240ms 闭环、<=50ms/100ms 首帧因果延迟与零竞态输入消歧。",
+      "required": [
+        "closed_loop_reaction_budget_ms",
+        "measured_input_to_first_motion_frames_60fps",
+        "measured_input_to_first_motion_ms",
+        "socd_opposite_direction_policy",
+        "chord_disambiguation_priority_order",
+        "analog_stick_curve_type"
+      ],
+      "properties": {
+        "closed_loop_reaction_budget_ms": { "type": "number", "minimum": 240.0 },
+        "measured_input_to_first_motion_frames_60fps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "目标 <= 3f (50ms)，绝对硬红线 <= 6f (100ms @60fps)。"
+        },
+        "measured_input_to_first_motion_ms": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "socd_opposite_direction_policy": {
+          "type": "string",
+          "enum": ["LAST_INPUT_WINS", "NEUTRAL_CANCEL"]
+        },
+        "chord_disambiguation_priority_order": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z0-9_]+$" }
+        },
+        "analog_stick_curve_type": {
+          "type": "string",
+          "const": "WEBER_FECHNER_LOGARITHMIC_ZERO_OVERSHOOT"
+        }
+      }
+    },
+    "locomotion_adsr_and_capsule_physics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "control_differential_order",
+        "frame1_initial_velocity_impulse_ratio",
+        "attack_to_sustain_ms",
+        "decay_peak_above_sustain_enabled",
+        "diagonal_vector_normalized",
+        "measured_peak_to_sustain_speed_ratio",
+        "sustain_max_run_speed_mps",
+        "coast_release_decel_ms",
+        "counter_input_turnaround_brake_ms",
+        "side_capsule_wall_friction",
+        "corner_nudge_forgiveness_radius_ratio"
+      ],
+      "properties": {
+        "control_differential_order": {
+          "type": "string",
+          "enum": ["FIRST_ORDER_VELOCITY", "SECOND_ORDER_ACCELERATION", "THIRD_ORDER_WITH_FRAME1_INTENT_CUE"]
+        },
+        "frame1_initial_velocity_impulse_ratio": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 1.0
+        },
+        "attack_to_sustain_ms": { "type": "number", "minimum": 0.0, "maximum": 600.0 },
+        "decay_peak_above_sustain_enabled": {
+          "type": "boolean",
+          "const": false,
+          "description": "FEEL-GATE-02 严禁普通移动配置 Decay > Sustain 引发 CS 连点滑步超速漏洞。"
+        },
+        "diagonal_vector_normalized": { "type": "boolean", "const": true },
+        "measured_peak_to_sustain_speed_ratio": {
+          "type": "number",
+          "minimum": 0.99,
+          "maximum": 1.01
+        },
+        "sustain_max_run_speed_mps": { "type": "number", "exclusiveMinimum": 0.0 },
+        "coast_release_decel_ms": { "type": "number", "minimum": 0.0 },
+        "counter_input_turnaround_brake_ms": { "type": "number", "minimum": 0.0 },
+        "side_capsule_wall_friction": {
+          "type": "number",
+          "const": 0.0,
+          "description": "FEEL-GATE-03 侧面碰撞胶囊摩擦系数强制为 0.0，确保贴墙跳跃零粘滞。"
+        },
+        "corner_nudge_forgiveness_radius_ratio": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 0.40
+        }
+      }
+    },
+    "non_newtonian_jump_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frame1_upward_velocity_mps",
+        "early_button_release_vy_clamp_mps",
+        "ascending_gravity_mps2",
+        "apex_falling_gravity_multiplier",
+        "terminal_fall_velocity_mps",
+        "coyote_time_frames_60fps",
+        "jump_input_buffer_frames_60fps"
+      ],
+      "properties": {
+        "frame1_upward_velocity_mps": { "type": "number", "exclusiveMinimum": 0.0 },
+        "early_button_release_vy_clamp_mps": { "type": "number", "minimum": 0.0 },
+        "ascending_gravity_mps2": { "type": "number", "exclusiveMaximum": 0.0 },
+        "apex_falling_gravity_multiplier": {
+          "type": "number",
+          "minimum": 2.0,
+          "maximum": 3.5,
+          "description": "Swink [PAGE 234] 顶点后 2.0x-3.0x 下落重力消除漂浮感。"
+        },
+        "terminal_fall_velocity_mps": { "type": "number", "exclusiveMaximum": 0.0 },
+        "coyote_time_frames_60fps": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 8,
+          "description": "离地边缘宽容窗口 4-6f (最高 8f) @60fps。"
+        },
+        "jump_input_buffer_frames_60fps": {
+          "type": "integer",
+          "minimum": 6,
+          "maximum": 8,
+          "description": "落地前预输入缓冲 6-8f @60fps。"
+        }
+      }
+    },
+    "gym_spatial_metrics_lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "FEEL-GATE-03 S1 预研锁死后全局只读的空间网格度量衡。",
+      "required": [
+        "locked_at_s1_slice",
+        "sha256_lock_digest",
+        "capsule_height_m",
+        "capsule_radius_m",
+        "max_horizontal_jump_m",
+        "max_vertical_ledge_grab_m",
+        "standard_cover_heights_m"
+      ],
+      "properties": {
+        "locked_at_s1_slice": { "type": "boolean" },
+        "sha256_lock_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "capsule_height_m": { "type": "number", "exclusiveMinimum": 0.0 },
+        "capsule_radius_m": { "type": "number", "exclusiveMinimum": 0.0 },
+        "max_horizontal_jump_m": { "type": "number", "exclusiveMinimum": 0.0 },
+        "max_vertical_ledge_grab_m": { "type": "number", "exclusiveMinimum": 0.0 },
+        "standard_cover_heights_m": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "exclusiveMinimum": 0.0 }
+        }
+      }
+    },
+    "camera_3c_rig_and_shake": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "FEEL-GATE-05 相机枢轴与动画骨骼解耦 + 纯 Roll 轴旋转震屏保准星射线零偏移。",
+      "required": [
+        "gameplay_fov_deg",
+        "pivot_attachment_target",
+        "parent_to_animated_skeleton_bone",
+        "camera_shake_mode",
+        "max_roll_shake_deg",
+        "measured_reticle_world_ray_shift_deg",
+        "screen_shake_accessibility_toggle"
+      ],
+      "properties": {
+        "gameplay_fov_deg": { "type": "number", "minimum": 55.0, "maximum": 105.0 },
+        "pivot_attachment_target": { "type": "string", "const": "COLLISION_CAPSULE_ROOT_DAMPED_VIRTUAL_PIVOT" },
+        "parent_to_animated_skeleton_bone": { "type": "boolean", "const": false },
+        "camera_shake_mode": { "type": "string", "const": "ROLL_AXIS_ROTATIONAL_IMPULSE_ONLY" },
+        "max_roll_shake_deg": { "type": "number", "minimum": 0.0, "maximum": 2.5 },
+        "measured_reticle_world_ray_shift_deg": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.05
+        },
+        "screen_shake_accessibility_toggle": { "type": "boolean", "const": true }
+      }
+    },
+    "hitbox_hurtbox_asymmetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "FEEL-GATE-06 三盒分离与偏向玩家的不对称判定框宽容度。",
+      "required": [
+        "balance_mode",
+        "world_navigation_pill_constant",
+        "player_hurtbox_to_visual_core_ratio",
+        "player_attack_hitbox_to_visual_arc_ratio",
+        "enemy_hurtbox_to_visual_ratio",
+        "enemy_attack_hitbox_to_visual_ratio"
+      ],
+      "properties": {
+        "balance_mode": {
+          "type": "string",
+          "enum": ["PVE_PLAYER_FAVORING", "PVP_SYMMETRIC_COMPETITIVE"]
+        },
+        "world_navigation_pill_constant": { "type": "boolean", "const": true },
+        "player_hurtbox_to_visual_core_ratio": { "type": "number", "minimum": 0.60, "maximum": 1.00 },
+        "player_attack_hitbox_to_visual_arc_ratio": { "type": "number", "minimum": 1.00, "maximum": 1.30 },
+        "enemy_hurtbox_to_visual_ratio": { "type": "number", "minimum": 1.00, "maximum": 1.30 },
+        "enemy_attack_hitbox_to_visual_ratio": { "type": "number", "minimum": 0.70, "maximum": 1.00 }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "balance_mode": { "const": "PVE_PLAYER_FAVORING" } },
+            "required": ["balance_mode"]
+          },
+          "then": {
+            "properties": {
+              "player_hurtbox_to_visual_core_ratio": { "exclusiveMaximum": 0.95 },
+              "enemy_attack_hitbox_to_visual_ratio": { "maximum": 0.95 }
+            }
+          }
+        }
+      ]
+    },
+    "animation_frame_data_contracts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "FEEL-GATE-03 & FEEL-GATE-04 敌我不对称帧预算、纯接触帧、仅命中顿帧与 <70% 早打断窗口。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clip_name",
+          "actor_category",
+          "clip_type",
+          "total_frames_60fps",
+          "duplicate_end_frame_stripped",
+          "max_foot_slide_cm_per_frame",
+          "anti_twinning_lr_phase_offset_frames"
+        ],
+        "properties": {
+          "clip_name": {
+            "type": "string",
+            "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9]+_[a-z0-9]+_[a-z0-9_]+_[0-9]{2}$",
+            "description": "Cooper [PAGE 147] skeleton_system_action_01 严格命名规范。"
+          },
+          "actor_category": {
+            "type": "string",
+            "enum": ["PLAYER_FAST_ACTION", "PLAYER_HEAVY_VOLUNTARY_COMMIT", "PVE_ENEMY_ATTACK", "PVP_FIGHTER", "LOCOMOTION_CYCLE"]
+          },
+          "clip_type": {
+            "type": "string",
+            "enum": ["CYCLE", "COMBAT_STRIKE", "TRANSITION", "ADDITIVE_DELTA"]
+          },
+          "total_frames_60fps": { "type": "integer", "minimum": 2 },
+          "startup_frames_60fps": { "type": "integer", "minimum": 0 },
+          "pure_contact_zero_squash_frame": { "type": "integer", "minimum": 1 },
+          "active_hitbox_start_frame": { "type": "integer", "minimum": 1 },
+          "hitstop_frames_on_hit_60fps": { "type": "integer", "minimum": 2, "maximum": 6 },
+          "trigger_hitstop_on_whiff_miss": {
+            "type": "boolean",
+            "const": false,
+            "description": "FEEL-GATE-04 挥空（Miss）严禁触发 Hitstop 顿帧！"
+          },
+          "williams_stagger_decay_gamma": {
+            "type": "number",
+            "minimum": 0.55,
+            "maximum": 0.80,
+            "description": "Williams (-1)^k * A0 * gamma^k 横向正负交替衰减震颤系数。"
+          },
+          "early_interruption_cancel_ratio": {
+            "type": "number",
+            "minimum": 0.10,
+            "maximum": 0.70,
+            "description": "主角战斗动作必须在总帧长 <= 70% 处开放 Early Interruption 取消窗口。"
+          },
+          "duplicate_end_frame_stripped": { "type": "boolean", "const": true },
+          "max_foot_slide_cm_per_frame": { "type": "number", "minimum": 0.0, "maximum": 1.5 },
+          "anti_twinning_lr_phase_offset_frames": { "type": "integer", "minimum": 2 },
+          "additive_reference_pose_subtracted": { "type": "boolean", "const": true }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "actor_category": { "const": "PLAYER_FAST_ACTION" } },
+              "required": ["actor_category"]
+            },
+            "then": {
+              "required": ["startup_frames_60fps", "pure_contact_zero_squash_frame", "early_interruption_cancel_ratio", "trigger_hitstop_on_whiff_miss"],
+              "properties": {
+                "startup_frames_60fps": { "maximum": 4 }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "actor_category": { "const": "PVE_ENEMY_ATTACK" } },
+              "required": ["actor_category"]
+            },
+            "then": {
+              "required": ["startup_frames_60fps"],
+              "properties": {
+                "startup_frames_60fps": {
+                  "minimum": 24,
+                  "maximum": 48,
+                  "description": "PvE 敌人攻击前摇 Telegraphing 强制 24-48f (400-800ms > 240ms)！"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "gilland_organic_vfx_contracts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "FEEL-GATE-07 Gilland 有机非对称能量特效与 100ms 战场可读性遮挡预算。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vfx_id",
+          "forbid_mirror_symmetry",
+          "measured_mirror_ncc",
+          "size_hierarchy_ratios",
+          "secondary_sub_emitter_probability",
+          "dissolve_method",
+          "smoke_lit_area_ratio",
+          "max_full_white_flash_frames_60fps",
+          "max_core_silhouette_opaque_frames_60fps",
+          "post_100ms_center_mean_alpha"
+        ],
+        "properties": {
+          "vfx_id": { "type": "string", "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z][a-z0-9_]*$" },
+          "forbid_mirror_symmetry": { "type": "boolean", "const": true },
+          "measured_mirror_ncc": {
+            "type": "number",
+            "minimum": 0.0,
+            "exclusiveMaximum": 0.65
+          },
+          "size_hierarchy_ratios": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["big_primary_ratio", "medium_secondary_ratio", "small_accent_ratio"],
+            "properties": {
+              "big_primary_ratio": { "type": "number", "minimum": 0.50, "maximum": 0.65 },
+              "medium_secondary_ratio": { "type": "number", "minimum": 0.25, "maximum": 0.35 },
+              "small_accent_ratio": { "type": "number", "minimum": 0.05, "maximum": 0.18 }
+            }
+          },
+          "secondary_sub_emitter_probability": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 0.10,
+            "description": "Gilland [PAGE 147] 次级碰撞子发射触发率 <= 10% 防视觉噪点粥。"
+          },
+          "dissolve_method": {
+            "type": "string",
+            "const": "INTERNAL_NEGATIVE_SPACE_HOLE_EROSION"
+          },
+          "smoke_lit_area_ratio": {
+            "type": "number",
+            "minimum": 0.59,
+            "maximum": 0.75,
+            "description": "Gilland [PAGE 232] 2/3 受光饱满球簇 (0.67) : 1/3 暗部阴影 (0.33)。"
+          },
+          "max_full_white_flash_frames_60fps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "max_core_silhouette_opaque_frames_60fps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "实时战斗核心剪影 Alpha > 0.75 遮挡不得超过 5-6f (100ms @60fps)。"
+          },
+          "post_100ms_center_mean_alpha": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 0.35
+          }
+        }
+      }
+    }
+  }
+}

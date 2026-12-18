@@ -1,0 +1,57 @@
+{
+  "genre_id": "platformer_action",
+  "display_name": "2D Platformer, Metroidvania & Side-Scrolling Melee Action",
+  "book_anchors": [
+    "Swink C1: <=50ms Frame-1 impulse, ADSR horizontal curve, 100ms jump buffer, 83ms coyote time, variable short-hop cut, 2.5x-3.2x apex fall gravity, 0.0 wall friction",
+    "Cooper C2 & Williams C3: >=4-frame hero run cycle (no static puppet slide), Frame-1 broken squash pose, <=4f player light startup + early cancel vs >=20f enemy silhouette telegraph",
+    "Gilland C4: Hit-confirmed Hit-Stop (2-10f on hit, strictly 0f on miss), live non-zero Roll-axis camera shake (>=0.15 deg), <=3f flash & negative-space smoke erosion",
+    "Block D1 & Hodent B2: Separated hero focal hue vs terrain/enemies, subtle directional lighting (no blown-out radialGradient orbs or top white haze), Diegetic ornate game UI (no SaaS CSS pills), safe first-room verb introduction & sawtooth pacing"
+  ],
+  "wave1_lock_contract": {
+    "required_file": "SPACE_TIME_LOCK.json",
+    "required_keys": ["genre", "world_metrics", "frame_data_60fps"],
+    "metric_required_keys": ["max_jump_height_units", "max_jump_distance_units", "coyote_ms", "jump_buffer_ms", "apex_fall_gravity_mult"]
+  },
+  "depth_requirements": {
+    "min_player_verbs": 3,
+    "expected_action_markers": ["coyote", "jumpBuffer", "apex", "telegraph", "cancelWindow", "hitStop"],
+    "min_enemy_archetypes": 3,
+    "require_asymmetric_hitboxes": true
+  },
+  "v42_art_taste_requirements": {
+    "require_art_bible": true,
+    "min_commercial_benchmarks": 2,
+    "min_run_animation_frames": 4,
+    "min_hero_vs_terrain_hue_deg": 28,
+    "min_hero_vs_enemy_hue_deg": 32,
+    "forbid_css_pill_chrome": true,
+    "forbid_cheap_radial_glow_washout": true,
+    "forbid_top_washout_band": true,
+    "vlm_taste_min_overall": 8.0,
+    "cv_taste_min_overall": 7.5
+  },
+  "v42_live_feel_probe_thresholds": {
+    "require_frame1_impulse_gt_zero": true,
+    "max_turnaround_frames": 6,
+    "max_turnaround_to_coast_ratio": 0.70,
+    "short_hop_min_ratio": 0.25,
+    "short_hop_max_ratio": 0.75,
+    "fall_to_rise_max_ratio": 0.80,
+    "coyote_accept_frame": 3,
+    "coyote_reject_frame": 10,
+    "jump_buffer_pre_frames": 3,
+    "max_player_light_startup_frames": 4,
+    "min_enemy_telegraph_frames": 20,
+    "whiff_hitstop_frames": 0,
+    "hit_hitstop_min_frames": 2,
+    "hit_hitstop_max_frames": 10,
+    "min_camera_roll_shake_deg": 0.15,
+    "max_reticle_ray_delta_deg": 0.05
+  },
+  "forbidden_cross_genre_markers": [
+    "CrownDominance",
+    "MondayExecute",
+    "LudusLive2DPuppet",
+    "visemeWeights"
+  ]
+}

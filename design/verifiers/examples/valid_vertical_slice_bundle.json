@@ -1,0 +1,723 @@
+{
+  "bundle_id": "AETHER_MINER_VERTICAL_SLICE_ACT2A_03_VALID",
+  "bundle_version": "1.0.0",
+  "description": "Benchmark zero-defect Vertical Slice contract bundle compliant with all 13 game R&D reference texts.",
+  "dependency_and_scope": {
+    "dependency_stack": [
+      {
+        "module_id": "core_3cs_locomotion",
+        "depends_on": [],
+        "local_certainty": 0.95,
+        "allocation_stage": "MASS_PRODUCTION"
+      },
+      {
+        "module_id": "radium_charge_verbs",
+        "depends_on": ["core_3cs_locomotion"],
+        "local_certainty": 0.92,
+        "allocation_stage": "MASS_PRODUCTION"
+      },
+      {
+        "module_id": "magnetic_tether_combat",
+        "depends_on": ["radium_charge_verbs"],
+        "local_certainty": 0.88,
+        "allocation_stage": "MASS_PRODUCTION"
+      },
+      {
+        "module_id": "hazard_chain_ecology",
+        "depends_on": ["magnetic_tether_combat"],
+        "local_certainty": 0.80,
+        "allocation_stage": "GREYBOX_PROTOTYPE"
+      },
+      {
+        "module_id": "deep_dynasty_diplomacy",
+        "depends_on": ["hazard_chain_ecology"],
+        "local_certainty": 0.45,
+        "allocation_stage": "LIQUID_BACKLOG"
+      }
+    ],
+    "sprint_scope": {
+      "team_size": 4,
+      "weekly_hours_per_member": 38.0,
+      "sprint_weeks": 2.0,
+      "zero_crunch_budget_cap_hours": 120.0,
+      "tasks": [
+        {
+          "task_id": "TASK-101_gym_metric_lock",
+          "priority": "P1",
+          "estimated_hours": 4,
+          "remaining_hours": 0,
+          "is_load_bearing": true,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-102_hero_miner_adsr_rig",
+          "priority": "P1",
+          "estimated_hours": 8,
+          "remaining_hours": 4,
+          "is_load_bearing": true,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-103_radium_chain_physics",
+          "priority": "P1",
+          "estimated_hours": 8,
+          "remaining_hours": 8,
+          "is_load_bearing": true,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-104_beautiful_corner_lighting",
+          "priority": "P2",
+          "estimated_hours": 8,
+          "remaining_hours": 6,
+          "is_load_bearing": true,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-105_footstep_4x4_soundcue",
+          "priority": "P2",
+          "estimated_hours": 2,
+          "remaining_hours": 2,
+          "is_load_bearing": true,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-106_hud_dual_channel_icons",
+          "priority": "P2",
+          "estimated_hours": 1,
+          "remaining_hours": 1,
+          "is_load_bearing": false,
+          "is_strikethrough_cut": false
+        },
+        {
+          "task_id": "TASK-107_optional_museum_diorama",
+          "priority": "P3",
+          "estimated_hours": 8,
+          "remaining_hours": 0,
+          "is_load_bearing": false,
+          "is_strikethrough_cut": true
+        }
+      ]
+    },
+    "vertical_slice": {
+      "target_sequence_id": "act_2a_seq03_basalt_foundry",
+      "is_opening_tutorial": false,
+      "kleenex_external_playtesters": 8
+    }
+  },
+  "verb_scene_grammar": {
+    "core_verbs": [
+      {
+        "verb_id": "place_radium_charge",
+        "consumes_resource": true,
+        "zero_cost_fallback": false
+      },
+      {
+        "verb_id": "pneumatic_chisel_dig",
+        "consumes_resource": false,
+        "zero_cost_fallback": true
+      },
+      {
+        "verb_id": "magnetic_pulse_tether",
+        "consumes_resource": false,
+        "zero_cost_fallback": false
+      }
+    ],
+    "interactive_objects": [
+      { "object_id": "basalt_dirt_vein", "is_lethal": false },
+      { "object_id": "armored_blast_door", "is_lethal": false },
+      { "object_id": "stalactite_crusher", "is_lethal": true },
+      { "object_id": "auto_bolt_turret", "is_lethal": true },
+      { "object_id": "resonance_crystal", "is_lethal": false }
+    ],
+    "verb_object_matrix": {
+      "place_radium_charge": {
+        "basalt_dirt_vein": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Vaporizes 2.5m basalt radius with orange shockwave and rumble"
+        },
+        "armored_blast_door": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Metallic 'ting' harmonic ring + scorch decal + door shake (intact)"
+        },
+        "stalactite_crusher": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Shatters ceiling anchor, dropping lethal crusher onto enemies below"
+        },
+        "auto_bolt_turret": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Detonates turret chassis into scrap shower"
+        },
+        "resonance_crystal": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "First blast cracks shell with warning chime; second shatters core"
+        }
+      },
+      "pneumatic_chisel_dig": {
+        "basalt_dirt_vein": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Carves narrow tunnel at 0.5 tiles/sec with 2-frame buffered push anim"
+        },
+        "armored_blast_door": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Crisp high-pitched 'ting' deflection spark + chisel recoil"
+        },
+        "stalactite_crusher": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Undercuts support column, triggering rumble telegraph before drop"
+        },
+        "auto_bolt_turret": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Chisel bounces off frontal armor shield with metallic 'ting'"
+        },
+        "resonance_crystal": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Safely extracts intact crystal shard without blast crack risk"
+        }
+      },
+      "magnetic_pulse_tether": {
+        "basalt_dirt_vein": {
+          "outcome_type": "ROBUST_NEGATIVE_FEEDBACK",
+          "feedback": "Non-magnetic dull thud + fizzle spark ('ting' negative affordance)"
+        },
+        "armored_blast_door": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Latches heavy magnetic bolt and yanks blast door open along hinge pivot"
+        },
+        "stalactite_crusher": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Slingshots player across chasm using suspended iron crusher"
+        },
+        "auto_bolt_turret": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Rips turret barrel sideways for 1.5s friendly-fire deflection"
+        },
+        "resonance_crystal": {
+          "outcome_type": "POSITIVE_TRANSITION",
+          "feedback": "Pulls loose crystal pickup directly into miner rig from distance"
+        }
+      }
+    },
+    "scenes": [
+      {
+        "scene_id": "S01_ki_charge_calibration_vault",
+        "scene_role": "INTRODUCE",
+        "stage": "EARLY",
+        "is_combat": false,
+        "introduced_objects": ["basalt_dirt_vein", "resonance_crystal", "armored_blast_door"],
+        "referenced_objects": ["basalt_dirt_vein", "resonance_crystal", "armored_blast_door"],
+        "teach_by_death_risk": 0.0,
+        "has_pure_text_popup": false,
+        "unique_ai_movement_rules": 0,
+        "moment_of_inversion": false
+      },
+      {
+        "scene_id": "S02_ki_crusher_safe_l_corridor",
+        "scene_role": "INTRODUCE",
+        "stage": "EARLY",
+        "is_combat": false,
+        "introduced_objects": ["stalactite_crusher"],
+        "referenced_objects": ["basalt_dirt_vein", "stalactite_crusher"],
+        "teach_by_death_risk": 0.0,
+        "has_pure_text_popup": false,
+        "unique_ai_movement_rules": 1,
+        "moment_of_inversion": false
+      },
+      {
+        "scene_id": "S03_ki_turret_thick_basalt_wall",
+        "scene_role": "INTRODUCE",
+        "stage": "EARLY",
+        "is_combat": false,
+        "introduced_objects": ["auto_bolt_turret"],
+        "referenced_objects": ["basalt_dirt_vein", "auto_bolt_turret"],
+        "teach_by_death_risk": 0.0,
+        "has_pure_text_popup": false,
+        "unique_ai_movement_rules": 1,
+        "moment_of_inversion": false
+      },
+      {
+        "scene_id": "S04_sho_foundry_crossfire",
+        "scene_role": "DEVELOP",
+        "stage": "MID",
+        "is_combat": true,
+        "introduced_objects": [],
+        "referenced_objects": ["basalt_dirt_vein", "auto_bolt_turret"],
+        "teach_by_death_risk": 0.25,
+        "has_pure_text_popup": false,
+        "unique_ai_movement_rules": 2,
+        "moment_of_inversion": false
+      },
+      {
+        "scene_id": "S05_ten_ketsu_foundry_inversion_arena",
+        "scene_role": "LAYERED",
+        "stage": "LATE",
+        "is_combat": true,
+        "introduced_objects": [],
+        "referenced_objects": [
+          "basalt_dirt_vein",
+          "armored_blast_door",
+          "stalactite_crusher",
+          "auto_bolt_turret",
+          "resonance_crystal"
+        ],
+        "teach_by_death_risk": 0.35,
+        "has_pure_text_popup": false,
+        "unique_ai_movement_rules": 3,
+        "moment_of_inversion": true
+      }
+    ],
+    "rewards": [
+      {
+        "reward_id": "REWARD_RADIUM_ISOTOPE_CELL",
+        "reward_type": "CONSUMABLE_VERB_FUEL",
+        "feeds_back_to_core_loop": true
+      },
+      {
+        "reward_id": "REWARD_MAGNETIC_COIL_OVERDRIVE",
+        "reward_type": "TACTICAL_VERB_MODIFIER",
+        "feeds_back_to_core_loop": true
+      }
+    ]
+  },
+  "balance_and_economy": {
+    "core_combat_payoff_matrix": {
+      "row_strategies": ["Tether_Parry", "Radium_Trap", "Chisel_Flank"],
+      "col_strategies": ["Heavy_Slam", "Shield_March", "Suppressing_Burst"],
+      "row_payoffs": [
+        [0.0, -1.0, 2.0],
+        [1.0, 0.0, -1.0],
+        [-2.0, 1.0, 0.0]
+      ]
+    },
+    "feedback_graph": {
+      "nodes": [
+        { "node_id": "rig_heat_level", "has_hard_cap_damper": false },
+        { "node_id": "vent_cooldown_drag", "has_hard_cap_damper": false },
+        { "node_id": "radium_yield_bonus", "has_hard_cap_damper": true },
+        { "node_id": "deep_vein_scanner", "has_hard_cap_damper": false }
+      ],
+      "edges": [
+        {
+          "source": "rig_heat_level",
+          "target": "vent_cooldown_drag",
+          "gain": 0.85,
+          "polarity": "POSITIVE",
+          "has_hard_cap_damper": false
+        },
+        {
+          "source": "vent_cooldown_drag",
+          "target": "rig_heat_level",
+          "gain": 0.65,
+          "polarity": "NEGATIVE",
+          "has_hard_cap_damper": false
+        },
+        {
+          "source": "radium_yield_bonus",
+          "target": "deep_vein_scanner",
+          "gain": 0.70,
+          "polarity": "POSITIVE",
+          "has_hard_cap_damper": false
+        },
+        {
+          "source": "deep_vein_scanner",
+          "target": "radium_yield_bonus",
+          "gain": 0.80,
+          "polarity": "POSITIVE",
+          "has_hard_cap_damper": true
+        }
+      ]
+    },
+    "uu_economy": {
+      "uu_playtime_minutes": 5.0,
+      "resources": ["scrap", "radium", "crystal"],
+      "units_per_1_uu": {
+        "scrap": 200.0,
+        "radium": 100.0,
+        "crystal": 50.0
+      },
+      "exchange_rate_matrix": [
+        [1.0, 0.5, 0.25],
+        [2.0, 1.0, 0.5],
+        [4.0, 2.0, 1.0]
+      ]
+    },
+    "five_tier_modifiers": {
+      "tier_1_globals": { "growth_exponent": 1.08, "sig_figs_rounding": 2 },
+      "tier_2_classes": { "vanguard_miner": { "hp_mult": 1.2, "dps_mult": 0.95 } },
+      "tier_3_archetypes": { "capp_mk2": { "bespoke_speed_mult": 1.05 } },
+      "tier_4_upgrade_paths": { "mk1_to_mk3": [1.0, 1.25, 1.55] },
+      "tier_5_auto_derived": true,
+      "tier_5_manual_cell_edits": 0
+    },
+    "locked_identity_knobs": [
+      "tether_pull_speed_mps",
+      "radium_blast_radius_m",
+      "max_horizontal_jump_m"
+    ],
+    "balance_patches": [
+      {
+        "patch_id": "PATCH-S4-019",
+        "stage": "S4_POSTPROD",
+        "modified_parameter_count": 1,
+        "modified_parameters": ["radium_charge_scrap_cost"]
+      }
+    ],
+    "decision_flow_pacing": {
+      "max_stun_ms": 420.0,
+      "max_flow_gap_ms": 1350.0
+    }
+  },
+  "cognitive_ux_and_ethics": {
+    "state_affordance_specs": [
+      {
+        "entity_name": "armoredBlastDoor",
+        "states": [
+          {
+            "state_id": "MAG_LOCKED_NO_TETHER",
+            "informative_sign": "Amber diagonal bar + recessed iron clamp",
+            "invalid_input_feedback": "Dull magnetic clunk + clamp icon shake"
+          },
+          {
+            "state_id": "TETHER_READY",
+            "informative_sign": "Cyan pulsing diamond latch",
+            "invalid_input_feedback": "Out-of-range tether snap chime"
+          },
+          {
+            "state_id": "OPEN_PASSABLE",
+            "informative_sign": "Warm spotlight sightline beyond threshold",
+            "invalid_input_feedback": "Door already latched open click"
+          }
+        ]
+      },
+      {
+        "entity_name": "radiumChargeLauncher",
+        "states": [
+          {
+            "state_id": "ARMED",
+            "informative_sign": "Crisp orange canister glow",
+            "invalid_input_feedback": "None"
+          },
+          {
+            "state_id": "DEPLETED_COOLDOWN",
+            "informative_sign": "Hollow chamber silhouette",
+            "invalid_input_feedback": "Dry click transient + HUD canister shake + 'No Radium — Use Chisel'"
+          }
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "sequence_id": "SEQ_01_CALIBRATION_CHAMBER",
+        "is_combat": false,
+        "wm_chunk_count": 2,
+        "has_timed_auto_disappearing_critical_popup": false,
+        "npc_vo_and_mismatched_popup_overlap": false
+      },
+      {
+        "sequence_id": "SEQ_02_FOUNDRY_SKIRMISH",
+        "is_combat": true,
+        "wm_chunk_count": 2,
+        "has_timed_auto_disappearing_critical_popup": false,
+        "npc_vo_and_mismatched_popup_overlap": false
+      }
+    ],
+    "visual_clarity": {
+      "font_count": 2,
+      "red_overload": false,
+      "near_death_black_red_blindness": false,
+      "shape_plus_color": true
+    },
+    "accessibility_defaults": {
+      "full_remapping": true,
+      "subtitles_default": true,
+      "public_voip_default": false,
+      "anti_toxicity_3e_engineering": true
+    },
+    "onboarding_plan": [
+      {
+        "what": "Pneumatic Chisel Digging",
+        "category": "Excavation",
+        "priority": 0,
+        "when": "First 5 minutes",
+        "tutorial_order": 1.1,
+        "difficulty": "Simple",
+        "why": "Collapsed basalt blocks exit toward gleaming crystal cache",
+        "how": "Contextual doing with zero timer",
+        "narrative_wrapper": "Shaft collapse isolates miner rig",
+        "ux_feedback": "8/8 Kleenex testers dug through within 12s",
+        "lock_before_key": true,
+        "learning_penalty_fatal": false
+      },
+      {
+        "what": "Radium Charge Blast Radius",
+        "category": "Combat & Mining",
+        "priority": 0,
+        "when": "First 10 minutes",
+        "tutorial_order": 1.2,
+        "difficulty": "Moderate",
+        "why": "Dense vein resists slow chisel while oxygen ticks gently",
+        "how": "Safe circular alcove blast calibration",
+        "narrative_wrapper": "Recovered blasting charge from supply pod",
+        "ux_feedback": "Zero self-damage in safe alcove",
+        "lock_before_key": true,
+        "learning_penalty_fatal": false
+      },
+      {
+        "what": "Magnetic Pulse Tether Slingshot",
+        "category": "3Cs Traversal",
+        "priority": 0,
+        "when": "First 20 minutes",
+        "tutorial_order": 1.3,
+        "difficulty": "Difficult",
+        "why": "Shattered bridge spans wide chasm with safety net ledge below",
+        "how": "Lock-before-key chasm + safety floor practice",
+        "narrative_wrapper": "Foundry crane rail overhead",
+        "ux_feedback": "RITE round 2 confirmed 100% completion",
+        "lock_before_key": true,
+        "learning_penalty_fatal": false
+      },
+      {
+        "what": "Tether Turret Deflection",
+        "category": "Tactical Combat",
+        "priority": 1,
+        "when": "Second mission",
+        "tutorial_order": 2.1,
+        "difficulty": "Moderate",
+        "why": "Armored turret blocks corridor behind thick basalt pillar",
+        "how": "Spaced variant consolidation",
+        "narrative_wrapper": "Automated foundry security awakening",
+        "ux_feedback": "High enjoyment score 2.8/3 on FOG grid",
+        "lock_before_key": true,
+        "learning_penalty_fatal": false
+      }
+    ],
+    "ethics_and_safety": {
+      "detected_dark_patterns": [],
+      "streak_reset_on_missed_day": false,
+      "vr_enabled": true,
+      "vr_min_fps": 90.0,
+      "human_playtest_required": true
+    }
+  },
+  "feel_anim_vfx": {
+    "input_to_motion_ms": 33.3,
+    "adsr_locomotion": {
+      "frame1_impulse": 1.85,
+      "decay_speed": 7.4,
+      "sustain_speed": 7.4,
+      "wall_side_friction": 0.0
+    },
+    "jump_envelope": {
+      "early_release_clamp": true,
+      "apex_gravity_multiplier": 2.65,
+      "coyote_frames": 6,
+      "input_buffer_frames": 6
+    },
+    "player_combat": {
+      "anticipation_frames": 3,
+      "pure_contact_frame_before_hitstop": true,
+      "hitstop_on_miss_frames": 0,
+      "early_cancel_ratio": 0.58
+    },
+    "pve_enemy_heavy_attacks": [
+      {
+        "attack_id": "foundry_warden_overhead_hammer",
+        "telegraph_frames": 30
+      },
+      {
+        "attack_id": "slag_brute_charging_cleave",
+        "telegraph_frames": 26
+      }
+    ],
+    "camera_rig": {
+      "camera_attached_to_anim_bone": false,
+      "shake_preserves_center_reticle": true,
+      "camera_snatch_cutscenes_in_gameplay": 0
+    },
+    "hitbox_and_vfx": {
+      "player_hitbox_ge_visual": true,
+      "player_hurtbox_lt_visual": true,
+      "vfx_mirror_symmetry": false,
+      "vfx_full_flash_frames": 2,
+      "vfx_hitbox_opaque_occlusion_frames": 4
+    },
+    "engineering_hygiene": {
+      "asset_names": [
+        "heroMinerRig",
+        "armoredBlastDoor",
+        "radiumChargeCanister",
+        "stalactiteCrusherHazard",
+        "foundryWardenEnemy"
+      ],
+      "uses_default_skybox": false
+    }
+  },
+  "audiovisual_structure": {
+    "visual": {
+      "conflict_intensity_curve": [15, 32, 54, 28, 76, 100, 10],
+      "primary_visual_contrast_curve": [18, 35, 52, 30, 74, 98, 12],
+      "climax_index": 5,
+      "constant_visual_variables_count": 22,
+      "tonal_affinity_segments": [
+        { "segment_id": "seg_01_quiet_geode_shelter", "gray_span_pct": 27.5 },
+        { "segment_id": "seg_04_post_skirmish_rest", "gray_span_pct": 31.0 }
+      ],
+      "shot_cuts": [
+        {
+          "cut_id": "cut_01_tether_counter_fast",
+          "duration_s": 0.72,
+          "pre_quadrant": "Q5",
+          "post_quadrant": "Q5"
+        },
+        {
+          "cut_id": "cut_02_calm_vista_pan",
+          "duration_s": 3.4,
+          "pre_quadrant": "Q5",
+          "post_quadrant": "Q2"
+        }
+      ],
+      "max_silhouette_overlap": 0.34,
+      "space_clue_violations": 0,
+      "directorial_beats": [
+        { "beat_id": "beat_01_warden_awakens", "flipped_components_count": 2 },
+        { "beat_id": "beat_02_ceiling_inversion", "flipped_components_count": 3 }
+      ]
+    },
+    "audio": {
+      "replica_count": 3,
+      "uses_commercial_temp_track": false,
+      "lfe_contains_exclusive_gameplay_cue": false,
+      "audio_files": [
+        {
+          "filename": "A_FOL_Footstep_Basalt_Heel_01.wav",
+          "head_silence_ms": 1.2,
+          "dc_offset": 0.0001,
+          "true_peak_dbfs": -0.5,
+          "is_3d_spatialized": true,
+          "channels": 1,
+          "is_music_loop_with_tail": false,
+          "has_first_play_and_loop_pair": false
+        },
+        {
+          "filename": "A_WPN_RivetGun_Loop_750rpm.wav",
+          "head_silence_ms": 0.4,
+          "dc_offset": 0.0,
+          "true_peak_dbfs": -0.3,
+          "is_3d_spatialized": true,
+          "channels": 1,
+          "is_music_loop_with_tail": false,
+          "has_first_play_and_loop_pair": false
+        },
+        {
+          "filename": "A_MUS_Foundry_Action_132bpm.wav",
+          "head_silence_ms": 0.0,
+          "dc_offset": 0.0002,
+          "true_peak_dbfs": -0.2,
+          "is_3d_spatialized": false,
+          "channels": 2,
+          "is_music_loop_with_tail": true,
+          "has_first_play_and_loop_pair": true
+        }
+      ],
+      "high_freq_sound_cues": [
+        {
+          "cue_id": "SC_Footstep_Basalt_Heel_x_Toe",
+          "layer_variants": [4, 4],
+          "without_replacement": true
+        },
+        {
+          "cue_id": "SC_Chisel_Impact_Layered",
+          "layer_variants": [3, 3, 2],
+          "without_replacement": true
+        }
+      ],
+      "weapons": [
+        {
+          "weapon_id": "rotary_rivet_gun",
+          "rpm": 750,
+          "fire_audio_mode": "loop_plus_endfire"
+        }
+      ],
+      "rigid_body_collision_throttle": {
+        "group_aggregation_enabled": true,
+        "sliding_window_s": 0.3,
+        "max_individual_hits_in_window": 4
+      },
+      "mix_stress_test": {
+        "mission_vo_dropped": 0,
+        "player_weapon_dropped": 0,
+        "lifo_snapshot_stack_restored": true
+      },
+      "extreme_bot_music_quantization_ms": {
+        "creeper": 1.1,
+        "blazer": 1.9,
+        "completist": 2.3
+      }
+    }
+  },
+  "governance_and_qa": {
+    "project_stage": "S4_WAVE_1_FROZEN",
+    "bug_transitions": [
+      {
+        "bug_id": "BUG-101",
+        "actor_role": "RING_2_QA",
+        "from_state": "New",
+        "to_state": "Acknowledged"
+      },
+      {
+        "bug_id": "BUG-101",
+        "actor_role": "RING_1_AUTHOR",
+        "from_state": "Acknowledged",
+        "to_state": "Claim_fixed"
+      },
+      {
+        "bug_id": "BUG-101",
+        "actor_role": "RING_2_QA",
+        "from_state": "Claim_fixed",
+        "to_state": "Fixed"
+      },
+      {
+        "bug_id": "BUG-109",
+        "actor_role": "HUMAN_SENIOR_LEAD",
+        "from_state": "Acknowledged",
+        "to_state": "Closed_wont_or_cant_fix"
+      }
+    ],
+    "trunk_commits": [
+      {
+        "commit_id": "c8f92a1",
+        "stage": "S4_WAVE_1_FROZEN",
+        "discipline": "PROGRAMMING",
+        "executive_emergency_override": false
+      },
+      {
+        "commit_id": "d4e11b0",
+        "stage": "S4_WAVE_1_FROZEN",
+        "discipline": "LEVEL_DESIGN",
+        "executive_emergency_override": false
+      },
+      {
+        "commit_id": "e9a03c7",
+        "stage": "S4_WAVE_1_FROZEN",
+        "discipline": "AUDIO",
+        "executive_emergency_override": true
+      }
+    ],
+    "rc_soak_state": {
+      "initial_soak_elapsed_hours": 18.0,
+      "code_changed_during_soak": false,
+      "soak_elapsed_hours": 64.0,
+      "events": [
+        {
+          "event_type": "CODE_CHANGE",
+          "commit_id": "rc_crash_guard_01",
+          "reported_soak_elapsed_hours": 0.0
+        },
+        {
+          "event_type": "SOAK_PROGRESS",
+          "hours": 64.0
+        }
+      ]
+    }
+  }
+}

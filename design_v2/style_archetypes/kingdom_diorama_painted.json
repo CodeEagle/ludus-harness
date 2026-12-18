@@ -1,0 +1,29 @@
+{
+  "archetype_id": "kingdom_diorama_painted",
+  "display_name": "Unified Hand-Painted Miniature Diorama (Studio Ghibli x Kingdom Rush x Okami)",
+  "visual_medium_track": "layout_guided_painted",
+  "benchmarks": ["Kingdom Rush: Vengeance", "Okami", "Ori and the Will of the Wisps"],
+  "camera": {
+    "pitch_deg": 58,
+    "projection": "high-angle 3/4 oblique tabletop miniature diorama, 100% playable ground and water filling the entire frame from edge to edge, ZERO sky, ZERO distant mountain horizon",
+    "negative_space_min_pct": 38
+  },
+  "palette_60_30_10": {
+    "dominant_60_ground": ["#4B5D52", "#3A4B45", "#5F6E5A"],
+    "secondary_30_structure": ["#D8CCB4", "#9E8B70", "#2A3439"],
+    "accent_10_focal": ["#C83E2B", "#E6B450"],
+    "rules": "Warm sunlit sage-moss mountain sanctuary with weathered cream-limestone stone path naturally embedded into the terrain, deep cedar pine shadows, vermilion lacquer + burnished gold focal accents ONLY on active units/shrines. Zero neon cyan/magenta/purple clutter."
+  },
+  "lighting": {
+    "sun_shadow_angle_deg": 135,
+    "key_light": "warm late-afternoon golden sunlight from upper-left casting cohesive soft indigo-slate shadows toward lower-right across EVERY tree, rock, bridge, tower, and creature",
+    "ambient_bounce": "cool misty sage-teal shadow fill tying all characters cleanly into the ground plane"
+  },
+  "line_and_material": "Refined delicate sumi-ink watercolor & matte gouache brushwork with subtle fine contour lines (consistent thin stroke weight across BOTH environment and characters — NEVER thick comic-book sticker outlines!), soft painted foliage clusters, organic worn stone edges.",
+  "hud_style": "Ultra-minimal frameless floating top-left gold coin & heart-seal icons with clean crisp numerals and soft shadow (<= 4% viewport area, ZERO dark rectangular boxes, ZERO gold-bordered CSS cards).",
+  "anti_patterns": [
+    "NEVER draw roads or build pads with Canvas2D strokes or dark oval (+) circles",
+    "NEVER show sky or distant horizon mountains in top 25% of frame",
+    "NEVER mix neon electric blue/purple VFX into a warm watercolor/gouache palette"
+  ]
+}

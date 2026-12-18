@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/project_goals_and_pillars.schema.json",
+  "title": "ProjectGoalsAndPillarsContract",
+  "description": "LUDUS-HARNESS 立项核心目标、故事栈五层、高窄价值尖峰、受众画像与刻意摩擦双签豁免白名单契约（溯源：Lemarchand Ch 7-8, Schell Ch 2-8 & 17, Sylvester Ch 1 & 10, Kramarzewski Ch 2, Hodent Ch 13-14）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "working_or_final_title",
+    "lifecycle_stage",
+    "grounded_toy_prototype_build_id",
+    "experience_goals",
+    "design_goals",
+    "target_venue_and_platform",
+    "story_stack",
+    "value_curve_profile",
+    "audience_and_personas",
+    "accessibility_and_benevolence_commitments",
+    "intentional_friction_whitelist"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$",
+      "description": "项目永久唯一标识符（严禁 temp 前缀）。"
+    },
+    "working_or_final_title": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 120
+    },
+    "is_title_finalized_at_alpha": {
+      "type": "boolean",
+      "description": "Lemarchand Gate G3 Alpha 硬要求：进入 S2_ALPHA 时必须正式定名。"
+    },
+    "lifecycle_stage": {
+      "type": "string",
+      "enum": [
+        "S0_IDEATION",
+        "S1_PREPRODUCTION_SLICE",
+        "S2_ALPHA_PRODUCTION",
+        "S3_BETA_POLISH",
+        "S4_POSTPROD_WAVES",
+        "S5_RC_CERT_GOLD",
+        "S6_LIVE_POSTMORTEM",
+        "TERMINATED_KILL_GATE"
+      ]
+    },
+    "grounded_toy_prototype_build_id": {
+      "type": "string",
+      "pattern": "^build_[a-z0-9_]+$",
+      "description": "扎根的玩具式可执行数字原型 Build ID（必含早期音效，Lemarchand [PAGE 43-47, 64]）。"
+    },
+    "non_game_inspiration_sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 5
+      },
+      "description": "Schell Lens #13 跨界原生非电子游戏体验灵感源（建筑、音乐、历史、运动等）。"
+    },
+    "experience_goals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statement_1_to_2_sentences",
+        "plutchik_primary_emotions",
+        "human_value_shifts"
+      ],
+      "properties": {
+        "statement_1_to_2_sentences": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 360,
+          "description": "1-2 句精炼描述玩家将获得的主观情感体验，严禁写入代码或具体实现机制（Lemarchand [PAGE 63-65]）。"
+        },
+        "plutchik_primary_emotions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "JOY",
+              "TRUST",
+              "FEAR",
+              "SURPRISE",
+              "SADNESS",
+              "DISGUST",
+              "ANGER",
+              "ANTICIPATION"
+            ]
+          }
+        },
+        "human_value_shifts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "LIFE_DEATH",
+              "VICTORY_DEFEAT",
+              "DANGER_SAFETY",
+              "HIGH_LOW_STATUS",
+              "TOGETHER_ALONE",
+              "SKILLED_UNSKILLED",
+              "WEALTH_SCARCITY"
+            ]
+          },
+          "description": "Sylvester [PAGE 20] 人类核心价值尺度迁移锚点。"
+        }
+      }
+    },
+    "design_goals": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 200
+      },
+      "description": "最多 3-4 项 100% 确信的设计承诺支柱（Lemarchand [PAGE 65-66]）。"
+    },
+    "target_venue_and_platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schell_venue_archetype",
+        "platforms",
+        "target_framerate_fps",
+        "target_session_minutes_range",
+        "business_model_locked_day1"
+      ],
+      "properties": {
+        "schell_venue_archetype": {
+          "type": "string",
+          "enum": [
+            "THE_HEARTH_LIVING_ROOM",
+            "THE_WORKBENCH_DESK_OR_VR",
+            "THE_READING_NOOK_TABLET",
+            "THE_THEATER_PUBLIC",
+            "THE_ARENA_ESPORTS",
+            "THE_MUSEUM_ARCADE",
+            "THE_GAMING_TABLE",
+            "ANYWHERE_MOBILE_COMMUTE"
+          ],
+          "description": "Schell Lens #3 游玩场所分类学。"
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["PC", "CONSOLE_PS", "CONSOLE_XBOX", "CONSOLE_SWITCH", "MOBILE_TOUCH", "VR_6DOF", "AR_PASSTHROUGH"]
+          }
+        },
+        "target_framerate_fps": {
+          "type": "integer",
+          "enum": [30, 60, 90, 120]
+        },
+        "target_session_minutes_range": {
+          "type": "array",
+          "prefixItems": [
+            { "type": "number", "minimum": 0.5 },
+            { "type": "number", "minimum": 1.0 }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "business_model_locked_day1": {
+          "type": "string",
+          "enum": ["PREMIUM_BUY_TO_PLAY", "EPISODIC_DLC", "SUBSCRIPTION", "ETHICAL_COSMETIC_F2P"],
+          "description": "Kramarzewski [PAGE 48-49] 立项第 1 天锁死商业模式，严禁中途切换。"
+        }
+      }
+    },
+    "story_stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Vandenberghe / Schell Ch 17 [SECTION 26] 五层故事栈：从最僵硬底层 Fantasy 到最柔韧仆人层 Story，严禁倒置。",
+      "required": ["layer1_core_fantasy", "layer2_core_actions", "layer3_economy_loop", "layer4_world_rules", "layer5_flexible_story_servant"],
+      "properties": {
+        "layer1_core_fantasy": { "type": "string", "minLength": 5 },
+        "layer2_core_actions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+        },
+        "layer3_economy_loop": { "type": "string", "minLength": 5 },
+        "layer4_world_rules": { "type": "string", "minLength": 5 },
+        "layer5_flexible_story_servant": { "type": "string", "minLength": 5 }
+      }
+    },
+    "value_curve_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sylvester Ch 10 [PAGE 264-269] 高窄单点尖峰价值曲线（拒绝平庸矮宽树桩）与 Schell Plan-to-Cut 50% 架构。",
+      "required": ["tall_narrow_spike_pillars", "deliberately_deprioritized_dimensions", "plan_to_cut_50pct_viable"],
+      "properties": {
+        "tall_narrow_spike_pillars": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "type": "string", "minLength": 5 }
+        },
+        "deliberately_deprioritized_dimensions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 5 }
+        },
+        "plan_to_cut_50pct_viable": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "audience_and_personas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "positioning_statement",
+        "age_rating_target",
+        "includes_under_25_pfc_protection",
+        "primary_persona",
+        "anti_personas",
+        "paired_hypotheses"
+      ],
+      "properties": {
+        "positioning_statement": {
+          "type": "string",
+          "pattern": "^The possible audience for our game is .+",
+          "description": "Lemarchand [PAGE 67-69] 标准受众定位句式。"
+        },
+        "age_rating_target": {
+          "type": "string",
+          "enum": ["EVERYONE_PEGI3_7", "TEEN_PEGI12_16", "MATURE_17PLUS_PEGI18"]
+        },
+        "includes_under_25_pfc_protection": {
+          "type": "boolean",
+          "description": "Hodent [PAGE 101, 259] 前额叶 25 岁成熟保护标记。"
+        },
+        "primary_persona": { "type": "string", "minLength": 15 },
+        "secondary_persona": { "type": "string" },
+        "anti_personas": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 10 }
+        },
+        "paired_hypotheses": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gameplay_hypothesis", "business_retention_hypothesis"],
+          "properties": {
+            "gameplay_hypothesis": { "type": "string", "minLength": 15 },
+            "business_retention_hypothesis": { "type": "string", "minLength": 15 }
+          }
+        }
+      }
+    },
+    "accessibility_and_benevolence_commitments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subtitles_on_by_default",
+        "public_voip_off_opt_in_by_default",
+        "full_control_remapping_with_reset",
+        "dual_channel_colorblind_encoding",
+        "zero_dark_patterns_pledge"
+      ],
+      "properties": {
+        "subtitles_on_by_default": { "type": "boolean", "const": true },
+        "public_voip_off_opt_in_by_default": { "type": "boolean", "const": true },
+        "full_control_remapping_with_reset": { "type": "boolean", "const": true },
+        "dual_channel_colorblind_encoding": { "type": "boolean", "const": true },
+        "zero_dark_patterns_pledge": { "type": "boolean", "const": true }
+      }
+    },
+    "intentional_friction_whitelist": {
+      "type": "array",
+      "description": "受限刻意摩擦双签豁免白名单（严禁放入 NEVER_WAIVABLE 门禁）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "waiver_id",
+          "gate_id",
+          "scoped_sequence_or_entity_id",
+          "experience_goal_justification",
+          "orchestrator_director_signature",
+          "domain_auditor_signature",
+          "expires_at_stage",
+          "max_gur_fog_frustration_median"
+        ],
+        "properties": {
+          "waiver_id": { "type": "string", "pattern": "^WAIVER_[A-Z0-9_]+$" },
+          "gate_id": {
+            "type": "string",
+            "enum": [
+              "SYS-GATE-02",
+              "SYS-GATE-03",
+              "SYS-GATE-04",
+              "SYS-GATE-05",
+              "SYS-GATE-07",
+              "SYS-GATE-08",
+              "UX-GATE-01",
+              "UX-GATE-02",
+              "UX-GATE-05",
+              "UX-GATE-07",
+              "FEEL-GATE-01",
+              "FEEL-GATE-02",
+              "FEEL-GATE-04",
+              "FEEL-GATE-05",
+              "FEEL-GATE-06",
+              "FEEL-GATE-07",
+              "VIS-GATE-01",
+              "VIS-GATE-03",
+              "VIS-GATE-05",
+              "VIS-GATE-06",
+              "AUD-GATE-04",
+              "AUD-GATE-05",
+              "AUD-GATE-07"
+            ]
+          },
+          "scoped_sequence_or_entity_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]+$",
+            "description": "严禁使用全局通配符 *。"
+          },
+          "experience_goal_justification": { "type": "string", "minLength": 20 },
+          "orchestrator_director_signature": { "type": "string", "pattern": "^SIG_ORCH_[a-f0-9]{16,64}$" },
+          "domain_auditor_signature": { "type": "string", "pattern": "^SIG_(UX|AV|FEEL|MECH)_[a-f0-9]{16,64}$" },
+          "expires_at_stage": {
+            "type": "string",
+            "enum": ["S1_PREPRODUCTION_SLICE", "S2_ALPHA_PRODUCTION", "S3_BETA_POLISH", "S5_RC_CERT_GOLD"]
+          },
+          "max_gur_fog_frustration_median": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.5
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "target_venue_and_platform": {
+            "properties": {
+              "platforms": {
+                "contains": { "const": "VR_6DOF" }
+              }
+            },
+            "required": ["platforms"]
+          }
+        },
+        "required": ["target_venue_and_platform"]
+      },
+      "then": {
+        "properties": {
+          "target_venue_and_platform": {
+            "properties": {
+              "target_framerate_fps": { "minimum": 90 }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/verb_object_scene_graph.schema.json",
+  "title": "VerbObjectSceneGraphContract",
+  "description": "LUDUS-HARNESS 动词—宾语全连接矩阵（SYS-GATE-02: 耦合率 >= 25%、零 NULL、金属 ting 负反馈、防软锁辅动作）、机制优雅度与反火箭靴限制税（SYS-GATE-04）、以及起承转合零死亡引入与异质叠层场景拓扑图（SYS-GATE-03）（溯源：Anthropy & Clark Ch 2-4 [PAGE 33-122], Sylvester Ch 2 [PAGE 57-70], Kramarzewski Ch 9 [PAGE 209-212]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "core_verbs",
+    "interactive_objects",
+    "verb_object_interaction_matrix",
+    "elegance_and_restriction_tax_audit",
+    "scene_progression_graph"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "core_verbs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verb_id",
+          "verb_tier",
+          "physical_input_layer",
+          "consumes_finite_resource",
+          "object_coupling_rate",
+          "strategic_actions_enabled"
+        ],
+        "properties": {
+          "verb_id": {
+            "type": "string",
+            "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z][a-z0-9_]*$"
+          },
+          "verb_tier": {
+            "type": "string",
+            "enum": ["PRIMARY_PROTAGONIST_VERB", "ZERO_COST_ANTI_SOFTLOCK_FALLBACK", "SECONDARY_SYNERGY_VERB"]
+          },
+          "physical_input_layer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["gesture_type", "finger_exclusivity_group", "menu_navigation_compatible"],
+            "properties": {
+              "gesture_type": {
+                "type": "string",
+                "enum": ["SINGLE_TAP", "PRESS_HOLD_RELEASE_DUAL_PHASE", "CONTINUOUS_ANALOG_AXIS", "CHORD_COMBINATION"]
+              },
+              "finger_exclusivity_group": {
+                "type": "string",
+                "enum": ["LEFT_THUMB", "LEFT_INDEX", "RIGHT_THUMB", "RIGHT_INDEX", "MOUSE_AIM_HAND"]
+              },
+              "menu_navigation_compatible": {
+                "type": "boolean",
+                "const": true,
+                "description": "Anthropy [PAGE 46] 严禁纯键盘玩法每过一关逼玩家挪手抓鼠标点下一关。"
+              }
+            }
+          },
+          "consumes_finite_resource": { "type": "boolean" },
+          "paired_zero_cost_fallback_verb_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "SYS-GATE-02：消耗有限资源的主动作（如炸弹）必填零消耗保底辅动作（如缓慢手挖）防半关软锁。"
+          },
+          "object_coupling_rate": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 1.0,
+            "description": "SYS-GATE-02 反孤儿废动词硬阈值：对全宾语集合的有效状态/战术耦合率必须 >= 0.25！"
+          },
+          "strategic_actions_enabled": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "type": "string", "minLength": 5 },
+            "description": "Schell Lens #31 由该基本动词涌现出的高阶策略动作列表。"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "consumes_finite_resource": { "const": true } },
+              "required": ["consumes_finite_resource"]
+            },
+            "then": {
+              "required": ["paired_zero_cost_fallback_verb_id"]
+            }
+          }
+        ]
+      }
+    },
+    "interactive_objects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "object_id",
+          "is_lethal_hazard_or_enemy",
+          "silhouette_shape_archetype",
+          "hazard_contact_edge_has_spikes_or_sharp_motif",
+          "enemy_ai_movement_archetype"
+        ],
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z][a-z0-9_]*$"
+          },
+          "is_lethal_hazard_or_enemy": { "type": "boolean" },
+          "silhouette_shape_archetype": {
+            "type": "string",
+            "enum": ["CIRCLE_SPHERE_BENIGN", "SQUARE_CUBE_STABLE", "TRIANGLE_PYRAMID_AGGRESSIVE"]
+          },
+          "hazard_contact_edge_has_spikes_or_sharp_motif": {
+            "type": "boolean",
+            "description": "FEEL-GATE-06 反《SMB3》圆顶喷火食人花剪影欺诈：不可踩踏危险接触面必须为 true。"
+          },
+          "enemy_ai_movement_archetype": {
+            "type": "string",
+            "enum": [
+              "STATIC_PROP",
+              "CHASER_AGGRESSOR",
+              "PATROLLER_RHYTHMIC",
+              "GUARD_ANCHOR",
+              "SHOOTER_SNIPER",
+              "SWARM_FLANKER",
+              "CANNON_FODDER",
+              "HEAVY_TANK"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "is_lethal_hazard_or_enemy": { "const": true } },
+              "required": ["is_lethal_hazard_or_enemy"]
+            },
+            "then": {
+              "properties": {
+                "hazard_contact_edge_has_spikes_or_sharp_motif": { "const": true }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "verb_object_interaction_matrix": {
+      "type": "array",
+      "minItems": 1,
+      "description": "SYS-GATE-02 全连接矩阵：严禁任何 (verb_id, object_id) 留空为 NULL 或 No-Op。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["verb_id", "object_id", "outcome_type", "system_state_or_feedback_response"],
+        "properties": {
+          "verb_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "object_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "outcome_type": {
+            "type": "string",
+            "enum": [
+              "STATE_MUTATION",
+              "TACTICAL_SIDE_EFFECT",
+              "ROBUST_NEGATIVE_FEEDBACK_TING"
+            ]
+          },
+          "system_state_or_feedback_response": {
+            "type": "string",
+            "minLength": 10,
+            "description": "若为 ROBUST_NEGATIVE_FEEDBACK_TING，必须明确定义弹开微动画与清脆拒绝音效（如铁锹撞金属 ting）。"
+          }
+        }
+      }
+    },
+    "elegance_and_restriction_tax_audit": {
+      "type": "array",
+      "minItems": 1,
+      "description": "SYS-GATE-04 机制优雅度、同阶尺度与反 20-foot rocket boots 内容限制税审计表。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mechanic_id",
+          "cross_system_interaction_degree",
+          "expected_uses_per_playthrough",
+          "numeric_scale_order_span_log10",
+          "content_restriction_tax_ratio",
+          "restriction_tax_assessment_notes"
+        ],
+        "properties": {
+          "mechanic_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "cross_system_interaction_degree": {
+            "type": "integer",
+            "minimum": 3,
+            "description": "SYS-GATE-04 至少与 >= 3 个其他机制/地形/AI 系统发生双向交互。"
+          },
+          "expected_uses_per_playthrough": {
+            "type": "integer",
+            "minimum": 10
+          },
+          "numeric_scale_order_span_log10": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 2.0,
+            "description": "SYS-GATE-04 同屏心算数值同阶跨度 <= 2 个数量级（MTG 同阶法则）。"
+          },
+          "content_restriction_tax_ratio": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.5,
+            "description": "全局关卡围墙/空气墙改造成本与机制自身成本之比 <= 1.5。"
+          },
+          "restriction_tax_assessment_notes": {
+            "type": "string",
+            "minLength": 15
+          }
+        }
+      }
+    },
+    "scene_progression_graph": {
+      "type": "array",
+      "minItems": 1,
+      "description": "SYS-GATE-03 原子场景节奏塑形、起承转合零死亡安全引入、异质叠层与反转时刻拓扑谱。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "macro_sequence_ref",
+          "primary_rule_purpose",
+          "kishotenketsu_beat",
+          "teach_by_death_risk",
+          "possibility_space_shape",
+          "active_enemy_archetypes",
+          "prerequisites_introduced_scene_ids",
+          "camera_snatch_used"
+        ],
+        "properties": {
+          "scene_id": { "type": "string", "pattern": "^SCN_[A-Z0-9_]+$" },
+          "macro_sequence_ref": { "type": "string", "pattern": "^SEQ_[A-Z0-9_]+$" },
+          "primary_rule_purpose": { "type": "string", "minLength": 10 },
+          "kishotenketsu_beat": {
+            "type": "string",
+            "enum": [
+              "KI_SAFE_ZERO_DEATH_INTRO",
+              "SHO_FORMAL_CHALLENGE",
+              "TEN_ORTHOGONAL_COMBO_TWIST",
+              "KETSU_MASTERY_FINALE"
+            ]
+          },
+          "teach_by_death_risk": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
+          },
+          "possibility_space_shape": {
+            "type": "string",
+            "enum": [
+              "SAFE_ENCLOSED_CALIBRATION",
+              "NARROW_SKILL_GATE",
+              "WIDE_JUNGLE_GYM_EXPLORATION",
+              "WIDE_ARENA_TO_NARROW_ESCAPE"
+            ]
+          },
+          "active_enemy_count": { "type": "integer", "minimum": 0 },
+          "active_enemy_archetypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "CHASER_AGGRESSOR",
+                "PATROLLER_RHYTHMIC",
+                "GUARD_ANCHOR",
+                "SHOOTER_SNIPER",
+                "SWARM_FLANKER",
+                "CANNON_FODDER",
+                "HEAVY_TANK"
+              ]
+            }
+          },
+          "prerequisites_introduced_scene_ids": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^SCN_[A-Z0-9_]+$" }
+          },
+          "moment_of_inversion": {
+            "type": "string",
+            "description": "Wizard of Wor 式猎物变猎人或背景规则跃升前景的节奏高潮描述。"
+          },
+          "camera_snatch_used": {
+            "type": "boolean",
+            "const": false,
+            "description": "FEEL-GATE-05 严禁强夺玩家镜头飞去看开关。"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "kishotenketsu_beat": { "const": "KI_SAFE_ZERO_DEATH_INTRO" } },
+              "required": ["kishotenketsu_beat"]
+            },
+            "then": {
+              "properties": {
+                "teach_by_death_risk": { "const": 0.0 }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kishotenketsu_beat": {
+                  "enum": ["TEN_ORTHOGONAL_COMBO_TWIST", "KETSU_MASTERY_FINALE"]
+                },
+                "active_enemy_count": { "minimum": 3 }
+              },
+              "required": ["kishotenketsu_beat", "active_enemy_count"]
+            },
+            "then": {
+              "properties": {
+                "active_enemy_archetypes": {
+                  "minItems": 2,
+                  "description": "SYS-GATE-03 中后期 >=3 敌同场严禁单一寻路规则敌群坍缩成一团，强制 >=2 种异质行为叠层！"
+                },
+                "prerequisites_introduced_scene_ids": {
+                  "minItems": 2
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

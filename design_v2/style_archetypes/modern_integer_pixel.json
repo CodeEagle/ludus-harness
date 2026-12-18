@@ -1,0 +1,36 @@
+{
+  "archetype_id": "modern_integer_pixel",
+  "display_name": "Crisp Modern Isometric Integer-Grid Pixel Art (Into the Breach x Sea of Stars x Hyper Light Drifter)",
+  "visual_medium_track": "integer_grid_pixel",
+  "benchmarks": ["Into the Breach", "Sea of Stars", "Hyper Light Drifter"],
+  "camera": {
+    "pitch_deg": 55,
+    "projection": "exact 2:1 isometric pixel-art diorama grid board suspended cleanly over deep quiet atmosphere, every tile and unit locked to the exact same integer pixel density",
+    "negative_space_min_pct": 42
+  },
+  "palette_60_30_10": {
+    "dominant_60_ground": ["#243442", "#324958", "#5A7D6C"],
+    "secondary_30_structure": ["#D9C4A3", "#8C7A65", "#485C69"],
+    "accent_10_focal": ["#FF5A4E", "#58E0D2"],
+    "rules": "Curated 24-color indexed pixel palette: cool teal-slate bedrock & sea-sage grass, warm limestone cliff tiles & miniature ivory towers, vibrant coral-red enemies and crisp cyan tactical highlight. Zero muddy anti-aliased gradients."
+  },
+  "lighting": {
+    "sun_shadow_angle_deg": 135,
+    "key_light": "crisp pixel-stepped warm sunlight from upper-left with clean dark-indigo pixel cast shadows locked to tile edges",
+    "ambient_bounce": "cool hue-shifted pixel shadows (never muddy black shading)"
+  },
+  "line_and_material": "Authentic modern indie pixel art with crisp nearest-neighbor pixel clusters, deliberate selective outlines (colored dark-indigo/brown outlines, NEVER harsh pure black everywhere), zero blurry bloom, zero mixed high-res vector fonts.",
+  "hud_style": "Minimalist crisp pixel-font numerals and tiny 16x16 pixel icons nestled cleanly in screen corners (<= 5% viewport area, zero modern high-res CSS cards).",
+  "track_implementation_rules": {
+    "native_buffer_resolution": [320, 180],
+    "integer_scale_factor": 4,
+    "max_mixel_ratio": 0.0,
+    "max_indexed_colors": 32,
+    "require_craggy_stepped_cliff_edges_and_hue_shifted_ramps": true
+  },
+  "anti_patterns": [
+    "ZERO mixels (mismatched pixel sizes)",
+    "ZERO blurry high-res Gaussian glow or smooth vector lines",
+    "ZERO high-res HTML/CSS boxes over pixel art"
+  ]
+}

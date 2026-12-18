@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/state_affordance_and_onboarding.schema.json",
+  "title": "StateAffordanceAndOnboardingContract",
+  "description": "LUDUS-HARNESS 编码前全状态—四维可供性枚举（UX-GATE-01）、Liz England 防穿模 Stub 几何契约（FEEL-GATE-08）、视觉排版与防红屏致盲（UX-GATE-04）、双步随机单页图标盲测（UX-GATE-05）、无障碍四大默认项与反毒性 3E（UX-GATE-06）、防错容错（UX-GATE-07）及 10 列 Onboarding 编译计划（UX-GATE-08）（溯源：Hodent Ch 3-13 [PAGE 37-212], Lemarchand Ch 29 [PAGE 259-262]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "auditor_signature",
+    "entity_state_affordance_cards",
+    "ui_clarity_and_icon_blind_test",
+    "accessibility_and_error_recovery_guardrails",
+    "ten_column_onboarding_plan"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "auditor_signature": {
+      "type": "string",
+      "pattern": "^SIG_UX_[a-f0-9]{16,64}$",
+      "description": "由 06_cognitive_ux_ethics_auditor 签发，未获此签名严禁 Ring 1 编写交互实体或新手关代码。"
+    },
+    "entity_state_affordance_cards": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entity_permanent_name",
+          "stub_geometry_contract",
+          "enumerated_states",
+          "hartson_four_affordances",
+          "zero_false_affordance_verified"
+        ],
+        "properties": {
+          "entity_permanent_name": {
+            "type": "string",
+            "pattern": "^(?![Tt][Ee][Mm][Pp]|[Tt][Mm][Pp]_|[Pp]layer[Tt]est|[Uu]ntitled)[A-Za-z][A-Za-z0-9_]*$",
+            "description": "FEEL-GATE-08 永久命名铁律：如 securityBlastDoor，严禁 tempDoor。"
+          },
+          "stub_geometry_contract": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bounding_box_meters",
+              "pivot_offset_meters",
+              "non_center_hinge_anti_crashing",
+              "bbox_deviation_pct"
+            ],
+            "properties": {
+              "bounding_box_meters": {
+                "type": "array",
+                "prefixItems": [
+                  { "type": "number", "exclusiveMinimum": 0.0 },
+                  { "type": "number", "exclusiveMinimum": 0.0 },
+                  { "type": "number", "exclusiveMinimum": 0.0 }
+                ],
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "pivot_offset_meters": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "non_center_hinge_anti_crashing": {
+                "type": "boolean",
+                "const": true,
+                "description": "Liz England 门的问题：预先设定非中心铰链/滑轨轴心，严防开门固体穿插崩坏。"
+              },
+              "bbox_deviation_pct": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 5.0
+              }
+            }
+          },
+          "enumerated_states": {
+            "type": "array",
+            "minItems": 4,
+            "description": "UX-GATE-01 全状态枚举：必须覆盖适用之 IDLE, HOVER_FOCUS, ACTIVE_EXECUTING, COOLDOWN, DISABLED_LOCKED, OUT_OF_RESOURCE。",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state_type",
+                "informative_sign_dual_encoded",
+                "inviting_sign",
+                "input_feedback_response"
+              ],
+              "properties": {
+                "state_type": {
+                  "type": "string",
+                  "enum": [
+                    "IDLE",
+                    "HOVER_FOCUS",
+                    "ACTIVE_EXECUTING",
+                    "COOLDOWN",
+                    "DISABLED_LOCKED",
+                    "OUT_OF_RESOURCE"
+                  ]
+                },
+                "informative_sign_dual_encoded": {
+                  "type": "string",
+                  "minLength": 10,
+                  "description": "形状/纹理 + 色相双通道告知性征象（覆盖 8% 色盲男性）。"
+                },
+                "inviting_sign": { "type": "string", "minLength": 3 },
+                "input_feedback_response": {
+                  "type": "string",
+                  "minLength": 10,
+                  "description": "在 COOLDOWN / DISABLED_LOCKED / OUT_OF_RESOURCE 状态下必填短促拒绝音效 + 槽位抖动负反馈，严禁死寂无响应！"
+                }
+              }
+            }
+          },
+          "hartson_four_affordances": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["physical_fitts", "cognitive_metaphor", "sensory_clarity", "functional_utility"],
+            "properties": {
+              "physical_fitts": { "type": "string", "minLength": 10 },
+              "cognitive_metaphor": { "type": "string", "minLength": 10 },
+              "sensory_clarity": { "type": "string", "minLength": 10 },
+              "functional_utility": { "type": "string", "minLength": 10 }
+            }
+          },
+          "zero_false_affordance_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "确认同关卡背景假门/假梯不复用本交互实体的材质与描边。"
+          }
+        }
+      }
+    },
+    "ui_clarity_and_icon_blind_test": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "UX-GATE-04 & UX-GATE-05 排版清晰度、防红屏致盲与双步随机单页图标盲测契约。",
+      "required": [
+        "global_font_family_count",
+        "global_functional_text_color_count",
+        "forbid_body_all_caps",
+        "overlay_3d_text_has_dark_backing_4_5_to_1",
+        "localization_expansion_multiplier",
+        "pure_red_reserved_strictly_for_lethal_threat",
+        "low_hp_center_fovea_alpha_max",
+        "iconography_two_step_surveys"
+      ],
+      "properties": {
+        "global_font_family_count": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "global_functional_text_color_count": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "forbid_body_all_caps": { "type": "boolean", "const": true },
+        "overlay_3d_text_has_dark_backing_4_5_to_1": { "type": "boolean", "const": true },
+        "localization_expansion_multiplier": { "type": "number", "minimum": 3.0 },
+        "pure_red_reserved_strictly_for_lethal_threat": { "type": "boolean", "const": true },
+        "low_hp_center_fovea_alpha_max": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.12,
+          "description": "UX-GATE-04 严禁残血满屏涂红/黑致盲屏幕中央 60% 核心逃生视线。"
+        },
+        "iconography_two_step_surveys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "icon_id",
+              "randomized_single_page_out_of_context",
+              "human_sample_size",
+              "step1_visual_clarity_accuracy",
+              "step2_function_mapping_accuracy",
+              "reverse_misleading_error_rate"
+            ],
+            "properties": {
+              "icon_id": { "type": "string", "pattern": "^ICON_[A-Z0-9_]+$" },
+              "randomized_single_page_out_of_context": { "type": "boolean", "const": true },
+              "human_sample_size": { "type": "integer", "minimum": 12 },
+              "step1_visual_clarity_accuracy": { "type": "number", "minimum": 0.75, "maximum": 1.0 },
+              "step2_function_mapping_accuracy": { "type": "number", "minimum": 0.65, "maximum": 1.0 },
+              "reverse_misleading_error_rate": {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMaximum": 0.20,
+                "description": "UX-GATE-05 误判为另一错误功能的反向误导率必须 < 20%，否则强制推翻重画！"
+              }
+            }
+          }
+        }
+      }
+    },
+    "accessibility_and_error_recovery_guardrails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "UX-GATE-06, UX-GATE-07 & UX-GATE-10 黄金默认项、反毒性 3E、容错后悔药与 XR/AI 护栏。",
+      "required": [
+        "colorblind_shape_and_hue_dual_channel",
+        "remappable_controls_coverage_ratio",
+        "one_click_reset_controls_to_default",
+        "subtitles_default_on",
+        "public_voip_default_off_opt_in",
+        "anti_toxicity_3e_engineering",
+        "destructive_action_hold_confirm_sec",
+        "shop_instant_full_refund_undo",
+        "low_friction_skill_respec",
+        "egocentric_rotating_minimap_default",
+        "cross_week_re_onboarding_contextual_hud",
+        "xr_and_ai_safety"
+      ],
+      "properties": {
+        "colorblind_shape_and_hue_dual_channel": { "type": "boolean", "const": true },
+        "remappable_controls_coverage_ratio": { "type": "number", "const": 1.0 },
+        "one_click_reset_controls_to_default": { "type": "boolean", "const": true },
+        "subtitles_default_on": { "type": "boolean", "const": true },
+        "public_voip_default_off_opt_in": { "type": "boolean", "const": true },
+        "anti_toxicity_3e_engineering": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["no_friendly_fire_in_coop", "no_teammate_door_blocking_collision", "shared_or_instanced_loot_no_kill_steal"],
+          "properties": {
+            "no_friendly_fire_in_coop": { "type": "boolean", "const": true },
+            "no_teammate_door_blocking_collision": { "type": "boolean", "const": true },
+            "shared_or_instanced_loot_no_kill_steal": { "type": "boolean", "const": true }
+          }
+        },
+        "destructive_action_hold_confirm_sec": { "type": "number", "minimum": 1.5 },
+        "shop_instant_full_refund_undo": { "type": "boolean", "const": true },
+        "low_friction_skill_respec": { "type": "boolean", "const": true },
+        "egocentric_rotating_minimap_default": { "type": "boolean", "const": true },
+        "cross_week_re_onboarding_contextual_hud": { "type": "boolean", "const": true },
+        "xr_and_ai_safety": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "vr_mode_enabled",
+            "vr_min_p1_fps",
+            "vr_rest_frame_enabled",
+            "vr_max_arm_elevation_hold_sec",
+            "player_facing_llm_jailbreak_rate",
+            "ai_substituted_for_human_gur"
+          ],
+          "properties": {
+            "vr_mode_enabled": { "type": "boolean" },
+            "vr_min_p1_fps": { "type": "number", "minimum": 90.0 },
+            "vr_rest_frame_enabled": { "type": "boolean", "const": true },
+            "vr_max_arm_elevation_hold_sec": { "type": "number", "minimum": 0.0, "maximum": 10.0 },
+            "player_facing_llm_jailbreak_rate": { "type": "number", "const": 0.0 },
+            "ai_substituted_for_human_gur": {
+              "type": "boolean",
+              "const": false,
+              "description": "UX-GATE-10 绝对严禁用 AI 虚拟玩家替代真实人类（含残障玩家）盲测。"
+            }
+          }
+        }
+      }
+    },
+    "ten_column_onboarding_plan": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Hodent Ch 13 [PAGE 206-210] 10 列 Onboarding Plan 编译表（UX-GATE-08）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "col01_what_mechanic",
+          "col02_category",
+          "col03_priority_0_to_3",
+          "col04_when_target_minute",
+          "col05_tutorial_order",
+          "col06_difficulty",
+          "col07_player_why_and_lock_before_key",
+          "col08_how_teaching_modality",
+          "col09_narrative_wrapper",
+          "col10_ux_playtest_feedback",
+          "tutorial_order_locked_before_narrative_wrapper",
+          "adjacent_previous_node_is_difficult"
+        ],
+        "properties": {
+          "col01_what_mechanic": { "type": "string", "minLength": 3 },
+          "col02_category": {
+            "type": "string",
+            "enum": ["LOCOMOTION_3CS", "COMBAT", "CRAFTING_ECONOMY", "BUILDING_INTERACTION", "UI_META"]
+          },
+          "col03_priority_0_to_3": { "type": "integer", "enum": [0, 1, 2, 3] },
+          "col04_when_target_minute": { "type": "number", "minimum": 0.0 },
+          "col05_tutorial_order": { "type": "number", "minimum": 1.0 },
+          "col06_difficulty": {
+            "type": "string",
+            "enum": ["SIMPLE", "MODERATE", "DIFFICULT"]
+          },
+          "col07_player_why_and_lock_before_key": {
+            "type": "string",
+            "minLength": 15,
+            "description": "站在玩家主观视角当刻为何急需该能力（先展示锁/痛点，再给钥匙）。"
+          },
+          "col08_how_teaching_modality": {
+            "type": "string",
+            "enum": [
+              "TIER3_CONTEXTUAL_MEANINGFUL_LEARNING_BY_DOING_ZERO_DEATH",
+              "PASSIVE_DYNAMIC_PROMPT_ON_HESITATION"
+            ]
+          },
+          "col09_narrative_wrapper": { "type": "string", "minLength": 5 },
+          "col10_ux_playtest_feedback": { "type": "string", "minLength": 5 },
+          "tutorial_order_locked_before_narrative_wrapper": {
+            "type": "boolean",
+            "const": true,
+            "description": "UX-GATE-08 硬约束：严禁在排定教学顺序与玩家 WHY 之前先写死新手关叙事包装！"
+          },
+          "adjacent_previous_node_is_difficult": { "type": "boolean" }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "adjacent_previous_node_is_difficult": { "const": true } },
+              "required": ["adjacent_previous_node_is_difficult"]
+            },
+            "then": {
+              "properties": {
+                "col06_difficulty": { "enum": ["SIMPLE", "MODERATE"] }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

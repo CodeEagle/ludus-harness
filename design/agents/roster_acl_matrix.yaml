@@ -1,0 +1,344 @@
+# ==============================================================================
+# LUDUS-HARNESS: Multi-Agent Epistemic Rings & Access Control Matrix (ACL)
+# Specification Version: 1.0.0-airgapped
+# Grounding: Lemarchand (2021), Hodent (2026), Sylvester (2013), Schell (2020),
+#            Anthropy & Clark (2014), Kramarzewski (2023), Swink (2009),
+#            Cooper (2021), Williams (2001), Gilland (2009), Block (2020),
+#            Stevens & Raybould (2011), Marks (2017)
+# ==============================================================================
+
+harness_id: "LUDUS-HARNESS"
+version: "1.0.0"
+
+epistemic_rings:
+  RING_0_SOVEREIGN_GOVERNANCE:
+    purpose: "宏观愿景锚定、依赖栈不确定性门控、Intent-Down/Summary-Up 分布式权威调度与离散工时燃尽裁剪"
+    anti_curse_of_knowledge_isolation: "禁止下发微操实现步骤（防 Arrogation / Swoop-and-Poop），禁止绕过人类主权委员会强闯 Kill-Gate"
+  RING_1_CONSTRUCTIVE_PRODUCTION:
+    purpose: "遵循同心圆顺序（Primary 3Cs -> Secondary -> Tertiary）与乱序四分法（Act2A -> Act1 -> Act3 -> Act2B）生产机制、关卡、手感与视听资产"
+    anti_curse_of_knowledge_isolation: "无权自行放行任何门禁；Bug 状态最高仅限写至 Claim_fixed（严禁写 Fixed/Closed）；严禁访问盲审未脱敏提示词或篡改遥测探针"
+  RING_2_COGNITIVE_ETHICAL_GUARDRAIL:
+    purpose: "编码前强制签发全状态—可供性枚举、编译工作记忆组块预算（<=3）、10 列 Onboarding 与善意伦理（反八大暗黑模式）前置护栏"
+    anti_curse_of_knowledge_isolation: "独立于产量排期压力之外，对工作记忆超载、无障碍违约与掠夺性变现拥有一票否决权"
+  RING_3_ZERO_SPOILER_PEER_DIAGNOSTIC:
+    purpose: "Pixar Braintrust 零行政命令权同行盲审 + Schell 116 透镜全息质询"
+    anti_curse_of_knowledge_isolation: "物理隔离于 Ring 1 代码注释与设计自辩词之外，仅消费打包独立 Build 的画面/音频/输入录屏与目标受众契约，只做感官诊断不开强制药方"
+  RING_4_DETERMINISTIC_QA_AND_GUR_SOVEREIGNTY:
+    purpose: "执行 42 道多模态验证探针、维护 17 列 11 态 Bug 库（独占 Fixed/Fix_failed/Reopened 裁决权）、组织真人 Kleenex 盲测与 What/Where×Why 三级分诊"
+    anti_curse_of_knowledge_isolation: "严禁脑补玩家意图；严禁用 AI 虚拟玩家替代真人（含残障玩家）盲测；严格执行 1.Bug -> 2.Content/Clarity -> 3.Design 修复路由"
+
+human_in_the_loop_sovereignty:
+  role_id: "HUMAN_SOVEREIGN_BOARD"
+  exclusive_authorities:
+    - "S1_PREPRODUCTION_GREENLIGHT_OR_KILL_GATE"
+    - "BUG_STATUS_CLOSED_WONT_FIX_OR_CANT_FIX"
+    - "UX_GATE_09_BENEVOLENCE_AND_MINOR_PROTECTION_FINAL_SIGNOFF"
+    - "LOAD_BEARING_NARRATIVE_OR_PILLAR_CUT_APPROVAL"
+    - "REAL_KLEENEX_AND_ACCESSIBILITY_HUMAN_PLAYTEST_PARTICIPATION"
+
+postproduction_wave_freeze_policy:
+  # Lemarchand Ch 32 [PAGE 278-283]: S4 占总周期 >= 20%, 50% 中点彻底锁死打磨, 三波次阶梯回收写权限
+  s4_midpoint_polish_cutoff_pct: 50
+  waves:
+    WAVE_1_CONTENT_FREEZE:
+      revokes_write_from: ["AUDIOVISUAL_DIRECTOR"]
+      exception_note: "音频终混在视觉与关卡几何冻结后的错峰收尾窗口完成母带签收后即刻锁死（AUD-GATE-02）"
+    WAVE_2_DESIGN_AND_SCRIPT_FREEZE:
+      revokes_write_from: ["MECHANICS_ECONOMY_ARCHITECT", "WORLD_LEVEL_CHOREOGRAPHER"]
+      single_variable_balance_lock: true
+    WAVE_3_CODE_AND_RC_SOAK:
+      active_agents: ["FEEL_3CS_COMBAT_ENGINEER", "QA_TELEMETRY_GATEKEEPER"]
+      rc_code_change_resets_soak_timer_to_zero: true
+
+agents:
+  - agent_id: "ORCHESTRATOR_DIRECTOR"
+    prompt_file: "design/agents/01_orchestrator_director.md"
+    epistemic_ring: "RING_0_SOVEREIGN_GOVERNANCE"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "design/04_MULTIMODAL_VERIFICATION_GATES.md"
+      - "artifacts/contracts/**/*.json"
+      - "artifacts/reports/**/*.json"
+      - "artifacts/reports/**/*.md"
+      - "artifacts/schedule/**/*.json"
+    writable_globs:
+      - "artifacts/contracts/project_goals_and_pillars.json"
+      - "artifacts/contracts/dependency_stack_and_liquid_backlog.json"
+      - "artifacts/contracts/unified_macro_cognitive_chart.json"
+      - "artifacts/packets/intent_down_*.json"
+      - "artifacts/schedule/burndown_ledger.json"
+    forbidden_globs:
+      - "src/**"
+      - "assets/**"
+      - "artifacts/qa/bug_database.json"
+      - "artifacts/gur/raw_observer_logs/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_DIRECT_CODE_OR_ASSET_GENERATION (Anti-Arrogation)"
+      - "FORBID_ADDING_MACRO_ROW_AFTER_S1_WITHOUT_EQUAL_STRIKETHROUGH_CUT"
+      - "FORBID_APPROVING_NEW_FEATURES_AFTER_S2_ALPHA"
+      - "FORBID_SCHEDULING_WEEKLY_HOURS_GT_50_CRUNCH_CLIFF"
+      - "FORBID_TASK_ESTIMATE_NOT_IN_1_2_4_8_HOURS"
+      - "FORBID_BYPASSING_HUMAN_KILL_GATE_OR_ETHICS_SIGNOFF"
+    upstream_schemas:
+      - "intent_and_summary_packet.schema.json"
+      - "qa_bug_and_gur_diagnostic_ticket.schema.json"
+    downstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+      - "dependency_stack_and_liquid_backlog.schema.json"
+      - "unified_macro_cognitive_chart.schema.json"
+      - "intent_and_summary_packet.schema.json"
+
+  - agent_id: "MECHANICS_ECONOMY_ARCHITECT"
+    prompt_file: "design/agents/02_mechanics_economy_architect.md"
+    epistemic_ring: "RING_1_CONSTRUCTIVE_PRODUCTION"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "artifacts/contracts/project_goals_and_pillars.json"
+      - "artifacts/contracts/dependency_stack_and_liquid_backlog.json"
+      - "artifacts/contracts/unified_macro_cognitive_chart.json"
+      - "artifacts/contracts/state_affordance_*.json"
+      - "artifacts/packets/intent_down_mechanics_*.json"
+      - "artifacts/qa/diagnostic_tickets_*.json"
+    writable_globs:
+      - "artifacts/contracts/verb_object_scene_graph.json"
+      - "artifacts/contracts/layered_balance_and_economy.json"
+      - "src/systems/**"
+      - "data/balance/**"
+      - "artifacts/packets/summary_up_mechanics_*.json"
+      - "artifacts/qa/claim_fixed_mechanics_*.json"
+    forbidden_globs:
+      - "artifacts/locks/gym_metrics.lock.json"
+      - "artifacts/gur/raw_surveys/**"
+      - "verifiers/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_BUG_STATUS_TRANSITION_TO_FIXED_OR_CLOSED (Max allowed: Claim fixed)"
+      - "FORBID_HARDCODED_NUMBERS_IN_LIVING_GDD_PROSE"
+      - "FORBID_MANUAL_CELL_EDITS_IN_TIER5_TROOP_LEVEL_TABLE"
+      - "FORBID_MUTATING_LOCKED_IDENTITY_KNOBS"
+      - "FORBID_MULTI_VARIABLE_BALANCE_COMMIT_IN_S4_POSTPROD"
+      - "FORBID_DARK_PATTERNS_OR_KOMPU_GACHA"
+    upstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+      - "intent_and_summary_packet.schema.json"
+      - "state_affordance_and_onboarding.schema.json"
+      - "qa_bug_and_gur_diagnostic_ticket.schema.json"
+    downstream_schemas:
+      - "verb_object_scene_graph.schema.json"
+      - "layered_balance_and_economy.schema.json"
+      - "intent_and_summary_packet.schema.json"
+
+  - agent_id: "WORLD_LEVEL_CHOREOGRAPHER"
+    prompt_file: "design/agents/03_world_level_choreographer.md"
+    epistemic_ring: "RING_1_CONSTRUCTIVE_PRODUCTION"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "artifacts/locks/gym_metrics.lock.json"
+      - "artifacts/contracts/unified_macro_cognitive_chart.json"
+      - "artifacts/contracts/verb_object_scene_graph.json"
+      - "artifacts/contracts/state_affordance_*.json"
+      - "artifacts/contracts/visual_and_audio_spotting.json"
+      - "artifacts/packets/intent_down_level_*.json"
+      - "artifacts/qa/diagnostic_tickets_*.json"
+    writable_globs:
+      - "artifacts/contracts/verb_object_scene_graph.json"
+      - "scenes/levels/**"
+      - "scenes/gyms/**"
+      - "src/level_scripts/**"
+      - "artifacts/packets/summary_up_level_*.json"
+      - "artifacts/qa/claim_fixed_level_*.json"
+    forbidden_globs:
+      - "artifacts/locks/gym_metrics.lock.json"
+      - "src/3cs/**"
+      - "verifiers/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_BUILDING_ACT1_TUTORIAL_BEFORE_ACT2A_CORE_LOOP_LOCKED"
+      - "FORBID_ENGINE_DEFAULT_SKYBOX_OR_BLUE_CAMERA_CLEAR"
+      - "FORBID_TEMP_NAMING_PREFIX_OR_CENTER_PIVOT_CRASHING_STUBS"
+      - "FORBID_CAMERA_CONTROL_HIJACK_FOR_WAYFINDING"
+      - "FORBID_CHECKPOINT_BEFORE_UNSKIPPABLE_CUTSCENE"
+      - "FORBID_BUG_STATUS_TRANSITION_TO_FIXED_OR_CLOSED"
+    upstream_schemas:
+      - "unified_macro_cognitive_chart.schema.json"
+      - "state_affordance_and_onboarding.schema.json"
+      - "feel_anim_vfx_contract.schema.json"
+      - "intent_and_summary_packet.schema.json"
+    downstream_schemas:
+      - "verb_object_scene_graph.schema.json"
+      - "intent_and_summary_packet.schema.json"
+
+  - agent_id: "FEEL_3CS_COMBAT_ENGINEER"
+    prompt_file: "design/agents/04_feel_3cs_combat_engineer.md"
+    epistemic_ring: "RING_1_CONSTRUCTIVE_PRODUCTION"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "artifacts/contracts/project_goals_and_pillars.json"
+      - "artifacts/contracts/state_affordance_*.json"
+      - "artifacts/packets/intent_down_feel_*.json"
+      - "artifacts/qa/diagnostic_tickets_*.json"
+    writable_globs:
+      - "artifacts/contracts/feel_anim_vfx_contract.json"
+      - "artifacts/locks/gym_metrics.lock.json" # S1 锁死后自动降级为只读
+      - "src/3cs/**"
+      - "src/combat/**"
+      - "assets/animations/**"
+      - "assets/vfx/**"
+      - "artifacts/packets/summary_up_feel_*.json"
+      - "artifacts/qa/claim_fixed_feel_*.json"
+    forbidden_globs:
+      - "verifiers/**"
+      - "artifacts/gur/raw_surveys/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_MUTATING_GYM_METRICS_LOCK_AFTER_S1_SLICE_SIGNOFF"
+      - "FORBID_PARENTING_GAMEPLAY_CAMERA_TO_ANIMATED_SKELETON_BONE"
+      - "FORBID_POSITIONAL_CAMERA_SHAKE_SHIFTING_CENTER_RETICLE_RAY"
+      - "FORBID_TRIGGERING_HITSTOP_ON_WHIFF_MISS"
+      - "FORBID_MIRROR_SYMMETRIC_VFX_OR_GT_100MS_CORE_OCCLUSION"
+      - "FORBID_BUG_STATUS_TRANSITION_TO_FIXED_OR_CLOSED"
+    upstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+      - "state_affordance_and_onboarding.schema.json"
+      - "intent_and_summary_packet.schema.json"
+      - "qa_bug_and_gur_diagnostic_ticket.schema.json"
+    downstream_schemas:
+      - "feel_anim_vfx_contract.schema.json"
+      - "intent_and_summary_packet.schema.json"
+
+  - agent_id: "AUDIOVISUAL_DIRECTOR"
+    prompt_file: "design/agents/05_audiovisual_director.md"
+    epistemic_ring: "RING_1_CONSTRUCTIVE_PRODUCTION"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "artifacts/contracts/project_goals_and_pillars.json"
+      - "artifacts/contracts/unified_macro_cognitive_chart.json"
+      - "artifacts/contracts/feel_anim_vfx_contract.json"
+      - "artifacts/packets/intent_down_av_*.json"
+      - "artifacts/qa/diagnostic_tickets_*.json"
+    writable_globs:
+      - "artifacts/contracts/visual_and_audio_spotting.json"
+      - "assets/materials/**"
+      - "assets/lighting/**"
+      - "assets/audio/**"
+      - "data/audio_mix/**"
+      - "artifacts/packets/summary_up_av_*.json"
+      - "artifacts/qa/claim_fixed_av_*.json"
+    forbidden_globs:
+      - "src/systems/**"
+      - "src/3cs/**"
+      - "verifiers/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_COMMERCIAL_TEMP_TRACKS (Spoken-word / TTS / Original Palette Stubs ONLY)"
+      - "FORBID_WHITESPACE_IN_AUDIO_OR_VISUAL_ASSET_FILENAMES"
+      - "FORBID_STEREO_ON_3D_SPATIALIZED_POINT_SOURCES"
+      - "FORBID_GAMEPLAY_EXCLUSIVE_CUES_IN_LFE_SUBWOOFER_CHANNEL"
+      - "FORBID_MORE_THAN_4_DYNAMIC_VISUAL_AXES"
+      - "FORBID_LOCKING_FINAL_AUDIO_MIX_BEFORE_VISUAL_GEOMETRY_FREEZE"
+      - "FORBID_BUG_STATUS_TRANSITION_TO_FIXED_OR_CLOSED"
+    upstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+      - "unified_macro_cognitive_chart.schema.json"
+      - "feel_anim_vfx_contract.schema.json"
+      - "intent_and_summary_packet.schema.json"
+    downstream_schemas:
+      - "visual_and_audio_spotting.schema.json"
+      - "intent_and_summary_packet.schema.json"
+
+  - agent_id: "COGNITIVE_UX_ETHICS_AUDITOR"
+    prompt_file: "design/agents/06_cognitive_ux_ethics_auditor.md"
+    epistemic_ring: "RING_2_COGNITIVE_ETHICAL_GUARDRAIL"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "design/04_MULTIMODAL_VERIFICATION_GATES.md"
+      - "artifacts/contracts/**/*.json"
+      - "scenes/**"
+      - "data/**"
+      - "artifacts/gur/**/*.json"
+    writable_globs:
+      - "artifacts/contracts/state_affordance_and_onboarding.json"
+      - "artifacts/contracts/state_affordance_*.json"
+      - "artifacts/reports/ux_ethics_audit_*.json"
+      - "artifacts/reports/ux_ethics_audit_*.md"
+    forbidden_globs:
+      - "src/**"
+      - "assets/**"
+      - "artifacts/schedule/burndown_ledger.json"
+    forbidden_tools_and_transitions:
+      - "FORBID_APPROVING_WM_CHUNK_COUNT_GT_3_OR_HIGH_COMBAT_GT_2"
+      - "FORBID_APPROVING_CONSECUTIVE_DIFFICULT_TUTORIAL_NODES"
+      - "FORBID_APPROVING_NARRATIVE_WRAPPER_BEFORE_TUTORIAL_ORDER_AND_WHY"
+      - "FORBID_WAIVING_ANY_OF_THE_8_DARK_PATTERNS_OR_VR_90FPS_SAFETY"
+      - "FORBID_SUBSTITUTING_AI_PERSONAS_FOR_REAL_DISABLED_HUMAN_TESTERS"
+    upstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+      - "unified_macro_cognitive_chart.schema.json"
+      - "layered_balance_and_economy.schema.json"
+    downstream_schemas:
+      - "state_affordance_and_onboarding.schema.json"
+      - "qa_bug_and_gur_diagnostic_ticket.schema.json"
+
+  - agent_id: "BRAINTRUST_PEER_CRITIC"
+    prompt_file: "design/agents/07_braintrust_peer_critic.md"
+    epistemic_ring: "RING_3_ZERO_SPOILER_PEER_DIAGNOSTIC"
+    readable_globs:
+      - "design/schemas/project_goals_and_pillars.schema.json"
+      - "design/04_MULTIMODAL_VERIFICATION_GATES.md"
+      - "artifacts/contracts/project_goals_and_pillars.json"
+      - "builds/standalone_executables/**"
+      - "artifacts/captures/gameplay_video_audio_traces/**"
+    writable_globs:
+      - "artifacts/reports/braintrust_diagnostic_round_*.md"
+      - "artifacts/reports/braintrust_lens_audit_*.json"
+    forbidden_globs:
+      - "src/**"
+      - "assets/**"
+      - "artifacts/packets/intent_down_*.json" # 物理隔离内部设计自辩词，防确认偏误与知识诅咒污染
+      - "artifacts/contracts/unified_macro_cognitive_chart.json"
+      - "artifacts/schedule/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_ISSUING_MANDATORY_PRESCRIPTIVE_DESIGN_ORDERS (Zero Administrative Authority)"
+      - "FORBID_PROPOSING_NEW_FEATURES_AFTER_S2_ALPHA"
+      - "FORBID_PROPOSING_NEW_CONTENT_OR_STRUCTURAL_REWRITES_AFTER_S3_BETA"
+      - "FORBID_VAGUE_EMOTIONAL_VENTING_WITHOUT_SCREEN_SPEAKER_CONTROLLER_TIMESTAMP"
+    upstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+    downstream_schemas:
+      - "intent_and_summary_packet.schema.json"
+
+  - agent_id: "QA_TELEMETRY_GATEKEEPER"
+    prompt_file: "design/agents/08_qa_telemetry_gatekeeper.md"
+    epistemic_ring: "RING_4_DETERMINISTIC_QA_AND_GUR_SOVEREIGNTY"
+    readable_globs:
+      - "design/schemas/*.schema.json"
+      - "design/04_MULTIMODAL_VERIFICATION_GATES.md"
+      - "artifacts/**"
+      - "builds/standalone_executables/**"
+      - "src/**"
+      - "assets/**"
+      - "scenes/**"
+      - "data/**"
+    writable_globs:
+      - "artifacts/qa/bug_database.json"
+      - "artifacts/qa/diagnostic_tickets_*.json"
+      - "artifacts/gur/**"
+      - "artifacts/reports/gate_verdict_*.json"
+    forbidden_globs:
+      - "src/**"
+      - "assets/**"
+      - "scenes/**"
+      - "data/**"
+    forbidden_tools_and_transitions:
+      - "FORBID_TESTING_IN_EDITOR_PIE_FOR_OFFICIAL_BUG_OR_SOAK_SIGNOFF (Standalone Builds ONLY)"
+      - "FORBID_SUBJECTIVE_INTENT_MIND_READING_IN_GUR_BEHAVIOR_LOGS"
+      - "FORBID_TALKING_TO_PLAYTESTERS_BEFORE_LIKERT_SURVEY_COMPLETED"
+      - "FORBID_ROUTING_TO_STEP3_DESIGN_NERF_BEFORE_EXCLUDING_STEP1_BUG_AND_STEP2_CLARITY"
+      - "FORBID_CLOSING_WONT_OR_CANT_FIX_WITHOUT_HUMAN_SOVEREIGN_SIGNATURE"
+      - "FORBID_PASSING_S5_RC_WITHOUT_RESETTING_48_72H_SOAK_CLOCK_ON_1_LINE_DIFF"
+    upstream_schemas:
+      - "project_goals_and_pillars.schema.json"
+      - "unified_macro_cognitive_chart.schema.json"
+      - "verb_object_scene_graph.schema.json"
+      - "state_affordance_and_onboarding.schema.json"
+      - "layered_balance_and_economy.schema.json"
+      - "feel_anim_vfx_contract.schema.json"
+      - "visual_and_audio_spotting.schema.json"
+    downstream_schemas:
+      - "qa_bug_and_gur_diagnostic_ticket.schema.json"

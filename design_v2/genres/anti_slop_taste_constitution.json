@@ -1,0 +1,42 @@
+{
+  "schema": "ludus.anti_slop_taste_constitution.v5.0",
+  "priority_doctrine": "Single-Medium Visual Cohesion, Editorial Palette Restraint & North-Star Art Direction First (90% core weight); Ultra-Minimal Frameless Diegetic UI Secondary (<= 6% viewport footprint, 10% weight).",
+  "single_medium_tracks": {
+    "layout_guided_painted": {
+      "benchmarks": ["Kingdom Rush: Vengeance", "Ori and the Will of the Wisps", "Hollow Knight", "Hades"],
+      "rule": "Paint the ENTIRE playable map (roads, clearings, bridges, gates, shadows) as ONE seamless layout-guided artwork. NEVER draw Canvas2D vector roads, black oval build-pad buttons, or procedural buildings on top of a painted backdrop. Match entity line weight, ambient light tint, and unified directional cast shadows to the North-Star Style Frame."
+    },
+    "pure_stylized_25d_procedural": {
+      "benchmarks": ["Thronefall", "Bad North", "Monument Valley", "Dorfromantik", "Mini Motorways"],
+      "rule": "Zero AI raster sticker compositing. Commit 100% to cohesive stylized 2.5D isometric/low-poly/flat-shaded rendering with real directional sunlight, long soft cast shadows, curated 4-5 swatch editorial palette, and calm atmospheric water/foliage motion."
+    },
+    "integer_grid_pixel": {
+      "benchmarks": ["Into the Breach", "Celeste", "Sea of Stars"],
+      "rule": "Strict 1:1 integer pixel grid (`imageSmoothingEnabled = false`) across terrain, sprites, cast shadows, VFX, and bitmap typography. Forbid smooth vector lines, blurry Gaussian gradients, or mismatched texel densities."
+    }
+  },
+  "editorial_art_direction_pillars": {
+    "north_star_style_frame_first": "Before producing individual assets or renderer code, generate and verify ONE complete mock in-game Style Frame (`audit/north_star_style_frame.png`) locking camera angle, lighting, negative space, 60-30-10 palette, and minimal UI.",
+    "palette_60_30_10_restraint": "60% calm low-chroma ground/negative space (>= 35% quiet uncluttered area), 30% cohesive architectural/environmental structure sharing the ground light temperature, 10% intentional focal accents (strictly 1-2 distinct focal hues; forbid 7+ screaming rainbow colors).",
+    "camera_pitch_honesty": "Top-down tactical genres (tower_defense, tactics, shmup) MUST lock camera_pitch_deg >= 50 (full diorama ground/water frame, 0% distant sky/mountain horizon strip so ground units never float in sky).",
+    "unified_sun_shadow_and_ambient_tint": "Every grounded structure and unit casts a directional shadow along the SAME `sun_shadow_angle_deg` (not just a generic oval sticker beneath feet) and receives subtle ambient bounce tint from the terrain.",
+    "frameless_minimal_hud": "Eliminate boxy dark-navy/black CSS HUD cards with thin gold/cyan borders and chamfered `clip-path` polygons. Use frameless floating icons + crisp numbers with soft drop shadows or subtle organic accents occupying <= 6% of viewport area."
+  },
+  "hard_negative_bans": [
+    "FRANKEN_VECTOR_OVERLAY: Never draw flat Canvas2D roads, thick beige stroke paths, identical dark oval (+) build-pad buttons, or fillRect buildings on top of a hand-painted raster backdrop.",
+    "HORIZON_PERSPECTIVE_BREAK: Never put a distant sky/mountain horizon in a top-down tactical map where gameplay pads or towers end up floating over distant cliffs or sky.",
+    "STICKER_PASTE_DETACHMENT: Never paste isolated thick-outlined comic stickers onto a moody landscape without matching line weight, ambient color tint, and unified directional cast shadows.",
+    "RAINBOW_PALETTE_CHAOS: Never mix 7+ unrelated saturated hues simultaneously across towers, enemies, terrain, and neon VFX.",
+    "AI_BOX_HUD_SLOP: Never use generic dark-navy/charcoal rectangular CSS boxes with 1-2px gold/cyan borders and chamfered clip-path corners (`polygon(...)`) as default game UI.",
+    "UNFRAMED_CANVAS_HP_BAR: Never draw raw naked single-color fillRect HP strips.",
+    "RADIAL_GLOW_CLIPPING: Never blow out character silhouettes into flat RGB(255,255,255) circles.",
+    "WALLPAPER_TILE_REPEAT: Never tile identical square bricks mechanically without organic variation.",
+    "VIEWPORT_BLACK_SEAM: Never leave uncovered black pillarbox seams along viewport edges.",
+    "SAAS_PILL_CHROME: Never use rounded-full web SaaS pill buttons or backdrop-blur dashboard cards."
+  ],
+  "minimal_diegetic_hud_patterns": {
+    "floating_editorial_glyphs": "Frameless minimal icon + tabular numeral floating directly over quiet corner space with soft grounded shadow (`text-shadow: 0 2px 6px rgba(0,0,0,0.45)`), zero background box, zero border.",
+    "handcrafted_wax_or_wood_seal": "Single organic circular stamp or subtle parchment ribbon strictly for primary wave/action triggers, matching the world's brush medium.",
+    "world_space_radial_ring": "Ultra-light translucent hairline range ring + crisp floating icon medallions with zero heavy rectangular tooltips."
+  }
+}

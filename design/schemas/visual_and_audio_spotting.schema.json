@@ -1,0 +1,480 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/visual_and_audio_spotting.schema.json",
+  "title": "VisualAndAudioSpottingContract",
+  "description": "LUDUS-HARNESS Bruce Block 26 维视觉结构与镜头引流（VIS-GATE-01..06）× 互动音频 Spotting、单文件四步母带、反重复组合爆炸 SoundCue、动态混音快照栈与三极端 AI Bot 验证契约（AUD-GATE-01..10 & CM-01..04）（溯源：Block 3e, Stevens & Raybould, Marks 3e）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "single_final_authority",
+    "cross_modal_couplings_cm01_to_cm04",
+    "visual_structure_26d_spec",
+    "audio_spotting_and_pipeline_governance",
+    "audio_assets_mastering_ledger",
+    "non_repetitive_soundcues_and_weapons",
+    "spatial_acoustics_and_interactive_mix",
+    "adaptive_music_and_bot_verification"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "single_final_authority": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]+$",
+      "description": "Marks [PAGE 168, 201] 唯一最终视听签收权威，杜绝委员会多头矛盾指令。"
+    },
+    "cross_modal_couplings_cm01_to_cm04": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cm01_tonal_non_coincidence_triggers_subjective_audition",
+        "cm02_bidirectional_music_as_input_climax_hold",
+        "cm03_directorial_beat_pre_duck_and_stinger",
+        "cm04_multi_material_surfaces_prevent_footstep_madness"
+      ],
+      "properties": {
+        "cm01_tonal_non_coincidence_triggers_subjective_audition": { "type": "boolean", "const": true },
+        "cm02_bidirectional_music_as_input_climax_hold": { "type": "boolean", "const": true },
+        "cm03_directorial_beat_pre_duck_and_stinger": { "type": "boolean", "const": true },
+        "cm04_multi_material_surfaces_prevent_footstep_madness": { "type": "boolean", "const": true }
+      }
+    },
+    "visual_structure_26d_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "VIS-GATE-01..06 Bruce Block 26 维视觉控制体系（21-23 常数 + 2-4 动态主轴）。",
+      "required": [
+        "emotional_point_of_view",
+        "locked_constants_count",
+        "dynamic_axes_count",
+        "intensity_vs_contrast_spearman_rho",
+        "premature_non_climax_peak_exhausted",
+        "max_silhouette_blackout_confusion_score",
+        "sequence_visual_beats"
+      ],
+      "properties": {
+        "emotional_point_of_view": { "type": "string", "minLength": 10 },
+        "locked_constants_count": {
+          "type": "integer",
+          "minimum": 21,
+          "maximum": 23,
+          "description": "VIS-GATE-01 Don't Go Crazy 铁律：25 项视觉变量中锁定 21-23 项为风格常数。"
+        },
+        "dynamic_axes_count": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 4
+        },
+        "intensity_vs_contrast_spearman_rho": {
+          "type": "number",
+          "minimum": 0.85,
+          "maximum": 1.0,
+          "description": "VIS-GATE-01 动态视觉对比度与冲突强度曲线秩相关系数 >= 0.85。"
+        },
+        "premature_non_climax_peak_exhausted": { "type": "boolean", "const": false },
+        "max_silhouette_blackout_confusion_score": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.85,
+          "description": "VIS-GATE-05 纯黑剪影测试异质实体最大形状混淆度 <= 0.85。"
+        },
+        "sequence_visual_beats": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "macro_sequence_ref",
+              "space_mode",
+              "vanishing_points_in_focus",
+              "frontal_planes_count",
+              "known_scale_human_in_ambiguous_space",
+              "stationary_horizon_lines_in_open_space",
+              "digital_squint_motif_delta_y",
+              "is_tonal_affinity_segment",
+              "measured_gray_scale_span",
+              "brightest_roi_lands_on_primary_subject",
+              "color_script_3d_coordinates",
+              "forbidden_hues",
+              "measured_forbidden_hue_pixel_ratio",
+              "saturated_yellow_on_background_clutter",
+              "fast_cut_under_1_2s_quadrant_jumps",
+              "split_screen_simultaneous_unique_foci",
+              "is_directorial_beat_transition",
+              "flipped_visual_components_count"
+            ],
+            "properties": {
+              "macro_sequence_ref": { "type": "string", "pattern": "^SEQ_[A-Z0-9_]+$" },
+              "space_mode": {
+                "type": "string",
+                "enum": ["FLAT_SPACE", "LIMITED_SPACE", "DEEP_SPACE", "AMBIGUOUS_SPACE", "OPEN_SPACE"]
+              },
+              "vanishing_points_in_focus": { "type": "integer", "minimum": 0, "maximum": 3 },
+              "frontal_planes_count": { "type": "integer", "minimum": 1, "maximum": 3 },
+              "known_scale_human_in_ambiguous_space": { "type": "boolean", "const": false },
+              "stationary_horizon_lines_in_open_space": { "type": "integer", "const": 0 },
+              "digital_squint_motif_delta_y": {
+                "type": "number",
+                "minimum": 0.12,
+                "maximum": 1.0
+              },
+              "is_tonal_affinity_segment": { "type": "boolean" },
+              "measured_gray_scale_span": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              "brightest_roi_lands_on_primary_subject": { "type": "boolean", "const": true },
+              "color_script_3d_coordinates": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["primary_hue_8base", "brightness_0_to_1", "saturation_0_to_1"],
+                "properties": {
+                  "primary_hue_8base": {
+                    "type": "string",
+                    "enum": ["RED", "ORANGE", "YELLOW", "GREEN", "CYAN", "BLUE", "VIOLET", "MAGENTA"]
+                  },
+                  "brightness_0_to_1": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                  "saturation_0_to_1": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+                }
+              },
+              "forbidden_hues": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["RED", "ORANGE", "YELLOW", "GREEN", "CYAN", "BLUE", "VIOLET", "MAGENTA"]
+                }
+              },
+              "measured_forbidden_hue_pixel_ratio": {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMaximum": 0.005
+              },
+              "saturated_yellow_on_background_clutter": { "type": "boolean", "const": false },
+              "fast_cut_under_1_2s_quadrant_jumps": { "type": "integer", "const": 0 },
+              "split_screen_simultaneous_unique_foci": { "type": "integer", "minimum": 0, "maximum": 1 },
+              "is_directorial_beat_transition": { "type": "boolean" },
+              "flipped_visual_components_count": { "type": "integer", "minimum": 0, "maximum": 7 }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "space_mode": { "const": "FLAT_SPACE" } },
+                  "required": ["space_mode"]
+                },
+                "then": {
+                  "properties": { "vanishing_points_in_focus": { "const": 0 } }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "space_mode": { "const": "LIMITED_SPACE" } },
+                  "required": ["space_mode"]
+                },
+                "then": {
+                  "properties": {
+                    "vanishing_points_in_focus": { "const": 0 },
+                    "frontal_planes_count": { "enum": [2, 3] }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "is_tonal_affinity_segment": { "const": true } },
+                  "required": ["is_tonal_affinity_segment"]
+                },
+                "then": {
+                  "properties": {
+                    "measured_gray_scale_span": { "maximum": 0.333 }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": { "is_directorial_beat_transition": { "const": true } },
+                  "required": ["is_directorial_beat_transition"]
+                },
+                "then": {
+                  "properties": {
+                    "flipped_visual_components_count": { "minimum": 1 }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "audio_spotting_and_pipeline_governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AUD-GATE-01, AUD-GATE-02 & AUD-GATE-04 音频预研账本、防 Temp Love 与错峰终混锁。",
+      "required": [
+        "placeholder_policy",
+        "commercial_temp_tracks_count",
+        "staggered_final_mix_after_visual_geometry_freeze",
+        "max_signature_musical_instruments",
+        "spreadsheet_row_sum_integrity_verified",
+        "resident_audio_ram_budget_mb",
+        "measured_resident_audio_ram_mb",
+        "downconversion_order",
+        "lfe_subwoofer_contains_exclusive_gameplay_cues",
+        "rear_surround_music_contains_dry_solo_instruments"
+      ],
+      "properties": {
+        "placeholder_policy": {
+          "type": "string",
+          "const": "SPOKEN_ACTION_WORDS_OR_TTS_OR_ORIGINAL_PALETTE_STUBS_ONLY"
+        },
+        "commercial_temp_tracks_count": { "type": "integer", "const": 0 },
+        "staggered_final_mix_after_visual_geometry_freeze": { "type": "boolean", "const": true },
+        "max_signature_musical_instruments": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "spreadsheet_row_sum_integrity_verified": { "type": "boolean", "const": true },
+        "resident_audio_ram_budget_mb": { "type": "number", "exclusiveMinimum": 0.0 },
+        "measured_resident_audio_ram_mb": { "type": "number", "minimum": 0.0 },
+        "downconversion_order": {
+          "type": "array",
+          "prefixItems": [
+            { "const": "1_STEREO_TO_MONO_FOR_3D_AND_VO" },
+            { "const": "2_ANTIALIASED_NYQUIST_RESAMPLE_PLUS_SHELF_EQ" },
+            { "const": "3_GAUSSIAN_DITHERED_8BIT_LAST_RESORT" }
+          ],
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "lfe_subwoofer_contains_exclusive_gameplay_cues": { "type": "boolean", "const": false },
+        "rear_surround_music_contains_dry_solo_instruments": { "type": "boolean", "const": false }
+      }
+    },
+    "audio_assets_mastering_ledger": {
+      "type": "array",
+      "minItems": 1,
+      "description": "AUD-GATE-01, AUD-GATE-03 & AUD-GATE-04 单文件四步波形母带、3D Mono 与三地 SHA-256 备份台账。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset_id",
+          "exact_filename_zero_spaces",
+          "stevens_18_category",
+          "spatialize_3d",
+          "channels",
+          "bit_depth",
+          "frame1_cinematic_sync",
+          "head_silence_ms",
+          "tail_silence_ms",
+          "abs_dc_offset",
+          "true_peak_dbfs",
+          "is_music_loop_with_decay_tail",
+          "has_first_play_and_looping_dual_versions",
+          "sha256_backup_replicas_count"
+        ],
+        "properties": {
+          "asset_id": { "type": "string", "pattern": "^AUD_[A-Z0-9_]+$" },
+          "exact_filename_zero_spaces": {
+            "type": "string",
+            "pattern": "^(?![Tt][Ee][Mm][Pp])[A-Za-z0-9_]+\\.(wav|ogg|xma|at9|hca)$"
+          },
+          "stevens_18_category": {
+            "type": "string",
+            "enum": [
+              "Air",
+              "Alarm",
+              "Ambience",
+              "Animal",
+              "Collisions_and_Destruction",
+              "Dialogue_and_Vocal",
+              "Electric_and_Electronic",
+              "Explosive",
+              "Feedback",
+              "Fire",
+              "Foley",
+              "Liquid",
+              "Mechanical",
+              "Movement",
+              "Music_Score",
+              "Spooky",
+              "Vehicle",
+              "Weapon",
+              "Weather"
+            ]
+          },
+          "spatialize_3d": { "type": "boolean" },
+          "channels": { "type": "integer", "enum": [1, 2, 6, 8] },
+          "bit_depth": { "type": "integer", "enum": [8, 16, 24] },
+          "gaussian_dither_applied_for_8bit": { "type": "boolean" },
+          "frame1_cinematic_sync": { "type": "boolean" },
+          "head_silence_ms": { "type": "number", "minimum": 0.0 },
+          "tail_silence_ms": { "type": "number", "minimum": 0.0 },
+          "abs_dc_offset": { "type": "number", "minimum": 0.0, "maximum": 0.001 },
+          "true_peak_dbfs": { "type": "number", "maximum": -0.01 },
+          "is_music_loop_with_decay_tail": { "type": "boolean" },
+          "has_first_play_and_looping_dual_versions": { "type": "boolean" },
+          "sha256_backup_replicas_count": { "type": "integer", "minimum": 3 }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "spatialize_3d": { "const": true } },
+              "required": ["spatialize_3d"]
+            },
+            "then": {
+              "properties": { "channels": { "const": 1 } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "frame1_cinematic_sync": { "const": false } },
+              "required": ["frame1_cinematic_sync"]
+            },
+            "then": {
+              "properties": {
+                "head_silence_ms": { "maximum": 5.0 },
+                "tail_silence_ms": { "maximum": 5.0 }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "is_music_loop_with_decay_tail": { "const": true } },
+              "required": ["is_music_loop_with_decay_tail"]
+            },
+            "then": {
+              "properties": { "has_first_play_and_looping_dual_versions": { "const": true } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "bit_depth": { "const": 8 } },
+              "required": ["bit_depth"]
+            },
+            "then": {
+              "required": ["gaussian_dither_applied_for_8bit"],
+              "properties": { "gaussian_dither_applied_for_8bit": { "const": true } }
+            }
+          }
+        ]
+      }
+    },
+    "non_repetitive_soundcues_and_weapons": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AUD-GATE-05 & AUD-GATE-06 反重复组合爆炸 SoundCue、高射速 Start+Loop+EndFire 与级联物理聚合。",
+      "required": [
+        "high_freq_action_cues",
+        "coherent_1_to_35ms_comb_filtering_overlaps",
+        "rapid_fire_weapons_gte_600rpm",
+        "physics_collision_0_3s_gt4_cluster_switch_enabled"
+      ],
+      "properties": {
+        "high_freq_action_cues": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cue_id", "is_symbolic_earcon", "combination_cardinality", "randomize_without_replacement", "distinctive_samples_downweighted"],
+            "properties": {
+              "cue_id": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+              "is_symbolic_earcon": { "type": "boolean" },
+              "combination_cardinality": { "type": "integer", "minimum": 1 },
+              "randomize_without_replacement": { "type": "boolean" },
+              "distinctive_samples_downweighted": { "type": "boolean" }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "is_symbolic_earcon": { "const": false } },
+                  "required": ["is_symbolic_earcon"]
+                },
+                "then": {
+                  "properties": {
+                    "combination_cardinality": { "minimum": 12 },
+                    "randomize_without_replacement": { "const": true },
+                    "distinctive_samples_downweighted": { "const": true }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "coherent_1_to_35ms_comb_filtering_overlaps": { "type": "integer", "const": 0 },
+        "rapid_fire_weapons_gte_600rpm": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["weapon_id", "rpm", "architecture", "measured_max_concurrent_voices", "low_ammo_25pct_layer_enabled"],
+            "properties": {
+              "weapon_id": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+              "rpm": { "type": "number", "minimum": 600.0 },
+              "architecture": { "type": "string", "const": "START_FIRE_PLUS_SEAMLESS_LOOP_PLUS_SPATIAL_END_TAIL" },
+              "measured_max_concurrent_voices": { "type": "integer", "minimum": 1, "maximum": 4 },
+              "low_ammo_25pct_layer_enabled": { "type": "boolean", "const": true }
+            }
+          }
+        },
+        "physics_collision_0_3s_gt4_cluster_switch_enabled": { "type": "boolean", "const": true }
+      }
+    },
+    "spatial_acoustics_and_interactive_mix": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AUD-GATE-07, AUD-GATE-08 & AUD-GATE-09 零死寂 Room Tone、三态遮挡、六级裁剪、频谱陷波闪避与四层 LIFO 快照栈。",
+      "required": [
+        "unintended_dead_air_zones_count",
+        "occlusion_obstruction_exclusion_modeled",
+        "unoccluded_wall_bleed_bugs_count",
+        "cutscene_camera_cut_max_pan_jump_db",
+        "mission_dialogue_dropped_voices",
+        "player_weapons_dropped_voices",
+        "combat_vo_500_4000hz_spectral_notch_snr_db",
+        "four_layer_lifo_snapshot_stack_restore_verified"
+      ],
+      "properties": {
+        "unintended_dead_air_zones_count": { "type": "integer", "const": 0 },
+        "occlusion_obstruction_exclusion_modeled": { "type": "boolean", "const": true },
+        "unoccluded_wall_bleed_bugs_count": { "type": "integer", "const": 0 },
+        "cutscene_camera_cut_max_pan_jump_db": {
+          "type": "number",
+          "minimum": 0.0,
+          "exclusiveMaximum": 1.5
+        },
+        "mission_dialogue_dropped_voices": { "type": "integer", "const": 0 },
+        "player_weapons_dropped_voices": { "type": "integer", "const": 0 },
+        "combat_vo_500_4000hz_spectral_notch_snr_db": {
+          "type": "number",
+          "minimum": 6.0
+        },
+        "four_layer_lifo_snapshot_stack_restore_verified": { "type": "boolean", "const": true }
+      }
+    },
+    "adaptive_music_and_bot_verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AUD-GATE-10 三极端 AI Bot + 300x 读档拍点零漂移（<5ms）与跨批次 LUFS / Mono 下混 / 小喇叭仿真。",
+      "required": [
+        "clock_resync_interval_beats",
+        "creeper_15m_bored_fadeout_passed",
+        "blazer_3m_max_beat_quantization_error_ms",
+        "completist_300x_reload_leaked_streams",
+        "intra_class_lufs_std_dev",
+        "mono_folddown_max_phase_cancel_loss_db",
+        "tiny_speaker_300_5khz_zero_clip_and_audible"
+      ],
+      "properties": {
+        "clock_resync_interval_beats": { "type": "integer", "minimum": 4, "maximum": 16 },
+        "creeper_15m_bored_fadeout_passed": { "type": "boolean", "const": true },
+        "blazer_3m_max_beat_quantization_error_ms": {
+          "type": "number",
+          "minimum": 0.0,
+          "exclusiveMaximum": 5.0
+        },
+        "completist_300x_reload_leaked_streams": { "type": "integer", "const": 0 },
+        "intra_class_lufs_std_dev": { "type": "number", "minimum": 0.0, "maximum": 1.8 },
+        "mono_folddown_max_phase_cancel_loss_db": { "type": "number", "minimum": 0.0, "maximum": 3.5 },
+        "tiny_speaker_300_5khz_zero_clip_and_audible": { "type": "boolean", "const": true }
+      }
+    }
+  }
+}

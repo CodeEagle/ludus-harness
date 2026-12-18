@@ -1,0 +1,56 @@
+{
+  "genre_id": "tower_defense",
+  "display_name": "Stylized Tactical Tower Defense & Diorama Strategy",
+  "book_anchors": [
+    "Sylvester A2 & Kramarzewski A4: Orthogonal tower archetypes (>=4 distinct damage/control roles: rapid arrow, AoE mortar, armor-shred chain lightning, slowing cryo-beam) + non-degenerate multi-bot balance (idle loses cleanly; balanced/upgrade strategy decisively beats random placement)",
+    "Hodent B2: Instant spatial path readability (animated spirit/chevron path flow before Wave 1, glowing engraved build pads), diegetic radial build/upgrade/sell wheel with live range ring, <=4 concurrent top HUD resource clusters, zero SaaS pills",
+    "Swink C1 & Gilland C4: 6-layer impact feel beyond raw shake (turret recoil + muzzle flash, exact-contact sparks, enemy white flash + knockback squash-stretch + trailing white Ghost-HP bar, floating damage & gold coins, kill-chain Gold-Rush combo meter, decoupled world punch on heavy AoE/skill hits — radial UI & targeting reticle NEVER wobble)",
+    "Block D1 & v4.6 Craft Precision: Single unified stylized diorama medium (e.g., Ukiyo-e Woodblock / Gouache / Miniature Diorama), cool recessed valley/slate ground vs warm lantern-lit path & crimson/amber yokai menace, ENTITY_ANATOMY socket SSOT so turret barrels, chain lightning, and cryo-beams anchor 100% to live emitting sockets with zero visOffY drift"
+  ],
+  "wave1_lock_contract": {
+    "required_file": "SPACE_TIME_LOCK.json",
+    "required_keys": [
+      "genre",
+      "path_waypoints",
+      "build_pads",
+      "tower_archetypes",
+      "entity_anatomy",
+      "wave_density_curve",
+      "multi_bot_balance_matrix"
+    ]
+  },
+  "depth_requirements": {
+    "min_tower_archetypes": 4,
+    "expected_tower_kinds": ["arrow", "mortar", "thunder", "frost", "cannon", "archer", "mage", "tesla", "laser", "barracks"],
+    "min_enemy_archetypes": 4,
+    "min_build_pads": 6,
+    "min_waves": 6,
+    "min_bot_policies_tested": 3,
+    "require_random_bot_inferiority": true
+  },
+  "v42_art_taste_requirements": {
+    "require_art_bible": true,
+    "min_commercial_benchmarks": 2,
+    "min_run_animation_frames": 0,
+    "min_hero_vs_terrain_hue_deg": 24,
+    "min_hero_vs_enemy_hue_deg": 28,
+    "forbid_css_pill_chrome": true,
+    "forbid_cheap_radial_glow_washout": true,
+    "forbid_top_washout_band": true,
+    "vlm_taste_min_overall": 8.0,
+    "cv_taste_min_overall": 7.5
+  },
+  "v42_live_feel_probe_thresholds": {
+    "max_dom_input_latency_frames": 6,
+    "min_camera_roll_shake_deg": 0.15,
+    "max_whiff_hitstop_frames": 0
+  },
+  "forbidden_cross_genre_markers": [
+    "coyoteTimeSec",
+    "apexFallGravityMultiplier",
+    "shortHopFastFallGravityMps2",
+    "wallSideFriction",
+    "foot_l_planted",
+    "CrownDominance"
+  ]
+}

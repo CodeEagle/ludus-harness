@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ludus-harness.local/schemas/unified_macro_cognitive_chart.schema.json",
+  "title": "UnifiedMacroCognitiveChartContract",
+  "description": "LUDUS-HARNESS 16 列融合宏观设计与认知负荷编排主表契约：合流 Lemarchand 12 列 Game Design Macro Chart（刻在石头上、四分法乱序建造、覆盖 Logo 至 Credits）与 Hodent 工作记忆组块硬上限（wm_chunk_count <= 3，高压战斗 <= 2）及 10 列 Onboarding 约束（溯源：Lemarchand Ch 17-19 & 22 [PAGE 144-175, 197-198], Hodent Ch 4-5 & 12-13 [PAGE 55-76, 190-210], Block Ch 9 [SECTION 17]）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "set_in_stone_after_s1",
+    "covers_full_sequence_logo_to_credits",
+    "non_sequential_build_order_enforced",
+    "sequences"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "pattern": "^(?![Tt][Ee][Mm][Pp])[a-z0-9_]{3,64}$"
+    },
+    "set_in_stone_after_s1": {
+      "type": "boolean",
+      "const": true,
+      "description": "预研准出后即刻在石头上，量产期新增 1 行必须同步将等量既有非承重行标为 strikethrough_cut。"
+    },
+    "covers_full_sequence_logo_to_credits": {
+      "type": "boolean",
+      "const": true
+    },
+    "non_sequential_build_order_enforced": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "Act2_PartA" },
+        { "const": "Act1" },
+        { "const": "Act3" },
+        { "const": "Act2_PartB" }
+      ],
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "Lemarchand [PAGE 197-198] 四分法乱序建造铁律：先做 Act2A 核心循环，第 2 顺位再做 Act1 开篇引导，Act2B 作手风琴缓冲。"
+    },
+    "sequences": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "col01_sequence_id_and_location",
+          "col02_time_weather_mood",
+          "col03_brief_event_summary",
+          "col04_player_autotelic_goal_why",
+          "col05_designer_intent_goal",
+          "col06_emotional_beat_and_intensity",
+          "col07_mechanics_active_and_delta",
+          "col08_tutorial_order_and_difficulty",
+          "col09_wm_chunk_budget",
+          "col10_teaching_modality_and_spacing",
+          "col11_characters_and_enemies",
+          "col12_interactive_objects",
+          "col13_support_assets_and_haptics",
+          "col14_audio_spotting_and_ducking",
+          "col15_vfx_and_clarity_notes",
+          "col16_schedule_refs_and_load_bearing"
+        ],
+        "properties": {
+          "col01_sequence_id_and_location": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sequence_id", "location_name", "sequence_role", "build_quarter_batch"],
+            "properties": {
+              "sequence_id": { "type": "string", "pattern": "^SEQ_[A-Z0-9_]+$" },
+              "location_name": { "type": "string", "minLength": 2 },
+              "sequence_role": {
+                "type": "string",
+                "enum": ["FRONTEND_BUMPER_MENU", "GAMEPLAY_SCENE", "SOFT_SCRIPTED_TRANSITION", "CUTSCENE_REST_BEAT", "CREDITS_AND_ATTRIBUTIONS"]
+              },
+              "build_quarter_batch": {
+                "type": "string",
+                "enum": ["Act2_PartA", "Act1", "Act3", "Act2_PartB", "FrontEnd"]
+              }
+            }
+          },
+          "col02_time_weather_mood": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["time_of_day", "weather_atmosphere", "custom_skybox_and_lighting_verified"],
+            "properties": {
+              "time_of_day": { "type": "string", "minLength": 2 },
+              "weather_atmosphere": { "type": "string", "minLength": 2 },
+              "custom_skybox_and_lighting_verified": {
+                "type": "boolean",
+                "const": true,
+                "description": "FEEL-GATE-08 零引擎默认天空盒与默认环境光硬约束。"
+              }
+            }
+          },
+          "col03_brief_event_summary": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 280,
+            "description": "<= 2 句话概括核心事件，超长强制拆分为多行（Lemarchand [PAGE 144]）。"
+          },
+          "col04_player_autotelic_goal_why": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["player_subjective_goal"],
+            "properties": {
+              "player_subjective_goal": {
+                "type": "string",
+                "minLength": 8,
+                "description": "手握控制器的真人玩家当刻主观想达成的目标（WHY）。"
+              },
+              "lock_before_key_obstacle_seq_id": {
+                "type": "string",
+                "pattern": "^SEQ_[A-Z0-9_]+$",
+                "description": "若本序列发放新能力钥匙，必填此前玩家亲历受阻的前置锁序列 ID（Hodent [PAGE 167]）。"
+              }
+            }
+          },
+          "col05_designer_intent_goal": {
+            "type": "string",
+            "minLength": 8,
+            "description": "设计师在机制训练、综合检定或叙事推进上的底层目的（严禁与 Col 04 混淆）。"
+          },
+          "col06_emotional_beat_and_intensity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "conflict_intensity_0_to_100",
+              "sawtooth_pacing_phase",
+              "is_directorial_beat_flip",
+              "cumulative_high_focus_minutes_since_rest"
+            ],
+            "properties": {
+              "conflict_intensity_0_to_100": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 100.0,
+                "description": "驱动 VIS-GATE-01 与音频动态张力的唯一主控强度值 I(t)。"
+              },
+              "sawtooth_pacing_phase": {
+                "type": "string",
+                "enum": ["EXPOSITION_HOOK", "MASTERY_SWEEP", "UPBEAT_CHALLENGE", "BOSS_CLIMAX_TEST", "DOWNBEAT_REST_RECOVERY"]
+              },
+              "is_directorial_beat_flip": { "type": "boolean" },
+              "cumulative_high_focus_minutes_since_rest": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 40.0,
+                "description": "Hodent [PAGE 71, 192] 连续高专注满 30-40 分钟必须插入 Downbeat_Rest 喘息点。"
+              }
+            }
+          },
+          "col07_mechanics_active_and_delta": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["existing_mechanics", "newly_introduced_mechanics", "temporarily_stripped_mechanics"],
+            "properties": {
+              "existing_mechanics": { "type": "array", "items": { "type": "string" } },
+              "newly_introduced_mechanics": { "type": "array", "items": { "type": "string" } },
+              "temporarily_stripped_mechanics": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "col08_tutorial_order_and_difficulty": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["has_new_tutorial", "priority_0_to_3", "difficulty_tier"],
+            "properties": {
+              "has_new_tutorial": { "type": "boolean" },
+              "tutorial_order_index": { "type": "number", "minimum": 1.0 },
+              "priority_0_to_3": { "type": "integer", "enum": [0, 1, 2, 3] },
+              "difficulty_tier": {
+                "type": "string",
+                "enum": ["NONE", "SIMPLE", "MODERATE", "DIFFICULT"]
+              },
+              "previous_tutorial_was_difficult": {
+                "type": "boolean",
+                "description": "UX-GATE-08 硬校验：若上一教学节点为 DIFFICULT，本节点严禁再为 DIFFICULT！"
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "previous_tutorial_was_difficult": { "const": true } },
+                  "required": ["previous_tutorial_was_difficult"]
+                },
+                "then": {
+                  "properties": {
+                    "difficulty_tier": { "enum": ["NONE", "SIMPLE", "MODERATE"] }
+                  }
+                }
+              }
+            ]
+          },
+          "col09_wm_chunk_budget": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["combat_pressure_state", "wm_chunk_count", "auto_disappearing_critical_popups"],
+            "properties": {
+              "combat_pressure_state": {
+                "type": "string",
+                "enum": ["SAFE_EXPLORATION", "MODERATE_TENSION", "HIGH_COMBAT"]
+              },
+              "wm_chunk_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3,
+                "description": "UX-GATE-02 工作记忆组块硬上限 <= 3（高压战斗 HIGH_COMBAT 下自动收紧至 <= 2）。"
+              },
+              "auto_disappearing_critical_popups": {
+                "type": "boolean",
+                "const": false
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "combat_pressure_state": { "const": "HIGH_COMBAT" } },
+                  "required": ["combat_pressure_state"]
+                },
+                "then": {
+                  "properties": {
+                    "wm_chunk_count": { "maximum": 2 }
+                  }
+                }
+              }
+            ]
+          },
+          "col10_teaching_modality_and_spacing": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "modality",
+              "fatal_punishment_during_learning",
+              "concurrent_conflicting_vo_and_tutorial_text",
+              "spacing_reinforcement_target_seqs"
+            ],
+            "properties": {
+              "modality": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "CONTEXTUAL_MEANINGFUL_LEARNING_BY_DOING",
+                  "AMBIENT_VISUAL_AUDIO_SIGNIFIER"
+                ]
+              },
+              "fatal_punishment_during_learning": { "type": "boolean", "const": false },
+              "concurrent_conflicting_vo_and_tutorial_text": {
+                "type": "boolean",
+                "const": false,
+                "description": "UX-GATE-03 严禁双语音回路并发冲突。"
+              },
+              "spacing_reinforcement_target_seqs": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^SEQ_[A-Z0-9_]+$" }
+              }
+            }
+          },
+          "col11_characters_and_enemies": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^(?![Tt][Ee][Mm][Pp])[A-Za-z0-9_]+$" }
+          },
+          "col12_interactive_objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["object_id", "state_affordance_contract_ref"],
+              "properties": {
+                "object_id": { "type": "string", "pattern": "^(?![Tt][Ee][Mm][Pp])[A-Za-z0-9_]+$" },
+                "state_affordance_contract_ref": { "type": "string", "minLength": 5 }
+              }
+            }
+          },
+          "col13_support_assets_and_haptics": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "col14_audio_spotting_and_ducking": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["room_tone_id", "music_state", "ducking_priority"],
+            "properties": {
+              "room_tone_id": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+              "music_state": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+              "ducking_priority": { "type": "string", "enum": ["CRITICAL_VO", "HIGH_THREAT", "MEDIUM_GAMEPLAY", "LOW_AMBIENCE"] }
+            }
+          },
+          "col15_vfx_and_clarity_notes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["primary_vfx", "zero_red_overload_and_blindness_verified"],
+            "properties": {
+              "primary_vfx": { "type": "array", "items": { "type": "string" } },
+              "zero_red_overload_and_blindness_verified": { "type": "boolean", "const": true }
+            }
+          },
+          "col16_schedule_refs_and_load_bearing": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["task_ids", "priority", "is_load_bearing", "strikethrough_cut"],
+            "properties": {
+              "task_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "pattern": "^TASK_[A-Z0-9_]+$" }
+              },
+              "priority": { "type": "string", "enum": ["P1", "P2", "P3"] },
+              "is_load_bearing": { "type": "boolean" },
+              "strikethrough_cut": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "archetype_id": "bad_north_sunlit_diorama",
+  "display_name": "Minimalist Sunlit 2.5D Island Diorama (Bad North x Thronefall x Monument Valley)",
+  "visual_medium_track": "pure_stylized_25d_procedural",
+  "benchmarks": ["Bad North", "Thronefall", "Monument Valley", "Dorfromantik"],
+  "camera": {
+    "pitch_deg": 55,
+    "projection": "clean isometric 3/4 architectural miniature diorama floating cleanly in serene misty water, ZERO sky strip, crisp orthographic depth",
+    "negative_space_min_pct": 45
+  },
+  "palette_60_30_10": {
+    "dominant_60_ground": ["#7DA1B2", "#6A8EA0", "#89AC7A"],
+    "secondary_30_structure": ["#F2ECE1", "#D4C6B2", "#4B5C54"],
+    "accent_10_focal": ["#D6453A", "#F0B643"],
+    "rules": "Tranquil Nordic mist-blue ocean and sunlit sage grass terraces, clean ivory-white stone walls and warm timber roofs, crisp crimson enemy banners and warm amber beacon accents. Ultra-restrained 4-hue architectural harmony."
+  },
+  "lighting": {
+    "sun_shadow_angle_deg": 130,
+    "key_light": "bright crisp afternoon sunlight from upper-left creating clean faceted planar shading and long soft blue-grey cast shadows across grass and stairs",
+    "ambient_bounce": "cool sea-mist ambient occlusion in recessed cliff faces"
+  },
+  "line_and_material": "100% LINELESS stylized minimalist low-poly / matte architectural clay-and-paper diorama (ZERO black outlines, ZERO noisy grunge texture, pure clean faceted planes and silky tonal gradients).",
+  "hud_style": "Pure frameless white/ivory minimalist glyphs and subtle circular unit medallions floating cleanly over open ocean negative space (<= 4% viewport area, ZERO boxes, ZERO borders).",
+  "track_implementation_rules": {
+    "require_per_object_local_cast_shadows": true,
+    "min_lit_to_shade_face_contrast": 0.38,
+    "require_stepped_cliff_ribs_and_crevice_ao": true,
+    "scale_budget": { "island_width_pct": 0.62, "tower_height_pct": 0.16, "hud_area_max_pct": 0.04 }
+  },
+  "anti_patterns": [
+    "ZERO black comic outlines",
+    "ZERO raster sticker pasting",
+    "ZERO dark-navy bordered dashboard boxes"
+  ]
+}
