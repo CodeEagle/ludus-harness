@@ -1,16 +1,20 @@
 {
   "genre_id": "fighting_2d",
   "display_name": "2D Side-View Fighting (Street Fighter / KOF / Guilty Gear)",
-  "version": "5.5",
+  "version": "5.6",
   "sim_core_contract": {
     "exports": ["MOVES", "STAGE_W", "STAGE_H", "GROUND_Y", "createMatch", "getHurtbox", "getActiveHitbox"],
+    "required_move_keys": ["LP", "HP", "CR_K", "JUMP_K", "THROW", "SPECIAL_WAVE", "SPECIAL_UPPER", "SUPER_ART"],
     "createMatch_options": {
       "seed": "number",
       "aiEnabled": "boolean",
       "aiDifficulty": "'weak' | 'normal' | 'skilled'",
       "skipIntro": "boolean"
     },
-    "step_signature": "match.step(p1Input, p2Input) -> Event[]",
+    "match_methods": {
+      "step": "match.step(p1Input, p2Input) -> Event[]",
+      "getState": "match.getState() -> LIVE MUTABLE state { frame, phase, winnerId, p1, p2, projectiles } (probes directly position p1.x/p2.x before stepping!)"
+    },
     "input_keys": ["mx", "down", "jump", "dash", "lp", "hp", "throwBtn", "wave", "upper", "superArt"],
     "required_event_types": [
       "hit_confirm",
@@ -24,6 +28,13 @@
       "negative_feedback",
       "ko"
     ],
+    "event_payload_schemas": {
+      "hit_confirm": ["attackerId", "defenderId", "moveId", "x", "y", "angle", "damage", "tier", "surface", "combo", "isThrow", "isCrit", "isKill", "hitstop"],
+      "hit_blocked": ["attackerId", "defenderId", "x", "y", "angle", "damage", "hitstop"],
+      "hit_parried": ["attackerId", "defenderId", "x", "y", "angle", "hitstop"],
+      "throw_tech": ["attackerId", "defenderId", "x", "y", "angle", "hitstop"],
+      "projectile_spawn": ["actorId", "x", "y", "facing"]
+    },
     "state_invariants": {
       "stage_bounds_x": [110, 1175],
       "fighter_fields": ["x", "y", "hp", "maxHp", "ghostHp", "guardMeter", "superMeter", "invulnFrames", "state", "facing", "comboCount"],

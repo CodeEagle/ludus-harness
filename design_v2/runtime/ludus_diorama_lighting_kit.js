@@ -50,12 +50,13 @@
     const angleDeg = typeof o.sunShadowAngleDeg === 'number' ? o.sunShadowAngleDeg : 135;
     const rad = (angleDeg * Math.PI) / 180;
     const skewX = typeof o.skewX === 'number' ? o.skewX : Math.cos(rad) * -0.88;
+    const skewY = typeof o.skewY === 'number' ? o.skewY : 0.12;
     const scaleY = typeof o.scaleY === 'number' ? o.scaleY : 0.36;
     const opacity = typeof o.opacity === 'number' ? o.opacity : 0.32;
 
     ctx.save();
     ctx.translate(anchorX, anchorY);
-    ctx.transform(1.0, 0.12, skewX, scaleY, 0, 0);
+    ctx.transform(1.0, skewY, skewX, scaleY, 0, 0);
     ctx.globalAlpha = opacity;
     ctx.drawImage(shadowImg, -drawW * 0.48, -drawH * 0.92, drawW, drawH);
     ctx.restore();

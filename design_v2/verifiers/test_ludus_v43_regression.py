@@ -1675,11 +1675,14 @@ module.exports = {{ createSimulation }};
         from genre_cartridge_verifier import VALID_GENRES, load_genre_cartridge
         from vfx_and_style_gate import audit_post_hit_feel_v53
 
-        # 1. fighting_2d cartridge & contract
+        # 1. fighting_2d cartridge & contract (v5.6 explicit move keys, mutable getState & payload schemas!)
         self.assertIn("fighting_2d", VALID_GENRES)
         fg_cart = load_genre_cartridge("fighting_2d")
         self.assertIn("sim_core_contract", fg_cart)
         self.assertIn("hit_parried", fg_cart["sim_core_contract"]["required_event_types"])
+        self.assertIn("LP", fg_cart["sim_core_contract"]["required_move_keys"])
+        self.assertIn("getState", fg_cart["sim_core_contract"]["match_methods"])
+        self.assertIn("isThrow", fg_cart["sim_core_contract"]["event_payload_schemas"]["hit_confirm"])
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

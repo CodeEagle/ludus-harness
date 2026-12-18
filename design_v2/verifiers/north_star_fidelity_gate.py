@@ -171,6 +171,7 @@ def main() -> int:
     ap.add_argument("--unified-map", default="")
     ap.add_argument("--track", default="layout_guided_painted", choices=["layout_guided_painted", "pure_stylized_25d_procedural", "integer_grid_pixel"])
     ap.add_argument("--pixel-scale", type=int, default=4)
+    ap.add_argument("--genre", default="auto", help="Game genre (e.g., fighting_2d, tower_defense, platformer_action)")
     args = ap.parse_args()
     res = audit_north_star_fidelity(
         Path(args.live),
@@ -178,6 +179,7 @@ def main() -> int:
         Path(args.unified_map) if args.unified_map else None,
         visual_track=args.track,
         pixel_scale=args.pixel_scale,
+        genre=args.genre,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["fidelity_ok"] else 1

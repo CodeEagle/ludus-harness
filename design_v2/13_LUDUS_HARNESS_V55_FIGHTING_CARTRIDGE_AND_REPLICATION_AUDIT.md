@@ -34,3 +34,20 @@ An isolated clean-room agent (strictly blocked from reading Master) built **《�
 | **4** | **Damage Popup Overlapping Large Fighting Starbursts** | `emitHitConfirm()` hardcoded floater spawn at `y - 18`, colliding with `64–108px` hitsparks. | Added `popupOffsetX` / `popupOffsetY` (auto-scaled by `vfxScale`) in `runtime/ludus_game_feel_kit.js`. |
 | **5** | **Missing Reusable Crimson-Safe `2×2` Spritesheet Slicer** | Both Master and Replica hand-authored ad-hoc `#FF00FF` slicers; naive despill risks eroding crimson coats/scarves. | Added reusable `foundry/cel_spritesheet_slicer.py` using exterior flood-fill + hue-gated crimson-safe magenta despill + WebP/PNG baking. |
 | **6** | **Oval Shadow Fallback & Over-Bright Hit-Flash Washout** | Visual inspection of Replica showed simple oval ground blobs & `0.65` white flash slightly washing out Vex's crimson coat. | Locked `use_silhouette_cast_shadow: true` and `hit_flash_alpha_cap: 0.48` in `genres/fighting_2d.json`. |
+
+---
+
+## 3. Clean-Room Replication Round 2 Verification (`HARBOR SUNSET DUEL` — `v5.5 → v5.6`)
+
+To verify that all 6 fixes actually work end-to-end without peeking, a second isolated clean-room agent built **《赤港决斗 · HARBOR SUNSET DUEL》** (`DANTE` vs `VALKYR`, crimson leather jacket + crimson sash stress-test) using **ONLY `LUDUS-HARNESS v5.5`**:
+- **All 6 Round-1 Fixes Verified LIVE (`0` JS errors, `582.3 KB` single-file offline HTML)**:
+  1. `foundry/cel_spritesheet_slicer.py` CLI sliced both `2×2` sheets with **zero ad-hoc chroma-key code** and **zero crimson jacket/sash erosion**.
+  2. `FEEL-V53-01` explicitly ran with `genre="fighting_2d"` and verified **`9/9` post-hit layers** + dual clock + pitch-varied WebAudio.
+  3. `FIDELITY-V52-01` explicitly ran with `--unified-map bg_harbor_empty_stage.jpg` + `genre="fighting_2d"` and passed **`unified_map_luma_corr=0.6549 >= 0.42`, `Δsat=0.0072`, `Δluma=4.21`, `pure_white_ratio=0.0`**.
+  4. `LudusDioramaLightingKit` rendered true forward-cast silhouette shadows on the sunlit wooden pier planks (zero oval blobs) and capped hit-flash at `0.44 <= 0.48` preserving all crimson leather folds & ink outlines.
+  5. Damage popup `96` floated cleanly above the fighting starburst with zero overlap.
+  6. `FG-V54-01` passed **`6/6` probes** (`LP=3f`, 4-way RPS, 2-hit cancel, corner pushback `-54px`, Parry/ThrowTech/`236`/Backdash, Idle loses `1033f`).
+- **3 Tiny Residual `v5.6` Micro-Patches Surfaced by Strict Blind-First-Try Contract Test & Closed Immediately**:
+  1. Expanded `genres/fighting_2d.json` `sim_core_contract` with explicit `required_move_keys` (uppercase `LP..SUPER_ART`), `match_methods.getState` live-mutability requirement, and `event_payload_schemas` (`hit_confirm.combo`, `hit_confirm.isThrow`).
+  2. Added `--genre` CLI flag to `verifiers/north_star_fidelity_gate.py`.
+  3. Added optional `skewY` to `LudusDioramaLightingKit.drawDirectionalCastShadow` (for flat side-view fighting floors) and raised auto-lift `popupOffsetY` (`-58 * vfxScale`) when `flameTongues` is active.

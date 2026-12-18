@@ -1,4 +1,4 @@
-# LUDUS-HARNESS (`v5.5`)
+# LUDUS-HARNESS (`v5.6`)
 
 **An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, 9-Layer Post-Hit VFX & Game Feel, Fighting Frame-Data Proofs, and Non-Bypassable Verification.**
 
