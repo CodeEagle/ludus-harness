@@ -96,14 +96,30 @@ def slice_spritesheet_grid(
     rows: int = 2,
     target_height: int = 340,
     out_dir: Path | None = None,
+    force_audit_out: Dict[str, object] | None = None,
 ) -> Dict[str, str]:
-    """Slice a cols x rows spritesheet, chroma-key each cell, and return {key: data_uri_webp}."""
+    """Slice a cols x rows spritesheet, chroma-key each cell, and return {key: data_uri_webp}.
+    When `force_audit_out` dict is supplied, populates Mattesi-Force & Disney silhouette metrics per cell.
+    """
     img = Image.open(image_path)
     w, h = img.size
     cw, ch = w // cols, h // rows
     result: Dict[str, str] = {}
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
+
+    auditor = None
+    if force_audit_out is not None:
+        try:
+            import sys
+            verifiers_dir = str(Path(__file__).resolve().parent.parent / "verifiers")
+            if verifiers_dir not in sys.path:
+                sys.path.insert(0, verifiers_dir)
+            from composition_and_silhouette_gate import audit_sprite_force_and_silhouette
+            auditor = audit_sprite_force_and_silhouette
+        except Exception:
+            auditor = None
+
     idx = 0
     for r in range(rows):
         for c in range(cols):
@@ -114,6 +130,8 @@ def slice_spritesheet_grid(
             key = f"{prefix}_{pose_names[idx]}"
             if out_dir:
                 cut.save(out_dir / f"{key}.png", optimize=True)
+            if auditor is not None and force_audit_out is not None:
+                force_audit_out[key] = auditor(cut, pose_kind=pose_names[idx])
             buf = io.BytesIO()
             cut.save(buf, format="WEBP", quality=90)
             result[key] = "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
@@ -135,6 +153,7 @@ def main() -> int:
 
     out_dir = Path(args.out_dir)
     poses = [s.strip() for s in args.poses.split(",") if s.strip()]
+    force_audit: Dict[str, object] = {}
     data = slice_spritesheet_grid(
         Path(args.input),
         prefix=args.prefix,
@@ -143,10 +162,11 @@ def main() -> int:
         rows=args.rows,
         target_height=args.target_height,
         out_dir=out_dir,
+        force_audit_out=force_audit,
     )
     json_path = Path(args.json_out) if args.json_out else (out_dir / f"{args.prefix}_sprites.json")
     json_path.write_text(json.dumps(data, ensure_ascii=True), encoding="utf-8")
-    print(json.dumps({"ok": True, "count": len(data), "keys": list(data.keys()), "json_out": str(json_path)}))
+    print(json.dumps({"ok": True, "count": len(data), "keys": list(data.keys()), "json_out": str(json_path), "force_audit": force_audit}))
     return 0
 
 

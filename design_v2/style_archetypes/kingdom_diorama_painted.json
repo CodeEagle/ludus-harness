@@ -21,6 +21,26 @@
   },
   "line_and_material": "Refined delicate sumi-ink watercolor & matte gouache brushwork with subtle fine contour lines (consistent thin stroke weight across BOTH environment and characters — NEVER thick comic-book sticker outlines!), soft painted foliage clusters, organic worn stone edges.",
   "hud_style": "Ultra-minimal frameless floating top-left gold coin & heart-seal icons with clean crisp numerals and soft shadow (<= 4% viewport area, ZERO dark rectangular boxes, ZERO gold-bordered CSS cards).",
+  "gamut_and_lighting_rig": {
+    "mask_type": "mood_and_accent",
+    "mood_primaries_hex": ["#4B5D52", "#5F6E5A", "#D8CCB4"],
+    "accent_hex": ["#C83E2B", "#E6B450"],
+    "key_light_hex": "#FFECC4",
+    "sky_fill_hex": "#455E6B",
+    "ground_bounce_hex": "#9E8B70",
+    "shadow_polarity": "warm_key_cool_shadow",
+    "core_shadow_strength": 0.24,
+    "aerial_perspective_mode": "aerial",
+    "edge_hierarchy": "delicate_sumi_ink_focal_units_soft_gouache_foliage"
+  },
+  "composition_framed_ink": {
+    "notan_value_budget": "55% calm shaded cedar/moss terrain mass, 30% warm sunlit limestone path & shrines, 15% crisp vermilion/gold active units",
+    "focal_contrast_anchor": "place highest local contrast along path intersections & active shrine clashes; keep peripheral canopy soft and calm",
+    "lens_mm": 55,
+    "depth_planes": "soft dark pine canopy framing edges -> crisp sunlit miniature sanctuary -> recessed shaded brook",
+    "shape_language": "rounded organic foliage & gentle curved trails contrasting sharp vermilion shrine roofs & spiky yokai silhouettes",
+    "anti_tangents_and_silhouettes": "zero overlapping tangents between shrines and path curves; clear foot contact shadows under every unit"
+  },
   "anti_patterns": [
     "NEVER draw roads or build pads with Canvas2D strokes or dark oval (+) circles",
     "NEVER show sky or distant horizon mountains in top 25% of frame",

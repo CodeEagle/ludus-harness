@@ -1,6 +1,6 @@
-# LUDUS-HARNESS (`v5.8`)
+# LUDUS-HARNESS (`v6.0`)
 
-**An AI-Agent Game Development Harness for Commercial-Grade Stylized Art Direction, Single-Medium Purity, 9-Layer Post-Hit VFX & Game Feel, Fighting Frame-Data Proofs, and Non-Bypassable Verification.**
+**An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction, Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
 > 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
 
@@ -33,8 +33,11 @@
 ### 2. Automated Verification Gates (`design_v2/verifiers/`)
 | Gate ID | Module | What It Enforces |
 |---|---|---|
-| **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Canvas2D vector road/pad overlays over painted backdrops (`FRANKEN_VECTOR_STAGE_OVERLAY`), generic dark-navy gold-bordered CSS boxes (`AI_DARK_BOX_HUD_SLOP`), horizon perspective leaks, and CV-only fake taste passes (`UNVERIFIED_CV_ONLY`) |
-| **`FIDELITY-V52-01`** | [`north_star_fidelity_gate.py`](design_v2/verifiers/north_star_fidelity_gate.py) | Cross-track fidelity vs. `north_star_style_frame.png`: palette/exposure harmony, Track A map correlation, Track B 2.5D facet shadow contrast, and Track C automated zero-mixel block audit |
+| **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Franken-Vector stage overlays, AI dark-box HUD slop, Track-C pixel blur/smoothing leaks, and runs optional Gurney Gamut Mask + Chromatic Shadow + Framed Ink CV audits |
+| **`COMP-V60-01` / `SILH-V60-01`** | [`composition_and_silhouette_gate.py`](design_v2/verifiers/composition_and_silhouette_gate.py) | Enforces *Framed Ink* 3-mass Notan coherence, Focal Contrast Concentration (`FCCR`), Gurney edge hierarchy, Disney silhouette solidity & Anti-"Twins" / Mattesi *Force* Line-of-Action checks |
+| **`BAL-MATH-V60-01` / `ARCH-LVL-V60-01`** | [`balance_and_level_gate.py`](design_v2/verifiers/balance_and_level_gate.py) | Transitive cost-curve OLS outlier & God/Dump stat checks, intransitive payoff-matrix dominance pruning + mixed Nash equilibrium + Yomi 3-cycle, and Totten level topology (Prospect–Refuge, Arrival contrast, Molecule cyclomatic complexity, zero blind leaps, Safe Sandbox) |
+| **`ARCH-AI-V60-01`** | [`ai_and_arch_gate.py`](design_v2/verifiers/ai_and_arch_gate.py) | Nystrom fixed-timestep / `dt` clamp & anti-boolean-spaghetti static checks + Millington dynamic trace fairness (anti-clumping overlap, telegraph windup, anti-psychic reaction latency) |
+| **`FIDELITY-V52-01`** | [`north_star_fidelity_gate.py`](design_v2/verifiers/north_star_fidelity_gate.py) | Cross-track fidelity vs. `north_star_style_frame.png`: palette/exposure harmony, self-calibrated Track A map correlation, Track B 2.5D facet shadow contrast, and Track C *Pixel Logic* native-buffer craft (zero mixels, orphan 1px noise, harsh 2×2 dither, pure-black mud, banding) |
 | **`CRAFT-V46-01`** | [`craft_and_alignment_gate.py`](design_v2/verifiers/craft_and_alignment_gate.py) | Blocks renderer-only `visOffY` visual-physics desync, write-only orphaned beam emitters, player-coupled camera shake, shallow shake-only hit-feel (`>=3/5` non-shake layers), and unfulfilled copy promises |
 | **`UX-A11Y-V58-01`** | [`ux_audio_a11y_gate.py`](design_v2/verifiers/ux_audio_a11y_gate.py) | Universal cross-genre audit for conflict-intensity adaptive BGM, action-verified contextual onboarding (`<=3` chunks, blocks tutorial text walls), Mute/Pause/Reduced-Motion defaults, and robust negative feedback |
 | **`FG-V54-01`** | [`fighting_2d_feel_probe.py`](design_v2/verifiers/fighting_2d_feel_probe.py) | 6 live deterministic Street Fighter / KOF causal proofs (`FG1` Light startup `<=4f` & `0` whiff hitstop, `FG2` 4-way RPS triangularity, `FG3` Special-cancel true combo, `FG4` Corner pushback transfer, `FG5` Just-Guard Parry / Throw Tech / `236` motion / Frame-1 Backdash, `FG6` Idle loses `<2500f`) |
@@ -45,12 +48,16 @@
 | **`MASTER-GATE`** | [`ludus_v4_gate.py`](design_v2/verifiers/ludus_v4_gate.py) | Unified CLI entrypoint combining black-box Playwright probing, OKLCH palette/art bible, VFX craft, multi-agent checks, and strict offline CSP |
 
 ### 3. Zero-CDN Reusable Runtime Kits (`design_v2/runtime/`)
-- [`ludus_game_feel_kit.js`](design_v2/runtime/ludus_game_feel_kit.js): 6-tier proportional feedback (`small..kill`), decoupled dual-clock hitstop & kill slow-mo (`createTimeScaleController`), directional camera shake + zoom-punch, Williams perpendicular hitstop tremor + directional squash-stretch + 2-stage hit-flash (`triggerActorHitReaction`), overshoot damage popups, and single-call `createCombatFeedbackBus().emitHitConfirm()`.
+- [`ludus_living_character_kit.js`](design_v2/runtime/ludus_living_character_kit.js): Pinned-feet 18-strip Mattesi-Force mesh deformer (`0.0px` foot slip, contrapposto, straight-vs-curve, optional `pixelSnap`), volume-preserving flour-sack squash & stretch (`scaleX * scaleY === 1.0`), 2nd-order dynamics, Monotone Hermite interpolation, Verlet cloth chains, Arc trajectories, 4-phase action envelopes, and hysteresis-gated 2-Bone foot-planting IK.
+- [`ludus_engine_core_kit.js`](design_v2/runtime/ludus_engine_core_kit.js): Nystrom fixed-timestep loop (`dt <= 0.1s` clamp + anti-spiral guard), zero-GC dense swap-pop Object Pool, flat `Int32Array` Uniform Spatial Grid (4-of-8 half-neighbor dedup), Pushdown State Stack, coalescing ring Event Queue, reified Command Buffer (input buffer + coyote + replay trace), and copy-down Type Registry.
+- [`ludus_ai_steering_kit.js`](design_v2/runtime/ludus_ai_steering_kit.js): Millington dynamic Steering (`seek`, `flee`, `arrive`, `pursue`, `evade`, `separation`, `obstacleAvoidance`, `orbitRing`, `blendPriority`), fair non-cheating Perception Sensor (`reactionDelaySec`), committed-aim `createFairAttackCycle`, Tactical Attack-Token & Flanking Coordinator, deterministic `BT`, and hysteresis `scoreUtility`.
+- [`ludus_economy_balance_kit.js`](design_v2/runtime/ludus_economy_balance_kit.js): Machinations `Pool / Source / Drain / Converter / Trader` graph with anti-snowball `dynamicFriction`, diminishing-return `stoppingDecay`, progress-decaying hybrid `rubberBand`, and standardized `getTelemetry()`.
+- [`ludus_game_feel_kit.js`](design_v2/runtime/ludus_game_feel_kit.js): 6-tier proportional feedback (`small..kill`), decoupled dual-clock hitstop & kill slow-mo (`createTimeScaleController`), directional camera shake + zoom-punch, Williams tremor + volume-preserving squash-stretch (`scaleX * scaleY === 1.0`) + 2-stage hit-flash, overshoot damage popups, and `createCombatFeedbackBus().emitHitConfirm()`.
 - [`ludus_vfx_kit.js`](design_v2/runtime/ludus_vfx_kit.js): 9-layer post-hit VFX (`spawnHitCross`, `spawnCutLine`, material-differentiated `spawnDirectionalSparks` with drag/gravity/bounce, 2.5D `spawnEllipticalRing` + chromatic split, `spawnKnockbackDust`, pooled ground `spawnDecal`, localized `triggerImpactFrame` speed-lines), `createAfterimagePool`, and `drawCalligraphicSlash()`.
 - [`ludus_audio_feel_kit.js`](design_v2/runtime/ludus_audio_feel_kit.js): Vertical 3-layer procedural WebAudio impact synthesis (`transient × body × chime/sub`), ±9% anti-repetition pitch jitter & variant shuffle, Stevens `0.3s` voice-avalanche cap, compressor + ambient pre-ducking, and `playRejectTing()` negative feedback.
 - [`ludus_adaptive_bgm_kit.js`](design_v2/runtime/ludus_adaptive_bgm_kit.js): 4-layer vertical procedural BGM engine driven by a universal conflict-intensity scalar `setIntensity(0..1)` with shared pre-ducking bus, beat-quantization hook (`getNextBeatMs`), and musical stingers.
-- [`ludus_onboarding_kit.js`](design_v2/runtime/ludus_onboarding_kit.js): Action-verified `<=3`-chunk contextual onboarding (`createContextualOnboarding`, zero modal text walls) & Kishōtenketsu conflict-intensity pacing director (`createPacingDirector`).
-- [`ludus_diorama_lighting_kit.js`](design_v2/runtime/ludus_diorama_lighting_kit.js): Soft blurred directional cast shadows (`cameraMode: 'isometric' | 'top_down' | 'side_view'`) & detail-preserving translucent hit-flash silhouettes.
+- [`ludus_onboarding_kit.js`](design_v2/runtime/ludus_onboarding_kit.js): Action-verified `<=3`-chunk contextual onboarding (`createContextualOnboarding`), conflict-intensity `createPacingDirector`, and Totten 4-beat `createKishotenketsuDirector` (`safe_intro → escalate → twist → mastery_exam`).
+- [`ludus_diorama_lighting_kit.js`](design_v2/runtime/ludus_diorama_lighting_kit.js): Gurney Contact Occlusion + distance-widening penumbra cast shadows (`bakePenumbraShadowPair`, `drawGroundedShadowWithPenumbra`), 3-system non-black shadow palette derivation, Aerial / Reverse-Aerial / Underwater depth veils, and Dual-Gradient Sky.
 - [`ludus_one_hand_input.js`](design_v2/runtime/ludus_one_hand_input.js): Unified Pointer/Touch controls, opposing-key cancel, `blur`/`visibilitychange` anti-stuck hygiene.
 
 ---
@@ -58,8 +65,8 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (22 tests)
-cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py -v
+# 1. Run full design_v2 regression suite (29 tests)
+cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)
 cd design/verifiers && python3 -m unittest test_ludus_verifiers.py -v
@@ -84,7 +91,7 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 ## Repository Layout
 
 - `AGENTS.md` — Mandatory engineering constitution: **Zero Game-Specific Hacks** & **Post-Iteration Books ↔ Harness ↔ Code 3-Way Alignment**
-- `design_v2/` — Active `LUDUS-HARNESS v5.8` engine (6 genres incl. `fighting_2d`, style archetypes, foundry incl. `cel_spritesheet_slicer.py`, 8 zero-CDN runtime kits incl. adaptive BGM & onboarding, verifiers incl. `ux_audio_a11y_gate.py`, orchestrator, specs `05`–`13`)
+- `design_v2/` — Active `LUDUS-HARNESS v6.0` engine (23-book engineering canon, 6 genres incl. `fighting_2d`, 4 style archetypes with Gurney/Framed-Ink/Pixel-Logic rigs, foundry incl. Force-audited `cel_spritesheet_slicer.py`, 13 zero-CDN runtime kits, 21 universal verifiers, orchestrator, specs `05`–`14`)
 - `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets

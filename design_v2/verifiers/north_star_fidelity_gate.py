@@ -80,12 +80,72 @@ def audit_integer_pixel_grid(path: Path, scale: int = 4) -> Dict[str, Any]:
         | flat_colors[:, 2].astype(np.uint32)
     )
     unique_colors = int(len(np.unique(packed)))
+
+    # LUDUS-HARNESS v6.0 — Michael Azzi (*Pixel Logic*) Native-Buffer Craft Metrics:
+    # Analyze exact native (bh x bw) pixel buffer for orphan 1px noise, pure #000000 slop,
+    # high-contrast 2x2 checkerboard dithering, and lockstep hugging banding!
+    native = cropped[::scale, ::scale, :]
+    nh, nw, _ = native.shape
+    nat_packed = (
+        (native[:, :, 0].astype(np.uint32) << 16)
+        | (native[:, :, 1].astype(np.uint32) << 8)
+        | native[:, :, 2].astype(np.uint32)
+    )
+    # 1. Orphan 1px noise: pixel matches 0 of its 8 neighbors (Ch. 7 pp. 169-172)
+    if nh >= 3 and nw >= 3:
+        center = nat_packed[1:-1, 1:-1]
+        has_same_nb = (
+            (center == nat_packed[:-2, :-2]) | (center == nat_packed[:-2, 1:-1]) | (center == nat_packed[:-2, 2:])
+            | (center == nat_packed[1:-1, :-2]) | (center == nat_packed[1:-1, 2:])
+            | (center == nat_packed[2:, :-2]) | (center == nat_packed[2:, 1:-1]) | (center == nat_packed[2:, 2:])
+        )
+        orphan_noise_ratio = round(float(np.mean(~has_same_nb)), 5)
+    else:
+        orphan_noise_ratio = 0.0
+
+    # 2. Pure #000000 black pixel ratio (Ch. 3 pp. 72-75)
+    pure_black_ratio = round(float(np.mean(np.max(native, axis=2) <= 8)), 5)
+
+    # 3. High-contrast 2x2 checkerboard dithering (A B / B A with |ΔL| > 38; Ch. 5 pp. 116-120)
+    nat_luma = 0.2126 * native[:, :, 0] + 0.7152 * native[:, :, 1] + 0.0722 * native[:, :, 2]
+    if nh >= 2 and nw >= 2:
+        a = nat_packed[:-1, :-1]
+        b = nat_packed[:-1, 1:]
+        c = nat_packed[1:, :-1]
+        d = nat_packed[1:, 1:]
+        checker = (a == d) & (b == c) & (a != b)
+        luma_jump = np.abs(nat_luma[:-1, :-1] - nat_luma[:-1, 1:])
+        high_contrast_dither_ratio = round(float(np.mean(checker & (luma_jump > 38.0))), 5)
+    else:
+        high_contrast_dither_ratio = 0.0
+
+    # 4. Parallel lockstep edge banding proxy (adjacent rows sharing exact same color-transition column)
+    if nh >= 3 and nw >= 3:
+        h_edge = nat_packed[:, 1:] != nat_packed[:, :-1]
+        hugging = h_edge[:-1, :] & h_edge[1:, :] & (nat_packed[:-1, 1:] != nat_packed[1:, 1:])
+        banding_ratio = round(float(np.sum(hugging) / max(1, int(np.sum(h_edge)))), 4)
+    else:
+        banding_ratio = 0.0
+
+    pixel_craft_warnings = []
+    if orphan_noise_ratio > 0.025:
+        pixel_craft_warnings.append(f"PIXEL_ORPHAN_NOISE: orphan_noise_ratio={orphan_noise_ratio} (> 0.025; clean stray 1px confetti).")
+    if high_contrast_dither_ratio > 0.015:
+        pixel_craft_warnings.append(f"PIXEL_HARSH_DITHERING: high_contrast_dither_ratio={high_contrast_dither_ratio} (> 0.015).")
+    if pure_black_ratio > 0.08:
+        pixel_craft_warnings.append(f"PIXEL_PURE_BLACK_MUD: pure_black_ratio={pure_black_ratio} (> 0.08; hue-shift darks toward indigo/purple).")
+
     return {
         "scale": scale,
         "total_blocks": total_blocks,
         "mixel_blocks": mixel_blocks,
         "mixel_ratio": mixel_ratio,
         "unique_colors": unique_colors,
+        "orphan_noise_ratio": orphan_noise_ratio,
+        "pure_black_ratio": pure_black_ratio,
+        "high_contrast_dither_ratio": high_contrast_dither_ratio,
+        "banding_ratio": banding_ratio,
+        "pixel_craft_warnings": pixel_craft_warnings,
         "integer_grid_clean": mixel_ratio <= 0.01 and unique_colors <= 64,
     }
 

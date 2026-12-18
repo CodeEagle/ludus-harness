@@ -233,17 +233,20 @@
     const recoil = opts.recoilPx != null ? opts.recoilPx : tier.recoilPx;
     applyActorRecoil(actor, Math.cos(ang) * recoil, Math.sin(ang) * recoil, opts.pauseFrames != null ? opts.pauseFrames : tier.hitStopFrames);
 
-    const sq = opts.squash != null ? opts.squash : tier.squash;
+    const sq = Math.max(0, Math.min(0.34, opts.squash != null ? opts.squash : tier.squash));
     const horiz = Math.abs(Math.cos(ang)) >= Math.abs(Math.sin(ang));
+    // Disney *Illusion of Life* flour-sack strict volume conservation: scaleX * scaleY === 1.0
+    const deform = horiz ? -sq : sq;
+    const initScaleX = Math.max(0.66, Math.min(1.45, 1 + deform));
     actor._hitReact = {
       angle: ang,
       tremorAmp: opts.tremorPx != null ? opts.tremorPx : tier.tremorPx,
       tremorTick: 0,
       tremorFrames: Math.max(3, (opts.pauseFrames != null ? opts.pauseFrames : tier.hitStopFrames) + 2),
-      scaleX: horiz ? (1 - sq) : (1 + sq * 0.85),
-      scaleY: horiz ? (1 + sq * 0.95) : (1 - sq),
-      velScaleX: 0,
-      velScaleY: 0,
+      deform,
+      velDeform: 0,
+      scaleX: initScaleX,
+      scaleY: 1 / initScaleX,
       flashFrames: opts.flashFrames != null ? opts.flashFrames : 5,
       flashMaxFrames: opts.flashFrames != null ? opts.flashFrames : 5,
       flashTint: opts.flashTint || '#fbbf24',
@@ -286,13 +289,13 @@
       tremorY = Math.sin(perpAngle) * mag;
     }
 
-    // 2. Critically damped elastic spring back to (1, 1)
+    // 2. Volume-preserving critically damped elastic spring back to (1, 1) (`scaleX * scaleY === 1.0`)
     const stiffness = 260;
     const damping = 18;
-    hr.velScaleX += ((1 - hr.scaleX) * stiffness - hr.velScaleX * damping) * d;
-    hr.velScaleY += ((1 - hr.scaleY) * stiffness - hr.velScaleY * damping) * d;
-    hr.scaleX = Math.max(0.55, Math.min(1.55, hr.scaleX + hr.velScaleX * d));
-    hr.scaleY = Math.max(0.55, Math.min(1.55, hr.scaleY + hr.velScaleY * d));
+    hr.velDeform = (hr.velDeform || 0) + (-(hr.deform || 0) * stiffness - (hr.velDeform || 0) * damping) * d;
+    hr.deform = Math.max(-0.36, Math.min(0.36, (hr.deform || 0) + hr.velDeform * d));
+    hr.scaleX = Math.max(0.64, Math.min(1.48, 1 + hr.deform));
+    hr.scaleY = 1 / hr.scaleX;
 
     // 3. 2-Stage Hit-Flash: Frames 0–2 stark white silhouette -> Frames 3–5 tinted rim afterglow
     let flashPhase = 'none';

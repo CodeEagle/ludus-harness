@@ -28,6 +28,55 @@
     "max_indexed_colors": 32,
     "require_craggy_stepped_cliff_edges_and_hue_shifted_ramps": true
   },
+  "pixel_craft_contract": {
+    "outline_mode": "selective_outline",
+    "ban_pure_black_000000": true,
+    "ban_black_inline_on_small_sprites": true,
+    "max_colors_per_sprite": 16,
+    "shades_per_color_ramp": [2, 4],
+    "min_ramp_hue_shift_deg": 8.0,
+    "shadow_hue_bias": "cool_indigo_purple",
+    "highlight_hue_bias": "warm_ivory_yellow",
+    "max_orphan_pixel_ratio": 0.025,
+    "max_banding_ratio": 0.14,
+    "max_pillow_edt_corr": 0.72,
+    "dithering_policy": {
+      "sprites_and_animated": "forbidden",
+      "large_static_backgrounds": "low_contrast_stylized_only",
+      "max_dither_luma_delta": 36
+    },
+    "isometric_rules": {
+      "staircase_ratio": "2:1",
+      "angle_deg": 26.565,
+      "side_to_iso_prescale_x": 0.866
+    },
+    "animation_rules": {
+      "min_loop_frames": 3,
+      "smear_max_duration_ms": 50,
+      "subpixel_lock_facial_features": true,
+      "allow_overshoot_1px": true
+    }
+  },
+  "gamut_and_lighting_rig": {
+    "mask_type": "mood_and_accent",
+    "mood_primaries_hex": ["#243442", "#5A7D6C", "#D9C4A3"],
+    "accent_hex": ["#FF5A4E", "#58E0D2"],
+    "key_light_hex": "#FFF2D6",
+    "sky_fill_hex": "#3B5770",
+    "ground_bounce_hex": "#8C7A65",
+    "shadow_polarity": "warm_key_cool_shadow",
+    "core_shadow_strength": 0.22,
+    "aerial_perspective_mode": "aerial",
+    "edge_hierarchy": "crisp_integer_clusters_selective_outline"
+  },
+  "composition_framed_ink": {
+    "notan_value_budget": "55% deep slate-teal shadow/atmosphere mass, 30% warm limestone tactical board, 15% high-contrast focal units",
+    "focal_contrast_anchor": "place highest value contrast strictly on active units and hazard tiles; keep void backdrop calm and low-contrast",
+    "lens_mm": 85,
+    "depth_planes": "crisp isometric board suspended cleanly over calm deep atmospheric void",
+    "shape_language": "hero units = compact chamfered verticals; enemies = sharp angular silhouettes; uneven Big/Medium/Small tile clusters",
+    "anti_tangents_and_silhouettes": "zero contour tangents across tile borders; every unit readable at 1x native scale as solid silhouette"
+  },
   "anti_patterns": [
     "ZERO mixels (mismatched pixel sizes)",
     "ZERO blurry high-res Gaussian glow or smooth vector lines",

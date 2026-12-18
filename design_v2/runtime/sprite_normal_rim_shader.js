@@ -19,6 +19,10 @@ uniform sampler2D u_normalTex;
 uniform float u_keyLightDeg;
 uniform vec3 u_keyLightColor;
 uniform vec3 u_ambientShadowColor;
+uniform vec3 u_groundBounceColor;
+uniform float u_coreShadowStrength;
+uniform vec3 u_sssColor;
+uniform float u_sssIntensity;
 uniform vec3 u_rimColor;
 uniform float u_rimIntensity;
 
@@ -30,12 +34,22 @@ void main() {
   float rad = radians(u_keyLightDeg);
   vec3 lightDir = normalize(vec3(cos(rad), -sin(rad), 0.65));
 
-  // Half-Lambert diffuse + atmospheric shadow tinting (anti paper-doll cutout)
-  float ndl = max(dot(n, lightDir), 0.0);
-  float wrap = clamp(dot(n, lightDir) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 lit = albedo.rgb * mix(u_ambientShadowColor, u_keyLightColor, wrap * 0.82 + ndl * 0.18);
+  // Gurney 3-System Form Principle: Key Light + Cool Sky Fill (upfacing) + Warm Ground Bounce (downfacing)
+  float rawNdl = dot(n, lightDir);
+  float keyMask = smoothstep(-0.08, 0.28, rawNdl);
+  float upFactor = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 shadowFill = mix(u_groundBounceColor, u_ambientShadowColor, upFactor);
 
-  // Fresnel grazing rim highlight strictly on light-facing silhouette bevel
+  // Core Shadow band preserved just past terminator where Key & Bounce do not overlap
+  float coreBand = exp(-pow((rawNdl + 0.16) / 0.16, 2.0));
+  shadowFill *= (1.0 - clamp(u_coreShadowStrength, 0.0, 0.55) * coreBand);
+
+  // Subtle subsurface scattering / transmitted chroma glow strictly at the terminator
+  float sssBand = exp(-pow(rawNdl / 0.22, 2.0)) * clamp(u_sssIntensity, 0.0, 0.6);
+
+  vec3 lit = albedo.rgb * mix(shadowFill, u_keyLightColor, keyMask) + u_sssColor * sssBand;
+
+  // Fresnel grazing rim highlight scaled by bevel area (never uniform 1px sticker border)
   float fresnel = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.2);
   float rimMask = fresnel * smoothstep(0.05, 0.75, dot(n.xy, lightDir.xy));
   lit += u_rimColor * rimMask * clamp(u_rimIntensity, 0.0, 0.85);

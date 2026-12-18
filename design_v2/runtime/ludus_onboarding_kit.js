@@ -163,7 +163,60 @@
     };
   }
 
-  const api = { createContextualOnboarding, createPacingDirector };
+  /**
+   * Architectural Kishōtenketsu 4-Beat Teaching & Skill-Gate Director (Totten Ch. 3 & Ch. 8):
+   * Guides levels through Safe Sandbox (`safe_intro`) -> Development (`escalate`) ->
+   * Twist (`twist`) -> Mastery Exam (`mastery_exam`) with demonstrative in-world cues!
+   */
+  function createKishotenketsuDirector(stages) {
+    const beats = (stages && stages.length ? stages : [
+      { id: 'ki', beat: 'safe_intro', hazardRatio: 0.25 },
+      { id: 'sho', beat: 'escalate', hazardRatio: 0.60 },
+      { id: 'ten', beat: 'twist', hazardRatio: 0.85 },
+      { id: 'ketsu', beat: 'mastery_exam', hazardRatio: 1.0 },
+    ]).map((s) => Object.assign({ passed: false }, s));
+    const skillGates = new Map();
+    const demonstrativeCues = [];
+    let currentIdx = 0;
+
+    return {
+      registerSkillGate(stageId, predicateFn) {
+        skillGates.set(stageId, predicateFn);
+      },
+      triggerDemonstrativeCue(entityId, targetPos, label) {
+        demonstrativeCues.push({ entityId, targetPos, label: label || '', triggeredAt: Date.now() });
+        return demonstrativeCues[demonstrativeCues.length - 1];
+      },
+      evaluate(worldState) {
+        const cur = beats[currentIdx];
+        if (!cur) return { beat: 'complete', stageIndex: currentIdx, completed: true };
+        const gate = skillGates.get(cur.id);
+        if (gate && gate(worldState)) {
+          cur.passed = true;
+          if (currentIdx < beats.length - 1) currentIdx += 1;
+        }
+        return {
+          beat: beats[currentIdx].beat,
+          stageId: beats[currentIdx].id,
+          stageIndex: currentIdx,
+          hazardRatio: beats[currentIdx].hazardRatio,
+          completed: beats.every((b) => b.passed),
+          demonstrativeCueCount: demonstrativeCues.length,
+        };
+      },
+      getState() {
+        return {
+          stageIndex: currentIdx,
+          current: beats[currentIdx] || null,
+          passedCount: beats.filter((b) => b.passed).length,
+          totalStages: beats.length,
+          demonstrativeCueCount: demonstrativeCues.length,
+        };
+      },
+    };
+  }
+
+  const api = { createContextualOnboarding, createPacingDirector, createKishotenketsuDirector };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {

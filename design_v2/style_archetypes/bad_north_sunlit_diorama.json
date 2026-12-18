@@ -27,6 +27,26 @@
     "require_stepped_cliff_ribs_and_crevice_ao": true,
     "scale_budget": { "island_width_pct": 0.62, "tower_height_pct": 0.16, "hud_area_max_pct": 0.04 }
   },
+  "gamut_and_lighting_rig": {
+    "mask_type": "mood_and_accent",
+    "mood_primaries_hex": ["#7DA1B2", "#89AC7A", "#D4C6B2"],
+    "accent_hex": ["#D6453A", "#F0B643"],
+    "key_light_hex": "#FFF4DC",
+    "sky_fill_hex": "#6E8EA8",
+    "ground_bounce_hex": "#B7A688",
+    "shadow_polarity": "warm_key_cool_shadow",
+    "core_shadow_strength": 0.25,
+    "aerial_perspective_mode": "aerial",
+    "edge_hierarchy": "crisp_architectural_facets_soft_penumbra_shadows"
+  },
+  "composition_framed_ink": {
+    "notan_value_budget": "50% tranquil sea-mist midtone negative space, 35% warm sunlit ivory/grass facets, 15% crisp indigo cast shadows & focal banners",
+    "focal_contrast_anchor": "concentrate highest light-dark contrast on island battlements & active squad clashes; keep outer ocean serene",
+    "lens_mm": 75,
+    "depth_planes": "crisp miniature island centered in serene open ocean negative space",
+    "shape_language": "clean planar architecture vs jagged crimson invader banners; clear Big/Medium/Small terrace hierarchy",
+    "anti_tangents_and_silhouettes": "zero tangents between towers and shoreline; crisp squad silhouettes against pale terraces"
+  },
   "anti_patterns": [
     "ZERO black comic outlines",
     "ZERO raster sticker pasting",

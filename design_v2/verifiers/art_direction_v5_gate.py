@@ -78,6 +78,7 @@ def audit_art_direction_v5(
     genre: str = "auto",
     vlm_verified: bool = False,
     enforce_v5_strict: bool = False,
+    screenshot_paths: Optional[Sequence[Path]] = None,
 ) -> Dict[str, Any]:
     combined_js = ""
     combined_css = ""
@@ -168,6 +169,56 @@ def audit_art_direction_v5(
         )
         (issues if enforce_v5_strict else warnings).append(msg)
 
+    # LUDUS-HARNESS v6.0 — Pixel Logic Track C static hygiene checks
+    pixel_missing_smoothing_off = False
+    pixel_blurry_api_used = False
+    if track == "integer_grid_pixel" and combined_js.strip():
+        has_smoothing_off = bool(re.search(r"imageSmoothingEnabled\s*=\s*false", combined_js))
+        has_pixel_css = bool(re.search(r"image-rendering\s*:\s*(?:pixelated|crisp-edges)", combined_css, re.IGNORECASE))
+        if not has_smoothing_off:
+            pixel_missing_smoothing_off = True
+            (issues if enforce_v5_strict else warnings).append(
+                "PIXEL_MISSING_SMOOTHING_OFF: integer_grid_pixel track must set `ctx.imageSmoothingEnabled = false`."
+            )
+        if combined_css.strip() and not has_pixel_css:
+            warnings.append("PIXEL_MISSING_CSS_IMAGE_RENDERING: add `image-rendering: pixelated;` on canvas.")
+        if re.search(r"\bshadowBlur\s*=\s*[1-9]|\bcreateRadialGradient\s*\(", combined_js):
+            pixel_blurry_api_used = True
+            (issues if enforce_v5_strict else warnings).append(
+                "PIXEL_BLURRY_CANVAS_API: avoid `shadowBlur` / `createRadialGradient` on integer_grid_pixel track; use crisp indexed pixel clusters."
+            )
+
+    # Optional v6.0 Screenshot CV wiring: Gurney Gamut Mask + Chromatic Shadow Physics + Framed Ink Composition
+    cv_art_audit: Dict[str, Any] = {}
+    if screenshot_paths:
+        valid_shots = [p for p in screenshot_paths if p.is_file()]
+        if valid_shots:
+            try:
+                from oklch_palette_engine import (
+                    audit_lighting_and_shadow_physics,
+                    audit_screenshot_gamut_mask,
+                    build_gamut_mask_from_bible,
+                )
+                from composition_and_silhouette_gate import audit_framed_ink_composition
+
+                gmask = build_gamut_mask_from_bible(bible) if bible else None
+                gamut_res = audit_screenshot_gamut_mask(valid_shots[0], gamut_mask=gmask)
+                light_res = audit_lighting_and_shadow_physics(valid_shots[0])
+                comp_res = audit_framed_ink_composition(valid_shots[0], enforce_strict=False)
+                cv_art_audit = {"gamut": gamut_res, "lighting": light_res, "composition": comp_res}
+                if gamut_res.get("rainbow_soup_detected"):
+                    (issues if enforce_v5_strict else warnings).append(
+                        f"GAMUT_RAINBOW_SOUP: active_hue_sectors={gamut_res['active_hue_sectors_30deg']}, hull_coverage={gamut_res['chroma_hull_coverage']}."
+                    )
+                if light_res.get("clipped_black_shadow_ratio", 0.0) > 0.42:
+                    warnings.append(
+                        f"DEAD_BLACK_CLIPPED_SHADOWS: clipped_black_shadow_ratio={light_res['clipped_black_shadow_ratio']} (> 0.42); tint shadows chromatically."
+                    )
+                for w in comp_res.get("warnings", []):
+                    warnings.append(w)
+            except Exception:
+                pass
+
     if enforce_v5_strict:
         if not has_north_star:
             issues.append(
@@ -198,6 +249,9 @@ def audit_art_direction_v5(
         "franken_vector_road_detected": franken_road,
         "franken_pad_oval_detected": franken_pads,
         "ai_dark_box_hud_detected": ai_box_hud,
+        "pixel_missing_smoothing_off": pixel_missing_smoothing_off,
+        "pixel_blurry_api_used": pixel_blurry_api_used,
+        "cv_art_audit": cv_art_audit,
         "issues": issues,
         "warnings": warnings,
     }

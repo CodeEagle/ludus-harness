@@ -44,6 +44,7 @@ def audit_vfx_and_style_craft(
     source_files: Sequence[Path],
     project_root: Optional[Path] = None,
     genre: str = "auto",
+    visual_track: str = "auto",
 ) -> Dict[str, Any]:
     combined_js = ""
     combined_html = ""
@@ -73,9 +74,20 @@ def audit_vfx_and_style_craft(
     issues: List[str] = []
     warnings: List[str] = []
 
-    # 1. Anti-Flat-Vector-VFX Gate for action/shmup genres
+    # Resolve visual medium track so Track C (`integer_grid_pixel`) is never forced to use blurry additive glow!
+    resolved_track = (visual_track or "auto").strip().lower()
+    if resolved_track == "auto" and project_root:
+        for cand in (project_root / "ART_BIBLE.json", project_root / "tracks" / "wave2_art_foundry" / "ART_BIBLE.json"):
+            if cand.is_file():
+                try:
+                    resolved_track = str(json.loads(cand.read_text(encoding="utf-8")).get("visual_medium_track") or "auto").strip().lower()
+                    break
+                except Exception:
+                    pass
+
+    # 1. Anti-Flat-Vector-VFX Gate for action/shmup genres (exempt `integer_grid_pixel` from blurry radial 'lighter' bloom!)
     is_action_vfx_genre = genre in {"shmup_survivors", "platformer_action"}
-    if is_action_vfx_genre and combined_js.strip():
+    if is_action_vfx_genre and combined_js.strip() and resolved_track != "integer_grid_pixel":
         if lighter_uses < 2 and not baked_vfx_files:
             issues.append(
                 f"FLAT_VECTOR_VFX_BLOCK: detected only {lighter_uses} additive 'lighter' passes and 0 baked `vfx_*` "
@@ -107,6 +119,7 @@ def audit_vfx_and_style_craft(
     return {
         "vfx_style_ok": len(issues) == 0,
         "genre": genre,
+        "visual_medium_track": resolved_track,
         "lighter_composite_count": lighter_uses,
         "has_luminous_stamps": has_glow_stamps,
         "baked_vfx_sprites": baked_vfx_files,

@@ -21,6 +21,26 @@
   },
   "line_and_material": "Crisp graphic novel ink-and-cel-block illustration inspired by Moebius & Supergiant Games: deliberate bold shadow shapes, clean flat color fills with subtle painted brush grain, razor-sharp kinetic slash arcs, zero blurry airbrush glow.",
   "hud_style": "Ultra-sleek asymmetric graphic slash bar (top-left minimal painted life ribbon + crisp sans numeral, <= 5% viewport area, zero boxy web cards).",
+  "gamut_and_lighting_rig": {
+    "mask_type": "complementary_split",
+    "mood_primaries_hex": ["#262430", "#4A3F4B", "#C46D4E"],
+    "accent_hex": ["#38D6B4", "#FFBF47"],
+    "key_light_hex": "#FFE2A8",
+    "sky_fill_hex": "#433C5E",
+    "ground_bounce_hex": "#8D4E42",
+    "shadow_polarity": "warm_key_cool_shadow",
+    "core_shadow_strength": 0.30,
+    "aerial_perspective_mode": "aerial",
+    "edge_hierarchy": "bold_ink_focal_silhouettes_simplified_recessed_floor"
+  },
+  "composition_framed_ink": {
+    "notan_value_budget": "55% deep plum-charcoal recessed temple shadow mass, 30% warm sandstone floor/pillars, 15% razor-sharp jade/gold combat focal bursts",
+    "focal_contrast_anchor": "place single highest chiaroscuro contrast strictly on protagonist-vs-boss clash; keep outer temple architecture lower contrast",
+    "lens_mm": 40,
+    "depth_planes": "dark silhouetted foreground temple pillars -> brightly lit midrange combat arena -> cool atmospheric recessed shrine",
+    "shape_language": "hero = agile sweeping diagonal curves; boss/threats = towering angular monoliths; uneven Big/Medium/Small pacing",
+    "anti_tangents_and_silhouettes": "zero tangents between fighter contours and floor cracks/pillars; every action pose reads as pure black silhouette"
+  },
   "anti_patterns": [
     "ZERO blurry soft airbrush neon circles",
     "ZERO dark SaaS/web dashboard cards",
