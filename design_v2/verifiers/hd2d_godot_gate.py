@@ -269,6 +269,19 @@ def audit_hd2d_godot_project(
     )
     has_storyboard_doc = (project_root / "docs" / "STORYBOARD.md").is_file()
 
+    # 13. HD2D-PBR-01 & HD2D-ATMO-01 (v7.0): Pixel-aligned PBR normal/roughness maps, volumetric lighting & horizon depth
+    normal_maps = [
+        p for p in godot_dir.rglob("*_normal.png")
+        if p.is_file() and ".godot" not in p.parts
+    ]
+    has_pbr_pixel_normals = len(normal_maps) > 0 or bool(re.search(r"normal_enabled\s*=\s*true", all_gd))
+    has_volumetric_lighting = bool(
+        re.search(r"(volumetric_fog_enabled|volumetric_light_beam|spawn_volumetric_beam|ssao_enabled)", all_gd + "\n" + "\n".join(shader_texts), re.IGNORECASE)
+    )
+    has_horizon_backdrop = bool(
+        re.search(r"(spawn_horizon_backdrop|bg_night_horizon|HorizonPanorama)", all_gd, re.IGNORECASE)
+    )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -300,6 +313,9 @@ def audit_hd2d_godot_project(
         "oversized_atlases": oversized_atlases,
         "has_dynamic_pov": has_dynamic_pov,
         "has_storyboard_doc": has_storyboard_doc,
+        "has_pbr_pixel_normals": has_pbr_pixel_normals,
+        "has_volumetric_lighting": has_volumetric_lighting,
+        "has_horizon_backdrop": has_horizon_backdrop,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
