@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v6.4 — Universal Godot 4 HD-2D & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V64-01`)
+LUDUS-HARNESS v7.2 — Universal Godot 4 HD-2D, Zero-Invisible-Walls & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V72-01`)
 
 Audits plain-text Godot 4 `.godot`, `.tscn`, `.tres`, `.gd`, and `.gdshader` files (ZERO game-specific
-hardcoding!) across the universal HD-2D + Steam commercial laws:
+hardcoding!) across the universal HD-2D + Zero-Invisible-Walls + Steam commercial laws:
   1. `HD2D-MAT-01`: Nearest-neighbor pixel filtering (`default_texture_filter=0` or `filter_nearest`)
      AND matte environment roughness (`roughness >= 0.92`, banning plastic low-roughness sheen!).
-  2. `HD2D-FOLIAGE-01`: Anti-clay-sphere foliage discipline (checks for curved/card foliage or `.glb`
-     trees without raw `SphereMesh` tree canopies).
+  2. `HD2D-FOLIAGE-01`: Anti-clay-sphere foliage discipline (checks per-file for `.glb` / leaf-card
+     foliage without raw `SphereMesh` tree canopies).
   3. `HD2D-CAM-01`: Fixed HD-2D telephoto camera pitch (`-35° <= pitch <= -22°`, FOV `18°..32°`)
      + roof dissolve / behind-wall silhouette occlusion handling.
   4. `HD2D-DOF-01`: Tilt-shift Depth of Field (`dof_blur_near_enabled`, `dof_blur_far_enabled`)
@@ -22,6 +22,14 @@ hardcoding!) across the universal HD-2D + Steam commercial laws:
      mood/scene switching + impact ducking).
   9. `HD2D-JUICE-01` (v6.4): World-space 3D combat feedback (`Label3D` floating damage numbers +
      elemental skill VFX emitters) and diegetic title/continue entry flow.
+ 10. `HD2D-EXPORT-IO-01` & `HD2D-WEB-FONT-01` (v6.5): Export-safe `ResourceLoader` & bundled CJK font.
+ 11. `HD2D-8DIR-01`, `HD2D-ATLAS-PACK-01` & `HD2D-POV-01` (v6.8): 8-way locomotion, <=4096px WebGL2
+     atlas cap, story arc & portraits.
+ 12. `HD2D-PBR-01`, `HD2D-ATMO-01` & `HD2D-VFX-SHADER-01` (v7.0–v7.1): Pixel PBR normal/wetness maps,
+     volumetric lighting, horizon depth, and shader-driven combat VFX.
+ 13. `HD2D-ENV-BOUNDARY-01` (v7.2 — Zero Invisible Walls / 严禁空气墙): Per-function ban on ad-hoc
+     actor coordinate-projection air-walls (`clampf(p.x/z)` / conditional axis snaps outside `Camera3D`),
+     requiring physics-first `CharacterBody3D.move_and_slide()` + `StaticBody3D` / `-col` world barriers.
 """
 from __future__ import annotations
 
@@ -52,6 +60,7 @@ def audit_hd2d_godot_project(
         }
 
     proj_txt = proj_file.read_text(encoding="utf-8", errors="ignore")
+    gd_files: List[tuple[Path, str]] = []
     gd_texts: List[str] = []
     tres_texts: List[str] = []
     shader_texts: List[str] = []
@@ -61,7 +70,9 @@ def audit_hd2d_godot_project(
             continue
         suf = p.suffix.lower()
         if suf == ".gd":
-            gd_texts.append(p.read_text(encoding="utf-8", errors="ignore"))
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+            gd_files.append((p, txt))
+            gd_texts.append(txt)
         elif suf in {".tres", ".tscn"}:
             tres_texts.append(p.read_text(encoding="utf-8", errors="ignore"))
         elif suf == ".gdshader":
@@ -87,8 +98,11 @@ def audit_hd2d_godot_project(
     if len(plastic_roughness) >= 3:
         warnings.append(f"HD2D_MAT_PLASTIC_SHEEN_RISK: found {len(plastic_roughness)} low-roughness values ({plastic_roughness[:4]}); keep HD-2D terrain/buildings matte.")
 
-    # 2. HD2D-FOLIAGE-01: Ban clay-ball SphereMesh trees; verify .glb or leaf-card foliage
-    clay_sphere_tree = bool(re.search(r"(?:tree|canopy|foliage)[\s\S]{0,160}?SphereMesh", all_code, re.IGNORECASE))
+    # 2. HD2D-FOLIAGE-01: Per-file ban on clay-ball SphereMesh trees; verify .glb or leaf-card foliage
+    clay_sphere_tree = any(
+        bool(re.search(r"(?:tree|canopy|foliage)[\s\S]{0,160}?SphereMesh", src, re.IGNORECASE))
+        for _, src in gd_files
+    )
     glb_count = len(list(godot_dir.rglob("*.glb")))
     if clay_sphere_tree:
         issues.append("HD2D_FOLIAGE_CLAY_SPHERE_BANNED: detected SphereMesh tree canopy; use Blender curved bowl-shaped pixel-leaf alpha-scissor cards (`blender_hd2d_asset_foundry.py`).")
@@ -238,6 +252,10 @@ def audit_hd2d_godot_project(
         if p.is_file() and ".godot" not in p.parts and "portrait" in p.name.lower() and p.suffix.lower() in {".png", ".jpg", ".webp"}
     ]
     has_character_portraits = len(portrait_files) >= 2 or bool(re.search(r"get_portrait_path|portrait_rect", all_gd, re.IGNORECASE))
+    if not has_story_arc:
+        warnings.append("HD2D_STORY_MISSING_ARC: add complete opening prologue & ending epilogue/credits narrative beats.")
+    if not has_character_portraits:
+        warnings.append("HD2D_CHAR_MISSING_PORTRAITS: bundle character dialogue portraits (`*portrait*.png`) and bind them to UI.")
 
     # 12. HD2D-8DIR-01, HD2D-ATLAS-PACK-01 & HD2D-POV-01 (v6.8): 8-way spriteframes, WebGL2 <=4096px atlas cap, dynamic POV/storyboard
     dir8_actors = 0
@@ -268,6 +286,12 @@ def audit_hd2d_godot_project(
         re.search(r"(active_party_ids|set_story_act|set_active_party|pov_character)", all_gd, re.IGNORECASE)
     )
     has_storyboard_doc = (project_root / "docs" / "STORYBOARD.md").is_file()
+    if not has_8dir_locomotion:
+        warnings.append("HD2D_8DIR_MISSING_LOCOMOTION: upgrade character movement to 8-direction animation states (`walk_nw`/`walk_se`).")
+    if not has_dynamic_pov:
+        warnings.append("HD2D_POV_MISSING_DYNAMIC_PARTY: drive active party / POV dynamically from story state rather than static full-party spawns.")
+    if not has_storyboard_doc:
+        warnings.append("HD2D_STORYBOARD_MISSING: add `docs/STORYBOARD.md` shot-by-shot camera & narrative plan.")
 
     # 13. HD2D-PBR-01 & HD2D-ATMO-01 (v7.0): Pixel-aligned PBR normal/roughness maps, volumetric lighting & horizon depth
     normal_maps = [
@@ -281,6 +305,79 @@ def audit_hd2d_godot_project(
     has_horizon_backdrop = bool(
         re.search(r"(spawn_horizon_backdrop|bg_night_horizon|HorizonPanorama)", all_gd, re.IGNORECASE)
     )
+    if not has_pbr_pixel_normals:
+        warnings.append("HD2D_PBR_MISSING_PIXEL_NORMALS: generate pixel-aligned `_normal.png`/`_roughness.png` maps via `hd2d_pbr_pixel_foundry.py`.")
+    if not has_volumetric_lighting:
+        warnings.append("HD2D_ATMO_MISSING_VOLUMETRICS: enable SSAO + volumetric fog or additive light shafts for Octopath atmosphere.")
+    if not has_horizon_backdrop:
+        warnings.append("HD2D_ATMO_MISSING_HORIZON_BACKDROP: add a distant horizon panorama backdrop behind the diorama.")
+
+    # 14. HD2D-TRAVERSAL-01 & HD2D-VFX-SHADER-01 (v7.1): Bridge/ramp surface parity & shader-driven combat VFX
+    has_bridge_surface_parity = bool(
+        re.search(r"(sample_bridge_surface_y|bridge_surface_y|sample_ramp_surface_y|Bridge_DeckRamp-colonly|floor_snap_length)", all_gd + "\n" + all_tres, re.IGNORECASE)
+    )
+    vfx_shader_files = [
+        p for p in godot_dir.rglob("*.gdshader")
+        if p.is_file() and ".godot" not in p.parts and re.search(r"(vfx|slash|impact|shockwave|lightning|spell|break)", p.name, re.IGNORECASE)
+    ]
+    has_shader_combat_vfx = len(vfx_shader_files) >= 1 and bool(
+        re.search(r"(vfx_slash_arc|vfx_impact_ring|ShaderMaterial)", all_gd, re.IGNORECASE)
+    )
+    if not has_bridge_surface_parity:
+        warnings.append("HD2D_TRAVERSAL_MISSING_SURFACE_PARITY: use `-col` / `-colonly` ramp colliders with `floor_snap_length` or shared surface height sampling.")
+    if not has_shader_combat_vfx:
+        warnings.append("HD2D_VFX_MISSING_SHADER_COMBAT: add custom `.gdshader` slash arcs & radial impact shockwave rings instead of raw primitive cubes.")
+
+    # 15. HD2D-ENV-BOUNDARY-01 (v7.2 — Zero Invisible Walls / 严禁空气墙):
+    # Naming-agnostic per-function ban on ad-hoc actor coordinate-projection air walls (`clampf(p.x/z)` / axis snaps)
+    # outside Camera3D framing rigs, requiring CharacterBody3D.move_and_slide() + StaticBody3D / -col world barriers.
+    func_split_re = re.compile(r"^func\s+\w+\s*\(", re.M)
+    axis_clamp_re = re.compile(r"clamp[fi]?\(\s*[\w\.\[\]\"]+\.(?:x|z)\s*,")
+    vec_clamp_re = re.compile(r"Vector3\(\s*clamp[fi]?\(")
+    axis_snap_re = re.compile(r"^\s*\w+\.(?:x|z)\s*=\s*-?(?:\d+\.\d+|[A-Z_]{2,}[\w\s\+\-\*\.]*)\s*$", re.M)
+    if_axis_cmp_re = re.compile(r"\bif\b[^\n]*\b\w+\.(?:x|z)\s*[<>]=?\s*-?[\d\.A-Z_]")
+    cam_script_re = re.compile(r"var\s+\w+\s*(?::\s*Camera3D|:?=\s*Camera3D\.new|.*as\s+Camera3D)|\bCamera3D\b")
+    move_input_re = re.compile(r"Input\.(?:get_vector|get_axis|get_action_strength|is_action_pressed)")
+
+    coord_wall_files: List[str] = []
+    for gd_path, gd_src in gd_files:
+        # Exempt camera rigs (camera framing bounds clamping is legitimate)
+        if cam_script_re.search(gd_src):
+            continue
+        for fn_body in func_split_re.split(gd_src)[1:]:
+            clamps = len(axis_clamp_re.findall(fn_body)) + len(vec_clamp_re.findall(fn_body))
+            snaps = len(axis_snap_re.findall(fn_body)) if if_axis_cmp_re.search(fn_body) else 0
+            if clamps + snaps >= 2:
+                coord_wall_files.append(f"{gd_path.name}(clamps={clamps},snaps={snaps})")
+                break
+
+    has_move_input = any(move_input_re.search(src) for _, src in gd_files)
+    has_physics_actor = bool(re.search(r"\bCharacterBody3D\b", all_gd) and re.search(r"move_and_slide\s*\(", all_gd))
+    has_static_world = bool(
+        re.search(r"\bStaticBody3D\b|-colonly|-col\b|add_diegetic_barrier|create_(?:trimesh|convex)_collision", all_code)
+    )
+    has_zero_invisible_walls_physics = (len(coord_wall_files) == 0) and ((not has_move_input) or (has_physics_actor and has_static_world))
+
+    # 16. HD2D-MOBILE-TOUCH-01 (v7.2): Mobile / touchscreen ergonomics (emulate_mouse_from_touch + virtual touch overlay)
+    has_mobile_touch_support = bool(
+        re.search(r"emulate_mouse_from_touch\s*=\s*true", proj_txt)
+        and re.search(r"(InputEventScreenTouch|HD2DMobileTouchOverlay|VirtualThumbstick)", all_gd)
+    )
+    if not has_mobile_touch_support:
+        warnings.append(
+            "HD2D_MOBILE_TOUCH_MISSING: enable `pointing/emulate_mouse_from_touch=true` in `project.godot` and wire a touch overlay (`InputEventScreenTouch` / `HD2DMobileTouchOverlay`) for mobile play."
+        )
+
+    if coord_wall_files:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_BOUNDARY_COORD_WALL: detected coordinate-projection air-wall clamps/snaps in "
+            + ", ".join(coord_wall_files)
+            + "; replace with CharacterBody3D.move_and_slide() + coupled StaticBody3D visible diegetic barriers (HD2D-ENV-BOUNDARY-01)."
+        )
+    if has_move_input and not (has_physics_actor and has_static_world):
+        (issues if enforce_commercial else warnings).append(
+            "HD2D_BOUNDARY_NO_PHYSICS_ACTOR: player movement input exists without CharacterBody3D.move_and_slide() + StaticBody3D/-col world barriers (HD2D-ENV-BOUNDARY-01)."
+        )
 
     return {
         "hd2d_godot_ok": len(issues) == 0,
@@ -316,6 +413,12 @@ def audit_hd2d_godot_project(
         "has_pbr_pixel_normals": has_pbr_pixel_normals,
         "has_volumetric_lighting": has_volumetric_lighting,
         "has_horizon_backdrop": has_horizon_backdrop,
+        "has_bridge_surface_parity": has_bridge_surface_parity,
+        "has_shader_combat_vfx": has_shader_combat_vfx,
+        "vfx_shader_count": len(vfx_shader_files),
+        "coord_wall_files": coord_wall_files,
+        "has_zero_invisible_walls_physics": has_zero_invisible_walls_physics,
+        "has_mobile_touch_support": has_mobile_touch_support,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
@@ -325,10 +428,10 @@ def audit_hd2d_godot_project(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v6.4 Godot 4 HD-2D & Steam Readiness Gate")
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v7.2 Godot 4 HD-2D, Zero-Invisible-Walls & Steam Readiness Gate")
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")
-    ap.add_argument("--commercial", action="store_true", help="Enforce v6.4 commercial polish checks (HD2D-AUDIO-01, HD2D-JUICE-01) as hard errors.")
+    ap.add_argument("--commercial", action="store_true", help="Enforce commercial & Zero-Invisible-Walls physics checks as hard errors.")
     args = ap.parse_args()
     res = audit_hd2d_godot_project(
         Path(args.project_root),

@@ -113,16 +113,20 @@ def _gen_pixel_textures(tex_dir: Path, palette_mode: str = "eastern_dusk") -> di
         return jitter((base[0] - stripe, base[1] - stripe, base[2] - stripe), 8, x, y)
     paths["bark"] = make_tex("px_bark", 32, 32, bark)
 
-    # 6. Glowing paper lantern (warm amber OR vermilion-crimson gothic paper lantern!)
+    # 6. Seamless warm backlit shoji paper / silk lantern glow (3D geometry provides frames & mullions!)
     def lantern(x: int, y: int):
-        if x < 4 or x >= 28 or y < 4 or y >= 28 or y == 16:
-            return (42, 24, 22, 255) if is_gothic else (54, 42, 36, 255)
-        dx = abs(x - 15.5) / 12.0
-        dy = abs(y - 15.5) / 12.0
-        glow = max(0.0, 1.0 - math.hypot(dx, dy) * 0.6)
+        rib = 0.90 if (y % 8 == 0) else 1.0
+        grain = (((x * 37 + y * 53) % 11) - 5) * 0.012
+        warmth = max(0.0, min(1.0, 0.72 + math.sin((y / 32.0) * math.pi) * 0.28 + grain))
         if is_gothic:
-            return (int(228 + 27 * glow), int(84 + 92 * glow), int(42 + 44 * glow), 255)
-        return (int(235 + 20 * glow), int(168 + 68 * glow), int(68 + 90 * glow), 255)
+            r = int(min(255, (238 + 17 * warmth) * rib))
+            g = int(min(255, (124 + 78 * warmth) * rib))
+            b = int(min(255, (52 + 44 * warmth) * rib))
+            return (r, g, b, 255)
+        r = int(min(255, (242 + 13 * warmth) * rib))
+        g = int(min(255, (176 + 58 * warmth) * rib))
+        b = int(min(255, (84 + 62 * warmth) * rib))
+        return (r, g, b, 255)
     paths["lantern_glow"] = make_tex("px_lantern_glow", 32, 32, lantern)
 
     # 7. Curved bowl pixel-leaf alpha-scissor cluster card (32x32 RGBA, crisp pixel silhouette!)
@@ -418,12 +422,12 @@ def _run_blender_build(
     add_box("Inn_Step1", (0, -3.10, 0.12), (2.4, 0.46, 0.24), m_stone, uv_scale=1.2)
     add_box("Inn_Step2", (0, -2.82, 0.28), (2.1, 0.40, 0.26), m_stone, uv_scale=1.2)
 
-    # Walls with timber corner columns & open front doorway
-    add_box("Inn_Wall_Back", (0, 2.35, 1.95), (6.0, 0.34, 2.75), m_wall, uv_scale=0.95)
-    add_box("Inn_Wall_Left", (-2.85, 0.0, 1.95), (0.34, 4.9, 2.75), m_wall, uv_scale=0.95)
-    add_box("Inn_Wall_Right", (2.85, 0.0, 1.95), (0.34, 4.9, 2.75), m_wall, uv_scale=0.95)
-    add_box("Inn_Wall_FrontL", (-1.95, -2.35, 1.95), (2.05, 0.34, 2.75), m_wall, uv_scale=0.95)
-    add_box("Inn_Wall_FrontR", (1.95, -2.35, 1.95), (2.05, 0.34, 2.75), m_wall, uv_scale=0.95)
+    # Walls with timber corner columns & open front doorway (native Godot `-col` static colliders!)
+    add_box("Inn_Wall_Back-col", (0, 2.35, 1.95), (6.0, 0.34, 2.75), m_wall, uv_scale=0.95)
+    add_box("Inn_Wall_Left-col", (-2.85, 0.0, 1.95), (0.34, 4.9, 2.75), m_wall, uv_scale=0.95)
+    add_box("Inn_Wall_Right-col", (2.85, 0.0, 1.95), (0.34, 4.9, 2.75), m_wall, uv_scale=0.95)
+    add_box("Inn_Wall_FrontL-col", (-1.95, -2.35, 1.95), (2.05, 0.34, 2.75), m_wall, uv_scale=0.95)
+    add_box("Inn_Wall_FrontR-col", (1.95, -2.35, 1.95), (2.05, 0.34, 2.75), m_wall, uv_scale=0.95)
     # Prominent round timber porch columns & upper eave lintel (`门楣`) + brackets (`斗拱`)
     for cx in (-2.95, -0.95, 0.95, 2.95):
         add_cyl(f"Inn_Col_{cx}", (cx, -2.62, 1.95), 0.16, 0.14, 2.85, 8, m_wood)
@@ -431,14 +435,15 @@ def _run_blender_build(
     add_box("Inn_FrontLintel", (0, -2.60, 3.16), (6.3, 0.26, 0.28), m_wood)
     add_box("Inn_NamePlaque", (0, -2.74, 2.92), (1.75, 0.10, 0.48), m_wood)
 
-    # Recessed warm lattice paper windows with crisp timber mullions (`窗棂` — zero flat yellow boxes!)
+    # Luminous recessed paper lattice windows (`窗棂` — full glowing shoji pane visible behind crisp thin dark timber bars!)
     for wx in (-1.95, 1.95):
-        add_box(f"Inn_WinFrame_{wx}", (wx, -2.53, 2.02), (1.24, 0.12, 1.18), m_wood)
-        add_box(f"Inn_WinPane_{wx}", (wx, -2.56, 2.02), (1.04, 0.06, 0.98), m_glow)
-        # Wooden cross mullions over glowing paper pane
-        add_box(f"Inn_WinMullV_{wx}", (wx, -2.59, 2.02), (0.07, 0.06, 1.02), m_wood)
-        add_box(f"Inn_WinMullH1_{wx}", (wx, -2.59, 2.22), (1.08, 0.06, 0.07), m_wood)
-        add_box(f"Inn_WinMullH2_{wx}", (wx, -2.59, 1.82), (1.08, 0.06, 0.07), m_wood)
+        add_box(f"Inn_WinFrameOuter_{wx}", (wx, -2.51, 2.02), (1.36, 0.14, 1.26), m_wood)
+        add_box(f"Inn_WinPane_{wx}", (wx, -2.58, 2.02), (1.16, 0.04, 1.06), m_glow)
+        # Delicate crisp wooden lattice mullions cleanly in front of glowing shoji paper
+        for vx in (-0.36, 0.0, 0.36):
+            add_box(f"Inn_WinMullV_{wx}_{vx}", (wx + vx, -2.61, 2.02), (0.045, 0.03, 1.08), m_wood)
+        for hz in (-0.32, 0.0, 0.32):
+            add_box(f"Inn_WinMullH_{wx}_{hz}", (wx, -2.61, 2.02 + hz), (1.18, 0.03, 0.045), m_wood)
     # Pair of sculpted curved red silk porch lanterns hanging under the eaves!
     add_curved_silk_lantern("Inn_LanternL", (-1.12, -2.85, 2.52), m_wood, m_glow, scale_f=0.92)
     add_curved_silk_lantern("Inn_LanternR", (1.12, -2.85, 2.52), m_wood, m_glow, scale_f=0.92)
@@ -448,28 +453,77 @@ def _run_blender_build(
     export_glb("hd2d_teahouse_inn.glb")
 
     # ------------------------------------------------------------------
-    # ASSET 2: Arched Stone Bridge + Carved Balustrade & Curved Silk Lanterns (`hd2d_stone_bridge.glb`)
+    # ASSET 2: Arched Stone Bridge — EXACT Flush-to-Ground Walkable Surface (`hd2d_stone_bridge.glb`)
+    # Exact formula shared with Godot `HD2DSceneHelpers.sample_bridge_surface_y()`:
+    #   Local half-span = 3.60m, top surface rises smoothly from 0.02m at |x|=3.60m to 0.62m at x=0.0
+    #   using `top_y(x) = 0.02 + 0.60 * cos((x / 3.60) * pi/2)^2`. Walkable inner deck width = 3.10m.
     # ------------------------------------------------------------------
     clear_scene()
-    m_stone = make_matte_pixel_mat("Mat_Stone", "stone_flag", normal_strength=1.55)
-    m_wood = make_matte_pixel_mat("Mat_Wood", "wood_beam", normal_strength=1.1)
-    m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.2)
-    for i in range(-4, 5):
-        x = i * 0.92
-        arch_z = 0.56 * (1.0 - (i / 4.5) ** 2)
-        add_box(f"Bridge_Deck_{i+4}", (x, 0, arch_z), (0.98, 3.55, 0.44), m_stone, uv_scale=1.15)
-        # Sleeker low carved stone parapets (0.46m tall so characters read gracefully!)
-        add_box(f"Bridge_RailN_{i+4}", (x, 1.62, arch_z + 0.42), (0.95, 0.22, 0.46), m_stone, uv_scale=1.2)
-        add_box(f"Bridge_RailS_{i+4}", (x, -1.62, arch_z + 0.42), (0.95, 0.22, 0.46), m_stone, uv_scale=1.2)
-        add_box(f"Bridge_CapN_{i+4}", (x, 1.62, arch_z + 0.67), (0.98, 0.30, 0.08), m_stone, uv_scale=1.2)
-        add_box(f"Bridge_CapS_{i+4}", (x, -1.62, arch_z + 0.67), (0.98, 0.30, 0.08), m_stone, uv_scale=1.2)
-    # 4 Carved Stone Newel Posts + Timber Hanging Arms + Sculpted Silk Lanterns
-    for lx in (-3.55, 3.55):
+    m_stone = make_matte_pixel_mat("Mat_Stone", "stone_flag", normal_strength=1.25)
+    m_wood = make_matte_pixel_mat("Mat_Wood", "wood_beam", normal_strength=1.0)
+    m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.4)
+    half_span = 3.60
+    seg_count = 13
+    seg_w = (half_span * 2.0) / float(seg_count)
+    deck_thick = 0.30
+    for idx in range(seg_count):
+        x = -half_span + (idx + 0.5) * seg_w
+        t = min(1.0, abs(x) / half_span)
+        c = math.cos(t * math.pi * 0.5)
+        top_z = 0.02 + 0.60 * (c * c)
+        # Deck top sits EXACTLY at `top_z`; underside extends down cleanly into abutments
+        add_box(f"Bridge_Deck_{idx}", (x, 0.0, top_z - deck_thick * 0.5), (seg_w + 0.06, 3.30, deck_thick), m_stone, uv_scale=1.15)
+        # Sleek low sculpted stone coping rails (`0.40m` above deck) framing `y = +/-1.62`
+        add_box(f"Bridge_RailN_{idx}", (x, 1.62, top_z + 0.19), (seg_w + 0.03, 0.20, 0.38), m_stone, uv_scale=1.2)
+        add_box(f"Bridge_RailS_{idx}", (x, -1.62, top_z + 0.19), (seg_w + 0.03, 0.20, 0.38), m_stone, uv_scale=1.2)
+        add_box(f"Bridge_CapN_{idx}", (x, 1.62, top_z + 0.40), (seg_w + 0.05, 0.26, 0.07), m_stone, uv_scale=1.2)
+        add_box(f"Bridge_CapS_{idx}", (x, -1.62, top_z + 0.40), (seg_w + 0.05, 0.26, 0.07), m_stone, uv_scale=1.2)
+    # Stone bridge piers descending into the canal water under the arch flanks
+    for pier_x in (-2.55, 2.55):
+        add_box(f"Bridge_Pier_{pier_x}", (pier_x, 0.0, -0.35), (0.68, 3.40, 0.85), m_stone, uv_scale=1.1)
+    # 4 Carved Stone Newel Posts + Curved Silk Lanterns at ramp entries
+    for lx in (-3.35, 3.35):
         for ly in (-1.62, 1.62):
-            add_box(f"BridgePost_{lx}_{ly}", (lx, ly, 0.65), (0.38, 0.38, 1.10), m_stone, uv_scale=1.2)
-            add_cyl(f"BridgePostCap_{lx}_{ly}", (lx, ly, 1.30), 0.22, 0.08, 0.24, 8, m_stone)
-            add_cyl(f"BridgeLampPole_{lx}_{ly}", (lx, ly, 1.78), 0.06, 0.05, 0.95, 6, m_wood)
-            add_curved_silk_lantern(f"BridgeLantern_{lx}_{ly}", (lx, ly, 1.92), m_wood, m_glow, scale_f=0.78)
+            add_box(f"BridgePost_{lx}_{ly}-col", (lx, ly, 0.48), (0.34, 0.34, 0.96), m_stone, uv_scale=1.2)
+            add_cyl(f"BridgePostCap_{lx}_{ly}", (lx, ly, 1.06), 0.20, 0.08, 0.20, 8, m_stone)
+            add_cyl(f"BridgeLampPole_{lx}_{ly}", (lx, ly, 1.54), 0.05, 0.04, 0.88, 6, m_wood)
+            add_curved_silk_lantern(f"BridgeLantern_{lx}_{ly}", (lx, ly, 1.68), m_wood, m_glow, scale_f=0.72)
+
+    # HD2D-ENV-BOUNDARY-01 (v7.2): Smooth continuous Godot `-colonly` arch ramp & side parapet colliders
+    # so CharacterBody3D capsules glide up/down the curved deck with zero step-snagging & zero rail clipping!
+    def _add_bridge_colonly(col_name: str, y_min: float, y_max: float, z_offset_bot: float, z_offset_top: float, x_ext: float = 3.72):
+        me_c = bpy.data.meshes.new(col_name)
+        bm_c = bmesh.new()
+        steps = 20
+        rings = []
+        for s_idx in range(steps + 1):
+            fx = -x_ext + (2.0 * x_ext) * (s_idx / float(steps))
+            ft = min(1.0, abs(fx) / half_span)
+            fc = math.cos(ft * math.pi * 0.5)
+            surface_z = 0.0 if abs(fx) >= half_span else (0.02 + 0.60 * (fc * fc))
+            v0 = bm_c.verts.new((fx, y_min, surface_z + z_offset_bot))
+            v1 = bm_c.verts.new((fx, y_max, surface_z + z_offset_bot))
+            v2 = bm_c.verts.new((fx, y_max, surface_z + z_offset_top))
+            v3 = bm_c.verts.new((fx, y_min, surface_z + z_offset_top))
+            rings.append((v0, v1, v2, v3))
+        for s_idx in range(steps):
+            a0, a1, a2, a3 = rings[s_idx]
+            b0, b1, b2, b3 = rings[s_idx + 1]
+            bm_c.faces.new((a3, a2, b2, b3))  # top
+            bm_c.faces.new((a0, b0, b1, a1))  # bottom
+            bm_c.faces.new((a0, a3, b3, b0))  # south side
+            bm_c.faces.new((a1, b1, b2, a2))  # north side
+        bm_c.faces.new((rings[0][0], rings[0][1], rings[0][2], rings[0][3]))
+        bm_c.faces.new((rings[-1][0], rings[-1][3], rings[-1][2], rings[-1][1]))
+        bmesh.ops.recalc_face_normals(bm_c, faces=bm_c.faces)
+        bm_c.to_mesh(me_c)
+        bm_c.free()
+        obj_c = bpy.data.objects.new(col_name, me_c)
+        bpy.context.collection.objects.link(obj_c)
+
+    _add_bridge_colonly("Bridge_DeckRamp-colonly", -1.52, 1.52, -0.34, 0.0)
+    _add_bridge_colonly("Bridge_ParapetN-colonly", 1.48, 1.78, -0.10, 1.45, x_ext=3.55)
+    _add_bridge_colonly("Bridge_ParapetS-colonly", -1.78, -1.48, -0.10, 1.45, x_ext=3.55)
     export_glb("hd2d_stone_bridge.glb")
 
     # ------------------------------------------------------------------
@@ -537,7 +591,7 @@ def _run_blender_build(
     m_wood = make_matte_pixel_mat("Mat_Wood", "wood_beam", normal_strength=1.1)
     m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.4)
 
-    add_box("Tower_BasePlinth", (0, 0, 0.55), (4.4, 4.4, 1.1), m_stone, uv_scale=1.1)
+    add_box("Tower_BasePlinth-col", (0, 0, 0.55), (4.4, 4.4, 1.1), m_stone, uv_scale=1.1)
     add_box("Tower_BaseTop", (0, 0, 1.24), (3.9, 3.9, 0.30), m_stone, uv_scale=1.1)
     add_box("Tower_Shaft", (0, 0, 3.15), (2.9, 2.9, 3.55), m_wall, uv_scale=0.95)
     for cx in (-1.45, 1.45):
@@ -590,37 +644,39 @@ def _run_blender_build(
     m_stone = make_matte_pixel_mat("Mat_Stone", "stone_flag", normal_strength=1.3)
     m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.1)
 
-    # Timber counter + 4 awning posts + sloped roof awning
-    add_box("Stall_Counter", (0, 0, 0.48), (2.7, 0.95, 0.96), m_wood, uv_scale=1.2)
+    # Timber counter + 4 awning posts + sloped roof awning (native Godot `-col` static colliders!)
+    add_box("Stall_Counter-col", (0, 0, 0.48), (2.7, 0.95, 0.96), m_wood, uv_scale=1.2)
     add_box("Stall_CounterTop", (0, -0.05, 0.99), (2.85, 1.12, 0.10), m_wood, uv_scale=1.2)
     for px in (-1.28, 1.28):
         for py in (-0.42, 0.42):
             add_cyl(f"Stall_Post_{px}_{py}", (px, py, 1.25), 0.08, 0.07, 2.50, 6, m_wood)
     build_curved_eave_roof("Stall_Awning", half_w=1.68, half_d=0.95, base_z=2.30, ridge_z=2.85, upturn=0.18, m_roof=m_roof, m_wood=m_wood)
     # Stacked crates, wooden barrel & ceramic apothecary jars
-    add_box("Stall_CrateL", (-1.72, 0.05, 0.34), (0.64, 0.64, 0.68), m_wood, uv_scale=1.4)
-    add_cyl("Stall_BarrelR", (1.68, 0.10, 0.42), 0.34, 0.30, 0.84, 8, m_wood, uv_scale=1.3)
+    add_box("Stall_CrateL-col", (-1.72, 0.05, 0.34), (0.64, 0.64, 0.68), m_wood, uv_scale=1.4)
+    add_cyl("Stall_BarrelR-col", (1.68, 0.10, 0.42), 0.34, 0.30, 0.84, 8, m_wood, uv_scale=1.3)
     add_cyl("Stall_Jar1", (-0.65, -0.05, 1.22), 0.16, 0.10, 0.36, 8, m_stone, uv_scale=1.5)
     add_cyl("Stall_Jar2", (-0.25, 0.08, 1.19), 0.14, 0.09, 0.30, 8, m_stone, uv_scale=1.5)
     add_curved_silk_lantern("Stall_Lantern", (1.28, -0.66, 2.08), m_wood, m_glow, scale_f=0.72)
     export_glb("hd2d_market_stall.glb")
 
     # ------------------------------------------------------------------
-    # ASSET 7: Sculpted Eastern Stone Lantern (`hd2d_stone_lantern_prop.glb`)
+    # ASSET 7: Sculpted Eastern Stone Lantern — Clean Firebox & Soft-Normal Roof Cap (`hd2d_stone_lantern_prop.glb`)
     # ------------------------------------------------------------------
     clear_scene()
-    m_stone = make_matte_pixel_mat("Mat_Stone", "stone_flag", normal_strength=1.5)
-    m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.3)
+    m_stone = make_matte_pixel_mat("Mat_Stone", "stone_flag", normal_strength=0.85)
+    m_roof = make_matte_pixel_mat("Mat_Roof", "roof_slate", normal_strength=0.95)
+    m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.8)
 
-    add_cyl("SL_Base", (0, 0, 0.16), 0.56, 0.44, 0.32, 6, m_stone)
-    add_cyl("SL_Shaft", (0, 0, 0.78), 0.22, 0.18, 0.96, 6, m_stone)
-    add_cyl("SL_Deck", (0, 0, 1.32), 0.38, 0.42, 0.16, 6, m_stone)
-    add_cyl("SL_FireCore", (0, 0, 1.62), 0.22, 0.22, 0.44, 6, m_glow)
+    add_cyl("SL_Base", (0, 0, 0.14), 0.52, 0.40, 0.28, 6, m_stone, uv_scale=0.8)
+    add_cyl("SL_Shaft", (0, 0, 0.72), 0.20, 0.17, 0.92, 6, m_stone, uv_scale=0.8)
+    add_cyl("SL_Deck", (0, 0, 1.24), 0.36, 0.42, 0.14, 6, m_stone, uv_scale=0.8)
+    # Warm glowing paper firebox clearly visible between slender stone corner struts!
+    add_cyl("SL_FireCore", (0, 0, 1.56), 0.26, 0.26, 0.48, 6, m_glow)
     for k in range(4):
         ang = (k / 4.0) * math.tau + 0.4
-        add_box(f"SL_Strut_{k}", (math.cos(ang) * 0.24, math.sin(ang) * 0.24, 1.62), (0.07, 0.07, 0.46), m_stone)
-    add_cyl("SL_Cap", (0, 0, 2.04), 0.62, 0.16, 0.40, 6, m_stone)
-    add_cyl("SL_Finial", (0, 0, 2.32), 0.12, 0.03, 0.20, 6, m_stone)
+        add_box(f"SL_Strut_{k}", (math.cos(ang) * 0.29, math.sin(ang) * 0.29, 1.56), (0.055, 0.055, 0.50), m_stone)
+    add_cyl("SL_Cap", (0, 0, 1.98), 0.62, 0.18, 0.38, 6, m_roof, uv_scale=0.9)
+    add_cyl("SL_Finial", (0, 0, 2.26), 0.11, 0.03, 0.20, 6, m_stone)
     export_glb("hd2d_stone_lantern_prop.glb")
 
 
