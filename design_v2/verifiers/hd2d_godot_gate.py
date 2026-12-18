@@ -358,14 +358,23 @@ def audit_hd2d_godot_project(
     )
     has_zero_invisible_walls_physics = (len(coord_wall_files) == 0) and ((not has_move_input) or (has_physics_actor and has_static_world))
 
-    # 16. HD2D-MOBILE-TOUCH-01 (v7.2): Mobile / touchscreen ergonomics (emulate_mouse_from_touch + virtual touch overlay)
+    # 16. HD2D-MOBILE-TOUCH-01 & HD2D-MOBILE-PERF-01 (v7.2-v7.4): Mobile touch, DPR cap & responsive scaling
     has_mobile_touch_support = bool(
         re.search(r"emulate_mouse_from_touch\s*=\s*true", proj_txt)
         and re.search(r"(InputEventScreenTouch|HD2DMobileTouchOverlay|VirtualThumbstick)", all_gd)
     )
+    has_mobile_web_perf_and_scale = bool(
+        re.search(r"allow_hidpi\.web\s*=\s*false", proj_txt)
+        and re.search(r"content_scale_factor", all_gd)
+        and re.search(r"scaling_3d_scale", all_gd)
+    )
     if not has_mobile_touch_support:
         warnings.append(
             "HD2D_MOBILE_TOUCH_MISSING: enable `pointing/emulate_mouse_from_touch=true` in `project.godot` and wire a touch overlay (`InputEventScreenTouch` / `HD2DMobileTouchOverlay`) for mobile play."
+        )
+    if not has_mobile_web_perf_and_scale:
+        warnings.append(
+            "HD2D_MOBILE_WEB_PERF_MISSING: set `window/dpi/allow_hidpi.web=false` and adapt `content_scale_factor` + `scaling_3d_scale` for mobile portrait/landscape 60fps play."
         )
 
     if coord_wall_files:
@@ -419,6 +428,7 @@ def audit_hd2d_godot_project(
         "coord_wall_files": coord_wall_files,
         "has_zero_invisible_walls_physics": has_zero_invisible_walls_physics,
         "has_mobile_touch_support": has_mobile_touch_support,
+        "has_mobile_web_perf_and_scale": has_mobile_web_perf_and_scale,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

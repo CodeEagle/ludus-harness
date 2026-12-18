@@ -86,6 +86,7 @@ class TestLudusV72ZeroInvisibleWalls(unittest.TestCase):
                 "HD2D_TRAVERSAL_MISSING_SURFACE_PARITY",
                 "HD2D_VFX_MISSING_SHADER_COMBAT",
                 "HD2D_MOBILE_TOUCH_MISSING",
+                "HD2D_MOBILE_WEB_PERF_MISSING",
             ):
                 self.assertIn(expected_code, all_msgs, f"{expected_code} silently passed without warning/issue!")
 
