@@ -1846,6 +1846,96 @@ module.exports = {{ createSimulation }};
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("V57_UNIVERSAL_OK", proc.stdout)
 
+    def test_v58_adaptive_bgm_onboarding_and_ux_a11y_gate(self) -> None:
+        """
+        [v5.8]: Verifies the 3 universal book-to-code runtime kits & UX-A11Y-V58-01 gate:
+        1. `ludus_adaptive_bgm_kit.js` scales active music layers 1 -> 2 -> 3 -> 4 cleanly with intensity,
+           exposes beat timing (`getNextBeatMs`), stingers, mute & pause.
+        2. `ludus_onboarding_kit.js` caps visible cognitive chunks <= 3 (Hodent), fades ONLY after player
+           completes actions (`markDone`), and `createPacingDirector` drives exposition -> climax -> resolution.
+        3. `ux_audio_a11y_gate.py` blocks missing BGM / onboarding / mute / pause / reduced-motion / negative feedback
+           and blocks >360-char tutorial modal text walls, while passing a clean universal build.
+        """
+        from ux_audio_a11y_gate import audit_ux_audio_a11y_v58
+
+        runtime_dir = HARNESS_ROOT / "runtime"
+        node_script = f"""
+        const assert = require('assert');
+        const bgmKit = require({json.dumps(str(runtime_dir / "ludus_adaptive_bgm_kit.js"))});
+        const obKit = require({json.dumps(str(runtime_dir / "ludus_onboarding_kit.js"))});
+
+        // 1. Adaptive BGM 4-layer vertical scaling
+        const bgm = bgmKit.createAdaptiveBgmEngine({{ mood: 'dorian_heroic', intensity: 0.15 }});
+        assert.strictEqual(bgm.getActiveLayers(), 1);
+        bgm.setIntensity(0.35); assert.strictEqual(bgm.getActiveLayers(), 2);
+        bgm.setIntensity(0.65); assert.strictEqual(bgm.getActiveLayers(), 3);
+        bgm.setIntensity(0.90); assert.strictEqual(bgm.getActiveLayers(), 4);
+        assert.ok(bgm.getNextBeatMs() >= 0);
+        assert.strictEqual(bgm.playStinger('victory').notes, 4);
+        bgm.setMuted(true); assert.strictEqual(bgm.isMuted(), true);
+        bgm.stop();
+
+        // 2. Hodent <=3 working-memory chunk cap & action-verified completion fade
+        const ob = obKit.createContextualOnboarding([
+          {{ id: 'move', key: 'WASD', label: 'Move' }},
+          {{ id: 'act', key: 'J', label: 'Attack' }},
+          {{ id: 'def', key: 'Back', label: 'Guard' }},
+          {{ id: 'spec', key: 'L', label: 'Special' }},
+        ], {{ maxVisibleChunks: 3 }});
+        assert.strictEqual(ob.getVisibleSteps().length, 3, 'Must cap visible chunks at <= 3');
+        ob.step(0.5);
+        assert.strictEqual(ob.getAlpha(), 1.0, 'Must NOT auto-dismiss before player acts');
+        ['move', 'act', 'def', 'spec'].forEach(id => ob.markDone(id));
+        assert.strictEqual(ob.isComplete(), true);
+        for (let i = 0; i < 40; i++) ob.step(1 / 30);
+        assert.strictEqual(ob.getAlpha(), 0, 'Must fade out cleanly once player learns all verbs');
+
+        // 3. Kishotenketsu Pacing Director intensity curve
+        const pd = obKit.createPacingDirector({{ smoothing: 1.0 }});
+        assert.strictEqual(pd.update({{ playerHpRatio: 1.0, threatRatio: 0.1 }}).phase, 'exposition');
+        assert.strictEqual(pd.update({{ playerHpRatio: 0.7, threatRatio: 0.6 }}).phase, 'escalation');
+        assert.strictEqual(pd.update({{ playerHpRatio: 0.25, threatRatio: 0.9, isClimax: true }}).phase, 'climax');
+        assert.strictEqual(pd.update({{ isResolved: true }}).phase, 'resolution');
+        console.log('V58_NODE_OK');
+        """
+        proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, f"v5.8 Node test failed:\n{proc.stderr}")
+        self.assertIn("V58_NODE_OK", proc.stdout)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # Defective build with bloated >360-char tutorial wall + zero adaptive BGM / a11y
+            bad_html = root / "bad_ux.html"
+            wall = "Press W A S D to move and read this very long tutorial paragraph carefully before playing. " * 6
+            bad_html.write_text(
+                f"<!doctype html><html><body><div class='tutorial-modal'>{wall}</div>"
+                "<script>function step(){ x += 1; }</script></body></html>",
+                encoding="utf-8",
+            )
+            bad = audit_ux_audio_a11y_v58([bad_html], enforce_strict=True)
+            self.assertFalse(bad["ux_a11y_ok"])
+            joined = " ".join(bad["issues"])
+            self.assertIn("MISSING_ADAPTIVE_BGM", joined)
+            self.assertIn("MISSING_CONTEXTUAL_ONBOARDING", joined)
+            self.assertIn("BLOCKING_TUTORIAL_TEXT_WALL", joined)
+            self.assertIn("MISSING_A11Y_DEFAULTS", joined)
+            self.assertIn("MISSING_ROBUST_NEGATIVE_FEEDBACK", joined)
+
+            # Clean v5.8 build passes strictly
+            good_html = root / "good_ux.html"
+            good_html.write_text(
+                "<!doctype html><html><body><script>"
+                "const bgm = LudusAdaptiveBgmKit.createAdaptiveBgmEngine(); bgm.setIntensity(0.4);"
+                "const ob = LudusOnboardingKit.createContextualOnboarding([{id:'m',label:'Move'}]); ob.markDone('m');"
+                "let paused = false; function toggleMute(){ bgm.setMuted(true); }"
+                "const rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;"
+                "bus.emitNegativeFeedback(0, 0, 'LOCKED');"
+                "</script></body></html>",
+                encoding="utf-8",
+            )
+            good = audit_ux_audio_a11y_v58([good_html], enforce_strict=True)
+            self.assertTrue(good["ux_a11y_ok"], f"Clean v5.8 build must pass UX-A11Y-V58-01: {good}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
