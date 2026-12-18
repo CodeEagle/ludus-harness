@@ -39,10 +39,10 @@ def _write_png_rgba(path: Path, w: int, h: int, rows_rgba: list[bytes]) -> None:
     path.write_bytes(png)
 
 
-def _gen_pixel_textures(tex_dir: Path) -> dict[str, Path]:
-    """Generate cohesive matte pixel-art 64x64 / 32x32 textures (Gurney warm-stone & cool-indigo palette)."""
+def _gen_pixel_textures(tex_dir: Path, palette_mode: str = "eastern_dusk") -> dict[str, Path]:
+    """Generate cohesive matte pixel-art textures supporting universal themes (`eastern_dusk` | `gothic_nocturne`)."""
     tex_dir.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(42)
+    is_gothic = (palette_mode == "gothic_nocturne")
 
     def make_tex(name: str, w: int, h: int, fn) -> Path:
         rows = []
@@ -63,11 +63,17 @@ def _gen_pixel_textures(tex_dir: Path) -> dict[str, Path]:
 
     paths: dict[str, Path] = {}
 
-    # 1. Cobble flagstone (warm sandstone + cool indigo mortar)
+    # 1. Cobble flagstone (warm sandstone OR rain-slicked dark nocturne slate)
     def cobble(x: int, y: int):
         row_idx = y // 16
         ox = (x + (row_idx % 2) * 16) % 32
         oy = y % 16
+        if is_gothic:
+            if ox == 0 or oy == 0:
+                return (22, 28, 40, 255)
+            if ox == 1 or oy == 1:
+                return jitter((92, 102, 118), 7, x, y)
+            return jitter((64, 74, 88), 10, x, y)
         if ox == 0 or oy == 0:
             return (46, 52, 66, 255)
         if ox == 1 or oy == 1:
@@ -75,44 +81,47 @@ def _gen_pixel_textures(tex_dir: Path) -> dict[str, Path]:
         return jitter((148, 134, 114), 12, x, y)
     paths["stone_flag"] = make_tex("px_stone_flag", 64, 64, cobble)
 
-    # 2. Plaster & dark timber wall
+    # 2. Plaster & dark timber wall (warm cream OR weathered rainy nocturne grey-ivory plaster & dark mahogany)
     def plaster(x: int, y: int):
         if x < 5 or x >= 59 or y < 5 or y >= 59 or (29 <= x <= 34):
-            return jitter((76, 56, 44), 8, x, y)
-        return jitter((212, 198, 174), 9, x, y)
+            return jitter((56, 36, 32) if is_gothic else (76, 56, 44), 8, x, y)
+        return jitter((168, 162, 154) if is_gothic else (212, 198, 174), 9, x, y)
     paths["plaster_timber"] = make_tex("px_plaster_timber", 64, 64, plaster)
 
-    # 3. Cedar / slate roof tiles (Eastern/Alpine curved tile shingles)
+    # 3. Slate roof tiles (Eastern curved tile shingles)
     def roof_tile(x: int, y: int):
         ty = y % 12
         tx = (x + (y // 12) * 6) % 12
         if ty == 0 or tx == 0:
-            return (34, 42, 58, 255)
+            return (18, 22, 32, 255) if is_gothic else (34, 42, 58, 255)
         if ty <= 2:
-            return jitter((92, 108, 128), 7, x, y)
-        return jitter((62, 74, 96), 9, x, y)
+            return jitter((66, 76, 94) if is_gothic else (92, 108, 128), 7, x, y)
+        return jitter((38, 46, 62) if is_gothic else (62, 74, 96), 9, x, y)
     paths["roof_slate"] = make_tex("px_roof_slate", 64, 64, roof_tile)
 
     # 4. Warm dark timber / bridge beam
     def wood(x: int, y: int):
         if y % 16 == 0:
-            return (42, 32, 28, 255)
-        return jitter((108, 78, 56), 10, x, y)
+            return (28, 20, 20, 255) if is_gothic else (42, 32, 28, 255)
+        return jitter((86, 50, 40) if is_gothic else (108, 78, 56), 10, x, y)
     paths["wood_beam"] = make_tex("px_wood_beam", 64, 64, wood)
 
     # 5. Gnarled tree bark
     def bark(x: int, y: int):
         stripe = 12 if (x % 7 in (0, 1)) else 0
-        return jitter((78 - stripe, 60 - stripe, 50 - stripe), 8, x, y)
+        base = (52, 44, 42) if is_gothic else (78, 60, 50)
+        return jitter((base[0] - stripe, base[1] - stripe, base[2] - stripe), 8, x, y)
     paths["bark"] = make_tex("px_bark", 32, 32, bark)
 
-    # 6. Warm glowing amber lantern paper
+    # 6. Glowing paper lantern (warm amber OR vermilion-crimson gothic paper lantern!)
     def lantern(x: int, y: int):
         if x < 4 or x >= 28 or y < 4 or y >= 28 or y == 16:
-            return (54, 42, 36, 255)
+            return (42, 24, 22, 255) if is_gothic else (54, 42, 36, 255)
         dx = abs(x - 15.5) / 12.0
         dy = abs(y - 15.5) / 12.0
         glow = max(0.0, 1.0 - math.hypot(dx, dy) * 0.6)
+        if is_gothic:
+            return (int(228 + 27 * glow), int(84 + 92 * glow), int(42 + 44 * glow), 255)
         return (int(235 + 20 * glow), int(168 + 68 * glow), int(68 + 90 * glow), 255)
     paths["lantern_glow"] = make_tex("px_lantern_glow", 32, 32, lantern)
 
@@ -141,52 +150,49 @@ def _gen_pixel_textures(tex_dir: Path) -> dict[str, Path]:
             c = palette[0]
         return jitter(c, 8, x, y)
 
-    # Pine-jade foliage + Autumn amber-crimson foliage variants
-    paths["leaf_pine"] = make_tex(
-        "px_leaf_pine", 32, 32,
-        lambda x, y: leaf_card(x, y, [(38, 62, 64), (58, 96, 82), (96, 138, 104)])
-    )
-    paths["leaf_maple"] = make_tex(
-        "px_leaf_maple", 32, 32,
-        lambda x, y: leaf_card(x, y, [(112, 48, 44), (176, 86, 54), (228, 146, 72)])
-    )
+    # Foliage palettes (pine/maple OR gothic cypress/crimson-plum)
+    pine_pal = [(24, 44, 48), (38, 68, 64), (62, 98, 86)] if is_gothic else [(38, 62, 64), (58, 96, 82), (96, 138, 104)]
+    maple_pal = [(72, 24, 34), (132, 42, 46), (192, 74, 58)] if is_gothic else [(112, 48, 44), (176, 86, 54), (228, 146, 72)]
+    paths["leaf_pine"] = make_tex("px_leaf_pine", 32, 32, lambda x, y: leaf_card(x, y, pine_pal))
+    paths["leaf_maple"] = make_tex("px_leaf_maple", 32, 32, lambda x, y: leaf_card(x, y, maple_pal))
 
-    # 8. Ancient ritual boss sanctum stone + concentric masonry & fine jade rune ring (256x256 crisp texel density!)
+    # 8. Ancient ritual boss sanctum stone + concentric masonry & fine rune rings (256x256!)
     def sanctum(x: int, y: int):
         dx, dy = (x - 127.5) / 127.5, (y - 127.5) / 127.5
         r = math.hypot(dx, dy)
         ang = math.atan2(dy, dx)
-        # Fine concentric carved jade/gold runes + radial temple stone blocks
         if (0.76 <= r <= 0.785) or (0.52 <= r <= 0.54) or (0.28 <= r <= 0.30):
-            return (74, 224, 198, 255)
+            return (226, 74, 58, 255) if is_gothic else (74, 224, 198, 255)
         if 0.63 <= r <= 0.65:
-            return (238, 186, 82, 255)
-        # Radial masonry mortar seams
+            return (72, 226, 178, 255) if is_gothic else (238, 186, 82, 255)
         ring_idx = int(r * 12.0)
         radial_seam = abs(((ang + math.pi) / math.tau * (12 + ring_idx * 4)) % 1.0) < 0.04
         ring_seam = abs((r * 12.0) % 1.0) < 0.045
         if radial_seam or ring_seam:
-            return (38, 44, 58, 255)
-        return jitter((76, 84, 98), 9, x, y)
+            return (20, 26, 38, 255) if is_gothic else (38, 44, 58, 255)
+        return jitter((52, 58, 72) if is_gothic else (76, 84, 98), 9, x, y)
     paths["sanctum_floor"] = make_tex("px_sanctum_floor", 256, 256, sanctum)
 
-    # 9. Meadow grass / moss ground
+    # 9. Meadow grass / wet moss ground
     def grass(x: int, y: int):
         tuft = ((x * 13 + y * 29) % 19 == 0)
-        base = (82, 116, 84) if tuft else (62, 88, 72)
+        if is_gothic:
+            base = (48, 74, 62) if tuft else (34, 54, 48)
+        else:
+            base = (82, 116, 84) if tuft else (62, 88, 72)
         return jitter(base, 8, x, y)
     paths["grass"] = make_tex("px_grass", 64, 64, grass)
 
     return paths
 
 
-def _run_blender_build(out_dir: Path, tex_dir: Path) -> None:
+def _run_blender_build(out_dir: Path, tex_dir: Path, palette_mode: str = "eastern_dusk") -> None:
     import bpy
     import bmesh
     from mathutils import Euler, Vector
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    tex_paths = _gen_pixel_textures(tex_dir)
+    tex_paths = _gen_pixel_textures(tex_dir, palette_mode=palette_mode)
 
     def clear_scene():
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -453,10 +459,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="LUDUS-HARNESS v6.2 Headless Blender HD-2D Asset Foundry")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--tex-dir", default="")
+    ap.add_argument("--palette", choices=("eastern_dusk", "gothic_nocturne"), default="eastern_dusk")
     args = ap.parse_args(argv)
     out_dir = Path(args.out_dir)
     tex_dir = Path(args.tex_dir) if args.tex_dir else (out_dir / "textures")
-    _run_blender_build(out_dir, tex_dir)
+    _run_blender_build(out_dir, tex_dir, palette_mode=args.palette)
     return 0
 
 
