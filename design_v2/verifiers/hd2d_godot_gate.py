@@ -132,6 +132,21 @@ def audit_hd2d_godot_project(project_root: Path, enforce_strict: bool = False) -
     if not has_gamepad:
         warnings.append("STEAM_MISSING_GAMEPAD_BINDINGS: add Joypad input bindings alongside keyboard for Steam Deck/controller verification.")
 
+    # 7. HD2D-TEXEL-01 & HD2D-ANIM-01 (v6.3): Anti-placeholder procedural character texel clash & living SpriteFrames
+    has_animated_actors = bool(re.search(r"(AnimatedSprite3D|SpriteFrames|Skeleton2D)", all_gd + "\n" + all_tres))
+    has_proc_block_actor = bool(
+        re.search(
+            r"func\s+_?make_(?:villager|npc|enemy|character|hero)[a-z0-9_]*[\s\S]{0,420}?Image\.create\(\s*(?:16|24|32|48|64)\s*,\s*(?:16|24|32|48|64)",
+            all_gd,
+            re.IGNORECASE,
+        )
+    )
+    if has_proc_block_actor:
+        (issues if enforce_strict else warnings).append(
+            "HD2D_TEXEL_CLASH_PROCEDURAL_ACTOR: detected low-res procedural Image.create(<=64px) character/NPC/enemy builder; "
+            "use matching-density sliced pixel sheets (`cel_spritesheet_slicer.py` + `hd2d_spriteframes_foundry.py`) so NPCs & enemies match hero texel craft."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -148,6 +163,8 @@ def audit_hd2d_godot_project(project_root: Path, enforce_strict: bool = False) -
         "has_battle_focus_rack": has_focus_rack,
         "has_break_and_boost": has_break_boost,
         "has_surface_footsteps": has_footsteps,
+        "has_animated_actors": has_animated_actors,
+        "proc_block_actor_detected": has_proc_block_actor,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

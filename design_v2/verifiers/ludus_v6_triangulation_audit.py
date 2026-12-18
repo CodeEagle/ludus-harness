@@ -294,7 +294,7 @@ def render_markdown_report(report: Dict[str, Any]) -> str:
             lines.append(f"- **[WARN]** {w}")
         lines.append("")
     if report["total_issues"] == 0 and report["total_warnings"] == 0:
-        lines.append(f"All {len(pillars)} pillars (23-book engineering canon) passed cleanly with zero issues and zero warnings!")
+        lines.append(f"All {report['pillars_total']} pillars (23-book engineering canon) passed cleanly with zero issues and zero warnings!")
     return "\n".join(lines) + "\n"
 
 
