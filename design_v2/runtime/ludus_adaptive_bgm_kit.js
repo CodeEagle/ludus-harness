@@ -75,13 +75,17 @@
     let ctx = cfg.audioContext || null;
     let busGain = null;
     let masterFilter = null;
+    let midCarveFilter = null;
+    let midrangeCarveDb = 0;
     let running = false;
     let paused = false;
     let timerId = null;
     let stepIndex = 0;
+    let beatCounter = 0;
     let intensity = Math.max(0, Math.min(1, Number(cfg.intensity || 0.25)));
     let targetIntensity = intensity;
     let lastStepWallMs = 0;
+    const beatQueue = [];
 
     function stepDurationMs() {
       // Subtle organic tempo lift (+8%) during high climax without jarring pitch warp
@@ -105,9 +109,17 @@
           masterFilter.frequency.value = 900 + intensity * 2600;
           masterFilter.Q.value = 0.8;
 
+          // Stevens & Marks Subtractive 500-4,000 Hz Midrange Spectral Carve for SFX/VO headroom
+          midCarveFilter = ctx.createBiquadFilter();
+          midCarveFilter.type = 'peaking';
+          midCarveFilter.frequency.value = 1650;
+          midCarveFilter.Q.value = 0.85;
+          midCarveFilter.gain.value = midrangeCarveDb;
+
           busGain = ctx.createGain();
           busGain.gain.value = cfg.muted ? 0 : cfg.volume;
-          masterFilter.connect(busGain);
+          masterFilter.connect(midCarveFilter);
+          midCarveFilter.connect(busGain);
           busGain.connect(cfg.destinationNode || ctx.destination);
         }
         if (ctx.state === 'suspended') ctx.resume();
@@ -115,6 +127,92 @@
       } catch (_) {
         return null;
       }
+    }
+
+    function setMidrangeCarveDb(db) {
+      const raw = Number(db);
+      midrangeCarveDb = Number.isFinite(raw) ? Math.max(-14, Math.min(0, raw)) : 0;
+      if (midCarveFilter && ctx) {
+        if (midCarveFilter.gain && typeof midCarveFilter.gain.setTargetAtTime === 'function') {
+          midCarveFilter.gain.setTargetAtTime(midrangeCarveDb, ctx.currentTime, 0.04);
+        } else if (midCarveFilter.gain) {
+          midCarveFilter.gain.value = midrangeCarveDb;
+        }
+      }
+      return midrangeCarveDb;
+    }
+
+    function setDialogueCarve(active) {
+      return setMidrangeCarveDb(active ? -9 : 0);
+    }
+
+    function getMidrangeCarveDb() {
+      return midrangeCarveDb;
+    }
+
+    function flushBeatQueue(beatIndex) {
+      if (beatQueue.length === 0) return 0;
+      const resolvedBeat = beatIndex != null ? beatIndex : beatCounter;
+      const items = beatQueue.splice(0, beatQueue.length);
+      const nowMs = Date.now();
+      for (let i = 0; i < items.length; i++) {
+        const entry = items[i];
+        if (entry.timeoutId != null) {
+          clearTimeout(entry.timeoutId);
+          entry.timeoutId = null;
+        }
+        if (entry.fired) continue;
+        entry.fired = true;
+        entry.callback({
+          beatIndex: resolvedBeat,
+          quantized: true,
+          waitedMs: Math.max(0, nowMs - entry.enqueuedAtMs),
+        });
+      }
+      return items.length;
+    }
+
+    function scheduleOnNextBeat(callback, opts) {
+      if (typeof callback !== 'function') {
+        return { queued: false, pendingCount: beatQueue.length };
+      }
+      const maxWaitMs = (opts && opts.maxWaitMs != null)
+        ? Math.max(0, Number(opts.maxWaitMs))
+        : 600;
+      const entry = {
+        callback,
+        maxWaitMs,
+        enqueuedAtMs: Date.now(),
+        fired: false,
+        timeoutId: null,
+      };
+      beatQueue.push(entry);
+      if (running && maxWaitMs > 0 && typeof setTimeout === 'function') {
+        const tid = setTimeout(() => {
+          if (entry.fired) return;
+          const pos = beatQueue.indexOf(entry);
+          if (pos !== -1) beatQueue.splice(pos, 1);
+          entry.fired = true;
+          entry.timeoutId = null;
+          entry.callback({
+            beatIndex: beatCounter,
+            quantized: false,
+            timedOut: true,
+            waitedMs: Math.max(0, Date.now() - entry.enqueuedAtMs),
+          });
+        }, Math.round(maxWaitMs));
+        if (tid && typeof tid.unref === 'function') tid.unref();
+        entry.timeoutId = tid;
+      }
+      return {
+        queued: true,
+        pendingCount: beatQueue.length,
+        maxWaitMs,
+      };
+    }
+
+    function getPendingBeatCallbacksCount() {
+      return beatQueue.length;
     }
 
     function playNote(ac, freq, durSec, wave, gainAmt, detuneCents) {
@@ -156,6 +254,12 @@
       lastStepWallMs = Date.now();
       const idx = stepIndex % 8;
       stepIndex += 1;
+
+      // CM-02 Bidirectional Music-as-Input: flush quantized action queue on every quarter-note beat
+      if (idx % 2 === 0) {
+        beatCounter += 1;
+        flushBeatQueue(beatCounter);
+      }
 
       const ac = ensureAudio();
       if (ac && masterFilter) {
@@ -233,6 +337,12 @@
           clearTimeout(timerId);
           timerId = null;
         }
+        for (let i = 0; i < beatQueue.length; i++) {
+          if (beatQueue[i].timeoutId != null) {
+            clearTimeout(beatQueue[i].timeoutId);
+            beatQueue[i].timeoutId = null;
+          }
+        }
       },
       setIntensity(val) {
         targetIntensity = Math.max(0, Math.min(1, Number(val || 0)));
@@ -251,6 +361,12 @@
         const elapsed = lastStepWallMs ? (Date.now() - lastStepWallMs) % dur : 0;
         return Math.max(0, Math.round(dur - elapsed));
       },
+      setMidrangeCarveDb,
+      setDialogueCarve,
+      getMidrangeCarveDb,
+      scheduleOnNextBeat,
+      getPendingBeatCallbacksCount,
+      flushBeatQueue,
       playStinger,
       setPaused(p) { paused = Boolean(p); },
       setMuted(m) {

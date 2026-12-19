@@ -447,3 +447,93 @@ static func make_warm_lantern_light(
 		l.shadow_blur = 2.0
 	l.light_volumetric_fog_energy = 1.65
 	return l
+
+
+static func ensure_stevens_audio_buses() -> Dictionary:
+	## Stevens & Marks Universal Audio Bus Topology:
+	## Idempotently ensures "BGM" bus (with AudioEffectEQ6 for 1-3.2kHz midrange carve) and
+	## "SFX" bus (with AudioEffectLimiter at -0.3 dB ceiling to prevent digital clipping).
+	var bgm_idx := AudioServer.get_bus_index("BGM")
+	if bgm_idx == -1:
+		bgm_idx = AudioServer.bus_count
+		AudioServer.add_bus(bgm_idx)
+		AudioServer.set_bus_name(bgm_idx, "BGM")
+		AudioServer.set_bus_send(bgm_idx, "Master")
+
+	var bgm_eq_idx := -1
+	for i in range(AudioServer.get_bus_effect_count(bgm_idx)):
+		var eff := AudioServer.get_bus_effect(bgm_idx, i)
+		if eff is AudioEffectEQ6 or eff is AudioEffectFilter:
+			bgm_eq_idx = i
+			break
+	if bgm_eq_idx == -1:
+		var eq := AudioEffectEQ6.new()
+		AudioServer.add_bus_effect(bgm_idx, eq)
+		bgm_eq_idx = AudioServer.get_bus_effect_count(bgm_idx) - 1
+
+	var sfx_idx := AudioServer.get_bus_index("SFX")
+	if sfx_idx == -1:
+		sfx_idx = AudioServer.bus_count
+		AudioServer.add_bus(sfx_idx)
+		AudioServer.set_bus_name(sfx_idx, "SFX")
+		AudioServer.set_bus_send(sfx_idx, "Master")
+
+	var sfx_lim_idx := -1
+	for j in range(AudioServer.get_bus_effect_count(sfx_idx)):
+		var seff := AudioServer.get_bus_effect(sfx_idx, j)
+		if seff is AudioEffectLimiter:
+			sfx_lim_idx = j
+			break
+	if sfx_lim_idx == -1:
+		var lim := AudioEffectLimiter.new()
+		lim.ceiling_db = -0.3
+		AudioServer.add_bus_effect(sfx_idx, lim)
+		sfx_lim_idx = AudioServer.get_bus_effect_count(sfx_idx) - 1
+	else:
+		var existing_lim := AudioServer.get_bus_effect(sfx_idx, sfx_lim_idx) as AudioEffectLimiter
+		if existing_lim != null:
+			existing_lim.ceiling_db = -0.3
+
+	return {
+		"bgm_bus_idx": bgm_idx,
+		"sfx_bus_idx": sfx_idx,
+		"bgm_eq_effect_idx": bgm_eq_idx,
+		"sfx_limiter_effect_idx": sfx_lim_idx,
+		"limiter_ceiling_db": -0.3,
+	}
+
+
+static func set_bgm_midrange_carve(active: bool, carve_db: float = -8.0) -> void:
+	## Adjusts BGM bus AudioEffectEQ6 midrange bands (band 3 = 1000 Hz, band 4 = 3200 Hz)
+	## so combat SFX & dialogue cut cleanly through music without volume-pumping mud.
+	var info := ensure_stevens_audio_buses()
+	var bgm_idx := int(info.get("bgm_bus_idx", -1))
+	var eq_idx := int(info.get("bgm_eq_effect_idx", -1))
+	if bgm_idx < 0 or eq_idx < 0:
+		return
+	var eff := AudioServer.get_bus_effect(bgm_idx, eq_idx)
+	if eff is AudioEffectEQ6:
+		var eq := eff as AudioEffectEQ6
+		var target_db := clampf(carve_db, -14.0, 0.0) if active else 0.0
+		eq.set_band_gain_db(3, target_db)        # 1000 Hz core vocal/impact band
+		eq.set_band_gain_db(4, target_db * 0.75) # 3200 Hz presence band
+
+
+static func pick_combinatorial_footstep(prev_combo: int, heel_count: int = 4, toe_count: int = 4) -> Dictionary:
+	## Stevens Anti-FRM Combinatorial Footstep Picker (default 4 Heel x 4 Toe = 16 >= 12 combos):
+	## Guarantees zero consecutive identical heel*toe combinations and returns realistic 18-26ms toe offset.
+	var h_cnt := maxi(1, heel_count)
+	var t_cnt := maxi(1, toe_count)
+	var cardinality := h_cnt * t_cnt
+	var combo_id := randi() % cardinality
+	if cardinality > 1 and combo_id == prev_combo:
+		combo_id = (combo_id + 1 + (randi() % (cardinality - 1))) % cardinality
+	var heel_idx := floori(float(combo_id) / float(t_cnt))
+	var toe_idx := combo_id % t_cnt
+	return {
+		"combo_id": combo_id,
+		"heel_idx": heel_idx,
+		"toe_idx": toe_idx,
+		"toe_delay_sec": randf_range(0.018, 0.026),
+		"cardinality": cardinality,
+	}

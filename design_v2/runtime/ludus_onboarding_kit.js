@@ -38,6 +38,9 @@
     let alpha = 1.0;
     let activeNudge = null; // { text, remainingSec, maxSec }
     let elapsedSec = 0;
+    let narrativeActive = false;
+    let combatActive = false;
+    let returnerRecap = null; // { goal, controls, remainingSec, maxSec }
 
     return {
       steps,
@@ -56,12 +59,64 @@
         const dur = Math.max(1.2, durationSec || 2.8);
         activeNudge = { text: String(text), remainingSec: dur, maxSec: dur };
       },
+      getActiveNudge() {
+        return activeNudge
+          ? { text: activeNudge.text, remainingSec: activeNudge.remainingSec, maxSec: activeNudge.maxSec }
+          : null;
+      },
+      setNarrativeActive(active) {
+        narrativeActive = Boolean(active);
+      },
+      isNarrativeActive() {
+        return narrativeActive;
+      },
+      isSuppressedByNarrative() {
+        return narrativeActive;
+      },
+      setCombatActive(inCombat) {
+        combatActive = Boolean(inCombat);
+      },
+      isCombatActive() {
+        return combatActive;
+      },
+      triggerReturnerRecap(recap) {
+        const r = typeof recap === 'string' ? { goal: recap } : (recap || {});
+        const dur = Math.max(1.5, Number(r.durationSec || 6.0));
+        const controls = Array.isArray(r.controls)
+          ? r.controls.slice(0, 3).map(String)
+          : (r.controls ? [String(r.controls)] : []);
+        returnerRecap = {
+          goal: String(r.goal || ''),
+          controls,
+          remainingSec: dur,
+          maxSec: dur,
+        };
+        return {
+          goal: returnerRecap.goal,
+          controls: returnerRecap.controls.slice(),
+          remainingSec: returnerRecap.remainingSec,
+        };
+      },
+      getReturnerRecap() {
+        if (!returnerRecap) return null;
+        return {
+          goal: returnerRecap.goal,
+          controls: returnerRecap.controls.slice(),
+          remainingSec: returnerRecap.remainingSec,
+        };
+      },
       isComplete() {
         return steps.length === 0 || steps.every(s => s.done);
       },
-      getVisibleSteps() {
+      getVisibleSteps(visOpts) {
+        if (visOpts && visOpts.respectNarrative && narrativeActive) {
+          return [];
+        }
         const pending = steps.filter(s => !s.done);
-        return pending.slice(0, Math.min(4, cfg.maxVisibleChunks));
+        const cap = combatActive
+          ? Math.min(2, cfg.maxVisibleChunks)
+          : Math.min(4, cfg.maxVisibleChunks);
+        return pending.slice(0, cap);
       },
       step(dt) {
         const d = Math.min(0.05, Math.max(0.001, dt || (1 / 60)));
@@ -69,15 +124,41 @@
         if (this.isComplete()) {
           alpha = Math.max(0, alpha - cfg.fadeOutSpeed * d);
         }
-        if (activeNudge) {
-          activeNudge.remainingSec -= d;
-          if (activeNudge.remainingSec <= 0) activeNudge = null;
+        // Hodent fMRI Dual-Task Subadditivity Guard: pause active nudge & recap countdowns during narrative/cutscenes
+        if (!narrativeActive) {
+          if (activeNudge) {
+            activeNudge.remainingSec -= d;
+            if (activeNudge.remainingSec <= 0) activeNudge = null;
+          }
+          if (returnerRecap) {
+            returnerRecap.remainingSec -= d;
+            if (returnerRecap.remainingSec <= 0) returnerRecap = null;
+          }
         }
       },
       render(ctx, width, height) {
-        if (!ctx) return;
+        if (!ctx || narrativeActive) return;
         const w = width || 1280;
         const h = height || 720;
+
+        // 0. Cross-Session Returning-Player Context Recovery Banner (frameless, non-modal)
+        if (returnerRecap && (returnerRecap.goal || returnerRecap.controls.length)) {
+          const ru = Math.min(1, returnerRecap.remainingSec / Math.min(0.8, returnerRecap.maxSec));
+          const recapLine = returnerRecap.controls.length
+            ? `${returnerRecap.goal}  ·  ${returnerRecap.controls.join('  ·  ')}`
+            : returnerRecap.goal;
+          ctx.save();
+          ctx.globalAlpha = ru * 0.92;
+          ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.5;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(18, 14, 26, 0.88)';
+          ctx.fillStyle = '#bae6fd';
+          ctx.strokeText(recapLine, w * 0.5, 68);
+          ctx.fillText(recapLine, w * 0.5, 68);
+          ctx.restore();
+        }
 
         // 1. Contextual Lock-Before-Key Nudge (top-center subtle floating cue, never modal!)
         if (activeNudge) {
@@ -120,6 +201,9 @@
         alpha = 1.0;
         activeNudge = null;
         elapsedSec = 0;
+        narrativeActive = false;
+        combatActive = false;
+        returnerRecap = null;
       },
     };
   }

@@ -21,6 +21,7 @@ uniform float pixel_steps : hint_range(8.0, 64.0) = 24.0;
 uniform float billboard_mode_flag : hint_range(0.0, 2.0) = 1.0;
 uniform float roll_rad : hint_range(-6.28318, 6.28318) = 0.0;
 uniform float slant_rad : hint_range(-1.1, 1.1) = 0.0;
+uniform float erosion_progress : hint_range(0.0, 1.0) = 0.0;
 
 void vertex() {
 	if (billboard_mode_flag > 1.5) {
@@ -81,6 +82,7 @@ void fragment() {
 
 	float mask = 0.0;
 	float core = 0.0;
+	float volume_shade = 1.0;
 
 	if (shape_mode == 0) {
 		// Soft Glowing Bokeh Orb: luminous pinpoint core + silky radial falloff
@@ -102,12 +104,25 @@ void fragment() {
 		mask = smoothstep(head_w + 0.06, max(0.008, head_w * 0.14), abs(p.x)) * smoothstep(1.0, 0.80, abs(p.y));
 		core = smoothstep(head_w * 0.48, 0.0, abs(p.x)) * smoothstep(-0.35, 0.72, p.y);
 	} else if (shape_mode == 3) {
-		// Silky Multi-Lobe Smoke / Mist / Spindrift Wisp
+		// Silky Multi-Lobe Smoke / Mist / Spindrift Wisp (Gilland 2/3 Lit : 1/3 Shadow + Center-Out C-Wisp Erosion)
 		float ang = atan(p.y, p.x);
 		float wobble = 0.76 + 0.15 * sin(ang * 3.0 + 0.6) + 0.07 * cos(ang * 5.0);
 		float puff = smoothstep(wobble, wobble * 0.12, r);
 		mask = puff * puff;
-		core = smoothstep(wobble * 0.40, 0.0, r) * 0.25;
+		// Gilland 2/3 Lit : 1/3 Shadow Implied-Sphere Volume Shading (upper 2/3 softly lit, lower 1/3 deepened)
+		float lit_hemi = smoothstep(-0.65, 0.45, -p.y);
+		volume_shade = mix(0.62, 1.18, lit_hemi);
+		core = smoothstep(wobble * 0.40, 0.0, r) * (0.18 + 0.22 * lit_hemi);
+		// Gilland Negative-Space Center-Out Erosion into organic C-wisps once erosion_progress > 0.30
+		if (erosion_progress > 0.30) {
+			float erode_t = clamp((erosion_progress - 0.30) / 0.70, 0.0, 1.0);
+			vec2 hole_p = p - vec2(0.09, -0.05);
+			float hole_ang = atan(hole_p.y, hole_p.x);
+			float hole_wobble = 1.0 + 0.14 * sin(hole_ang * 3.0 - 0.8);
+			float hole_r = mix(0.04, 0.76, erode_t * erode_t) * hole_wobble;
+			float cavity_keep = smoothstep(hole_r - 0.14, hole_r + 0.12, length(hole_p));
+			mask *= cavity_keep;
+		}
 	} else if (shape_mode == 4) {
 		// Wind-Slanted Tapered Precipitation Streak SDF (rain / sleet droplet streak)
 		float y_taper = smoothstep(-1.0, 0.18, p.y) * smoothstep(1.0, 0.58, p.y);
@@ -144,7 +159,7 @@ void fragment() {
 	if (final_a < 0.015) {
 		discard;
 	}
-	vec3 rgb = mix(base_c.rgb, core_color.rgb, clamp(core * 0.82, 0.0, 1.0)) * emission_boost;
+	vec3 rgb = mix(base_c.rgb, core_color.rgb, clamp(core * 0.82, 0.0, 1.0)) * emission_boost * volume_shade;
 	ALBEDO = rgb;
 	ALPHA = clamp(final_a, 0.0, 1.0);
 }
