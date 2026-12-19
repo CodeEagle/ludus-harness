@@ -241,8 +241,30 @@ def generate_global_script_class_cache(godot_dir: Path) -> int:
     return len(entries)
 
 
-def build_headless_imports(godot_dir: Path, godot_bin: str = "/opt/homebrew/bin/godot") -> Dict[str, int]:
+def resolve_godot_bin(explicit: Optional[str] = None) -> str:
+    """Resolves the Godot 4.x CLI binary across macOS, Linux, and Windows."""
+    if explicit and explicit.strip() and explicit.strip().lower() != "auto":
+        return explicit.strip()
+    env_bin = os.environ.get("GODOT_BIN", "").strip()
+    if env_bin:
+        return env_bin
+    for name in ("godot", "godot4"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for candidate in (
+        "/opt/homebrew/bin/godot",
+        "/usr/local/bin/godot",
+        "/Applications/Godot.app/Contents/MacOS/Godot",
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    return "godot"
+
+
+def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str, int]:
     """Generates `.godot/global_script_class_cache.cfg`, `.ctex`, `.scn`, `.res`, and `.import` files."""
+    resolved_godot_bin = resolve_godot_bin(godot_bin)
     godot_dir = godot_dir.resolve()
     imported_dir = godot_dir / ".godot" / "imported"
     imported_dir.mkdir(parents=True, exist_ok=True)
@@ -313,7 +335,7 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "/opt/homebrew/bin/
         manifest_path.write_text(json.dumps({"glbs": glbs, "fonts": fonts}, indent=2), encoding="utf-8")
         try:
             proc = subprocess.run(
-                [godot_bin, "--headless", "--path", str(godot_dir), "--script", str(script_path), "--", str(manifest_path)],
+                [resolved_godot_bin, "--headless", "--path", str(godot_dir), "--script", str(script_path), "--", str(manifest_path)],
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -368,14 +390,25 @@ def _align(val: int, boundary: int = 16) -> int:
 def _find_web_template_zip(explicit: Optional[Path] = None) -> Path:
     if explicit is not None and explicit.is_file():
         return explicit
-    candidates = [
-        Path.home() / "Library" / "Application Support" / "Godot" / "export_templates" / "4.8.stable" / "web_nothreads_release.zip",
-        Path.home() / ".local" / "share" / "godot" / "export_templates" / "4.8.stable" / "web_nothreads_release.zip",
-    ]
-    for base in (
+    env_zip = os.environ.get("GODOT_WEB_TEMPLATE_ZIP", "").strip()
+    if env_zip:
+        env_path = Path(env_zip).expanduser()
+        if env_path.is_file():
+            return env_path
+
+    template_bases: List[Path] = [
         Path.home() / "Library" / "Application Support" / "Godot" / "export_templates",
         Path.home() / ".local" / "share" / "godot" / "export_templates",
-    ):
+    ]
+    appdata = os.environ.get("APPDATA", "").strip()
+    if appdata:
+        template_bases.append(Path(appdata) / "Godot" / "export_templates")
+
+    candidates: List[Path] = [
+        base / "4.8.stable" / "web_nothreads_release.zip"
+        for base in template_bases
+    ]
+    for base in template_bases:
         if base.is_dir():
             for z in sorted(base.glob("4.*/web_nothreads_release.zip"), reverse=True):
                 candidates.append(z)
@@ -383,6 +416,16 @@ def _find_web_template_zip(explicit: Optional[Path] = None) -> Path:
         if c.is_file():
             return c
     raise FileNotFoundError("Godot 4.x web_nothreads_release.zip export template not found.")
+
+
+def _infer_template_godot_version(template_zip: Optional[Path]) -> Tuple[int, int, int]:
+    """Infers (major, minor, patch) from the template parent folder (e.g. `4.3.stable`, `4.4.1.stable`, `4.8.rc1`)."""
+    if template_zip is not None:
+        parent_name = template_zip.parent.name
+        m = re.match(r"^(\d+)\.(\d+)(?:\.(\d+))?(?:$|[.\-_a-zA-Z].*)", parent_name)
+        if m:
+            return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    return (4, 8, 0)
 
 
 def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, int] = (4, 8, 0)) -> Tuple[int, int]:
@@ -456,15 +499,18 @@ def export_web_build(
     dist_web: Path,
     title: Optional[str] = None,
     template_zip: Optional[Path] = None,
+    godot_version: Optional[Tuple[int, int, int]] = None,
 ) -> Dict[str, int]:
     """Exports a complete standalone WebGL2 `dist/web/` directory without invoking Godot Editor."""
     dist_web = dist_web.resolve()
     dist_web.mkdir(parents=True, exist_ok=True)
 
-    pck_path = dist_web / "index.pck"
-    entry_count, pck_size = pack_pck_v4(godot_dir, pck_path)
-
     tzip = _find_web_template_zip(template_zip)
+    ver = godot_version or _infer_template_godot_version(tzip)
+
+    pck_path = dist_web / "index.pck"
+    entry_count, pck_size = pack_pck_v4(godot_dir, pck_path, godot_version=ver)
+
     wasm_size = 0
     html_raw = ""
     with zipfile.ZipFile(tzip, "r") as zf:
@@ -528,7 +574,7 @@ def main() -> int:
     ap.add_argument("--godot-dir", type=Path, required=True, help="Path to godot_project/ directory")
     ap.add_argument("--export-web", type=Path, default=None, help="Optional output directory for WebGL2 dist/web/")
     ap.add_argument("--title", type=str, default=None, help="Optional HTML title override")
-    ap.add_argument("--godot-bin", type=str, default="/opt/homebrew/bin/godot", help="Godot 4.x CLI binary")
+    ap.add_argument("--godot-bin", type=str, default="auto", help="Godot 4.x CLI binary (default: auto)")
     ap.add_argument("--template-zip", type=Path, default=None, help="Optional web_nothreads_release.zip path")
     args = ap.parse_args()
 

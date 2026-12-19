@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -1239,7 +1240,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--feel-telemetry", default="", help="Optional 60fps telemetry JSON path")
     parser.add_argument("--format", choices=["auto", "landscape", "portrait"], default="landscape", help="Target viewport orientation")
     parser.add_argument("--round", type=int, default=1, help="Autonomous ratchet iteration round")
-    parser.add_argument("--work-dir", default="/tmp/ludus_v42_gate", help="Scratch directory for probes")
+    parser.add_argument("--work-dir", default="", help="Scratch directory for probes (defaults to an isolated temp dir)")
     return parser
 
 
@@ -1265,36 +1266,42 @@ def main(default_v4: bool = False) -> int:
     if args.historical_report and Path(args.historical_report).is_file():
         hist_data = json.loads(Path(args.historical_report).read_text(encoding="utf-8"))
 
-    result = evaluate_ludus_gates(
-        screenshots=shots,
-        source_files=srcs,
-        iteration_round=args.round,
-        work_dir=Path(args.work_dir),
-        project_root=Path(args.project_root) if args.project_root else None,
-        genre=args.genre,
-        v4_strict=v4_mode,
-        run_blackbox=args.run_blackbox,
-        min_screenshots=args.min_screenshots,
-        require_wave1_lock=args.require_wave1_lock,
-        block_cargo_cult=args.block_cargo_cult,
-        require_visual_separation=args.require_visual_separation,
-        require_pacing=args.require_pacing,
-        require_provenance=args.require_provenance,
-        require_multi_agent=args.require_multi_agent,
-        require_csp=args.require_csp,
-        check_viewports=args.check_viewports,
-        require_feel=args.require_feel,
-        feel_telemetry=Path(args.feel_telemetry) if args.feel_telemetry else None,
-        format_mode=args.format,
-        ablation_json=Path(args.ablation_json) if args.ablation_json else None,
-        require_art_taste=args.require_art_taste,
-        enable_vlm_critic=args.enable_vlm_critic,
-        vlm_critic_cmd=args.vlm_critic_cmd or None,
-        vlm_model=args.vlm_model,
-        require_live_feel_probe=args.require_live_feel_probe,
-        require_carbon_review=args.require_carbon_review,
-        historical_report=hist_data,
-    )
+    tmp_work_dir = tempfile.TemporaryDirectory(prefix="ludus_v42_gate_") if not args.work_dir else None
+    try:
+        resolved_work_dir = Path(tmp_work_dir.name) if tmp_work_dir is not None else Path(args.work_dir)
+        result = evaluate_ludus_gates(
+            screenshots=shots,
+            source_files=srcs,
+            iteration_round=args.round,
+            work_dir=resolved_work_dir,
+            project_root=Path(args.project_root) if args.project_root else None,
+            genre=args.genre,
+            v4_strict=v4_mode,
+            run_blackbox=args.run_blackbox,
+            min_screenshots=args.min_screenshots,
+            require_wave1_lock=args.require_wave1_lock,
+            block_cargo_cult=args.block_cargo_cult,
+            require_visual_separation=args.require_visual_separation,
+            require_pacing=args.require_pacing,
+            require_provenance=args.require_provenance,
+            require_multi_agent=args.require_multi_agent,
+            require_csp=args.require_csp,
+            check_viewports=args.check_viewports,
+            require_feel=args.require_feel,
+            feel_telemetry=Path(args.feel_telemetry) if args.feel_telemetry else None,
+            format_mode=args.format,
+            ablation_json=Path(args.ablation_json) if args.ablation_json else None,
+            require_art_taste=args.require_art_taste,
+            enable_vlm_critic=args.enable_vlm_critic,
+            vlm_critic_cmd=args.vlm_critic_cmd or None,
+            vlm_model=args.vlm_model,
+            require_live_feel_probe=args.require_live_feel_probe,
+            require_carbon_review=args.require_carbon_review,
+            historical_report=hist_data,
+        )
+    finally:
+        if tmp_work_dir is not None:
+            tmp_work_dir.cleanup()
     formatted = json.dumps(result, ensure_ascii=False, indent=2)
     if args.json_out:
         out_p = Path(args.json_out)
