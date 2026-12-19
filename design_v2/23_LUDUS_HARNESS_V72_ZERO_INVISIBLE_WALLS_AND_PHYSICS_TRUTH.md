@@ -34,6 +34,7 @@
 
 ## 3. Lighting Hierarchy & Sprite Grounding Discipline (`HD2D-LIGHT-HIER-01` & `HD2D-GROUND-02`)
 - **Lighting Hierarchy**: 1 dominant shadowed key `DirectionalLight3D`, `<= 3` shadowed hero practical point lights per view, crisp crevice SSAO (`radius <= 0.85`, `intensity <= 1.25` instead of muddy over-wide halos), and global saturation `>= 0.85` (grade mood via sky/light temperature rather than crushing sprite reds/accents).
+- **Daylight Chiaroscuro & Atmosphere Parity (`HD2D-DAYLIGHT-MOOD-01`, v7.7)**: Never turn a daytime HD-2D scene into flat, washed-out noon by pairing high directional sun (`> 1.5`) with warm ambient fill and zero depth fog. Transfer nighttime rendering discipline into daytime: pair **cool blue shadow ambient** (`energy 0.36..0.46`) with **restrained low-angle golden-hour raking key light** (`energy 0.95..1.25`), preserve **real depth fog** (`fog_density >= 0.008`), **warm practical doorway/lantern accents with velvety HDR bloom** (`glow_hdr_threshold <= 1.08`), **volumetric light shafts**, and **frame vignette** so daytime feels every bit as atmospheric and cohesive as nighttime.
 - **Material Caching**: Cache nearest-neighbor matte material overrides by source `RID` instead of duplicating materials per instance endlessly, and check alpha textures directly rather than string-matching `"Leaf"` in resource names.
 - **Anti-Silent-Pass Gate Integrity**: Every `has_*` telemetry key emitted by `hd2d_godot_gate.py` MUST map to an explicit `issues` or `warnings` rule — never silently computed and ignored.
 
