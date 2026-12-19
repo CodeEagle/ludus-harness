@@ -1353,6 +1353,116 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             )
             self.assertTrue(lf_rep["hd2d_godot_ok"], f"Unexpected issues: {lf_rep['issues']}")
 
+    def test_v818_crisp_dpr_actor_height_and_hd_dialogue_busts(self) -> None:
+        """Verifies v8.18 crisp HiDPI DPR cap, portrait mipmaps, HD2D-TILTSHIFT-CRISP-01, HD2D-ACTOR-HEIGHT-01 & HD2D-DIALOGUE-BUST-HD-01."""
+        import godot_headless_builder as ghb
+        import godot_web_and_import_prep as prep
+
+        # 1. Verify DPR cap upgraded to 1.75 (mobile) / 2.0 (desktop)
+        self.assertIn("var cap = isMob ? 1.75 : 2.0;", prep.DPR_CAP_SCRIPT)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # 2. Verify godot_headless_builder generates mipmaps for HD portraits (>= 192px) but NOT 2D pixel sprites
+            imp_root = tmp_dir / "imp_proj"
+            gp_imp = _build_minimal_godot_project(imp_root)
+            (gp_imp / "assets" / "portraits").mkdir(parents=True, exist_ok=True)
+            (gp_imp / "assets" / "sprites" / "ui_icons").mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (384, 512), (210, 185, 165, 255)).save(gp_imp / "assets" / "portraits" / "bust_hero.png")
+            Image.new("RGBA", (96, 96), (120, 150, 200, 255)).save(gp_imp / "assets" / "portraits" / "mini_icon.png")
+            Image.new("RGBA", (256, 256), (90, 140, 180, 255)).save(gp_imp / "assets" / "sprites" / "hero_sheet.png")
+            ghb.build_headless_imports(gp_imp)
+
+            bust_imp = (gp_imp / "assets" / "portraits" / "bust_hero.png.import").read_text(encoding="utf-8")
+            mini_imp = (gp_imp / "assets" / "portraits" / "mini_icon.png.import").read_text(encoding="utf-8")
+            spr_imp = (gp_imp / "assets" / "sprites" / "hero_sheet.png.import").read_text(encoding="utf-8")
+            self.assertIn("mipmaps/generate=true", bust_imp)
+            self.assertIn("mipmaps/generate=false", mini_imp)
+            self.assertIn("mipmaps/generate=false", spr_imp)
+
+            # 3. Vacuous pass on empty minimal project for all 3 v8.18 rules
+            vac_root = tmp_dir / "vac_v818"
+            _build_minimal_godot_project(vac_root)
+            vac = gate.audit_hd2d_godot_project(vac_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(vac["has_crisp_tilt_shift_band"])
+            self.assertTrue(vac["has_actor_height_presence"])
+            self.assertTrue(vac["has_hd_dialogue_busts"])
+
+            # 4. Negative cases for all 3 v8.18 rules
+            bad_root = tmp_dir / "bad_v818"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            # 4a. Blurry tilt-shift band in overworld
+            (gp_bad / "scripts" / "hd2d_tilt_shift_lens.gd").write_text(
+                "class_name HD2DTiltShiftLens\nextends CanvasLayer\n"
+                "func set_lens_mode(mode: String, is_mobile: bool = false) -> void:\n"
+                "\tmatch mode:\n"
+                '\t\t"overworld":\n'
+                '\t\t\t_mat.set_shader_parameter("top_blur_end", 0.16 if is_mobile else 0.24)\n'
+                '\t\t\t_mat.set_shader_parameter("bottom_blur_start", 0.85 if is_mobile else 0.81)\n',
+                encoding="utf-8",
+            )
+            # 4b. Compact 140px 8-dir actor meta + HD2DAnimatedActor without oblique_height_compensation + tiny pixel_size
+            anim_bad = gp_bad / "assets" / "sprites" / "animated"
+            Image.new("RGBA", (128, 140), (100, 160, 210, 255)).save(anim_bad / "hero_anim_sheet.png")
+            (anim_bad / "hero_anim_meta.json").write_text(
+                json.dumps({"animations": {"walk_s": {"regions": [{"x": 0, "y": 0, "w": 64, "h": 140}]}}}),
+                encoding="utf-8",
+            )
+            (gp_bad / "scripts" / "hd2d_animated_actor.gd").write_text(
+                "class_name HD2DAnimatedActor\nextends Node3D\n"
+                "func setup(p: String, pixel_size: float = 0.0115) -> void: pass\n",
+                encoding="utf-8",
+            )
+            (gp_bad / "scripts" / "town.gd").write_text(
+                "extends Node3D\nfunc _ready():\n"
+                '\thero.setup("res://assets/sprites/animated/hero_frames.tres", 0.0115, 0.52)\n',
+                encoding="utf-8",
+            )
+            # 4c. Low-res bust (< 420px) + TEXTURE_FILTER_NEAREST on DialogueBust
+            (gp_bad / "assets" / "portraits").mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (220, 260), (200, 170, 150, 255)).save(gp_bad / "assets" / "portraits" / "bust_guide.png")
+            (gp_bad / "scripts" / "dialogue_ui.gd").write_text(
+                "extends CanvasLayer\nfunc _ready():\n"
+                "\tvar br := TextureRect.new()\n"
+                '\tbr.name = "DialogueBustLeft"\n'
+                "\tbr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST\n",
+                encoding="utf-8",
+            )
+
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_crisp_tilt_shift_band"])
+            self.assertFalse(bad["has_actor_height_presence"])
+            self.assertFalse(bad["has_hd_dialogue_busts"])
+            self.assertTrue(any("HD2D_TILTSHIFT_BLURS_PLAYFIELD" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_ACTOR_WORLD_SCALE_TOO_SMALL" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_DIALOGUE_BUST_LOWRES_OR_NEAREST" in w for w in bad["warnings"]))
+
+            # 5. Positive cases: crisp lens, oblique_height_compensation + >=0.0138 pixel_size, HD >= 420px linear bust
+            shutil.copy2(RUNTIME_GODOT_DIR / "hd2d_tilt_shift_lens.gd", gp_bad / "scripts" / "hd2d_tilt_shift_lens.gd")
+            shutil.copy2(RUNTIME_GODOT_DIR / "hd2d_animated_actor.gd", gp_bad / "scripts" / "hd2d_animated_actor.gd")
+            (gp_bad / "scripts" / "town.gd").write_text(
+                "extends Node3D\nfunc _ready():\n"
+                '\thero.setup("res://assets/sprites/animated/hero_frames.tres", 0.0138, 0.56)\n',
+                encoding="utf-8",
+            )
+            Image.new("RGBA", (420, 560), (200, 170, 150, 255)).save(gp_bad / "assets" / "portraits" / "bust_guide.png")
+            (gp_bad / "scripts" / "dialogue_ui.gd").write_text(
+                "extends CanvasLayer\nfunc _ready():\n"
+                "\tvar br := TextureRect.new()\n"
+                '\tbr.name = "DialogueBustLeft"\n'
+                "\tbr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS\n",
+                encoding="utf-8",
+            )
+
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_crisp_tilt_shift_band"])
+            self.assertTrue(good["has_actor_height_presence"])
+            self.assertTrue(good["has_hd_dialogue_busts"])
+            self.assertFalse(any("HD2D_TILTSHIFT_BLURS_PLAYFIELD" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_ACTOR_WORLD_SCALE_TOO_SMALL" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_DIALOGUE_BUST_LOWRES_OR_NEAREST" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

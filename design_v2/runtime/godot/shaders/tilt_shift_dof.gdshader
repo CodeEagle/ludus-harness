@@ -6,14 +6,14 @@ shader_type canvas_item;
 //   - Subtle teal-shadow / amber-highlight filmic split-tone + 2.5% organic film grain & elliptical corner vignette
 
 uniform sampler2D SCREEN_TEXTURE : hint_screen_texture, filter_linear;
-uniform float top_blur_end : hint_range(0.0, 0.40) = 0.24;
-uniform float bottom_blur_start : hint_range(0.60, 1.0) = 0.81;
-uniform float top_blur_frac : hint_range(0.0, 0.025) = 0.0085;
-uniform float bottom_blur_frac : hint_range(0.0, 0.025) = 0.0092;
-uniform float bokeh_highlight_boost : hint_range(0.0, 1.0) = 0.34;
-uniform float edge_vignette : hint_range(0.0, 0.50) = 0.08;
-uniform float radial_vignette : hint_range(0.0, 0.75) = 0.20;
-uniform float grain_strength : hint_range(0.0, 0.08) = 0.018;
+uniform float top_blur_end : hint_range(0.0, 0.40) = 0.11;
+uniform float bottom_blur_start : hint_range(0.60, 1.0) = 0.89;
+uniform float top_blur_frac : hint_range(0.0, 0.025) = 0.0046;
+uniform float bottom_blur_frac : hint_range(0.0, 0.025) = 0.0050;
+uniform float bokeh_highlight_boost : hint_range(0.0, 1.0) = 0.28;
+uniform float edge_vignette : hint_range(0.0, 0.50) = 0.06;
+uniform float radial_vignette : hint_range(0.0, 0.75) = 0.14;
+uniform float grain_strength : hint_range(0.0, 0.08) = 0.010;
 uniform bool mobile_fast_mode = false;
 
 float film_hash(vec2 p) {
@@ -41,7 +41,7 @@ void fragment() {
 		float curve = t * t * (3.0 - 2.0 * t);
 		float res_h = 1.0 / max(SCREEN_PIXEL_SIZE.y, 0.0001);
 		float max_frac = (t_top >= t_bot) ? top_blur_frac : bottom_blur_frac;
-		float radius_px = min(curve * max_frac * res_h, 11.5);
+		float radius_px = min(curve * max_frac * res_h, 5.5);
 		if (radius_px < 0.28 && rad_mask <= 0.008) {
 			discard;
 		}

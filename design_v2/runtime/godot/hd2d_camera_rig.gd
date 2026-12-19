@@ -90,6 +90,17 @@ func configure_mode(mode: String, pitch_deg: float, fov_deg: float, dist: float,
 	_update_viewport_framing()
 
 
+func set_dialogue_focus(active: bool) -> void:
+	var is_mob := false
+	var is_web := OS.has_feature("web")
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		is_mob = bool(gs.get("is_mobile_web"))
+	else:
+		is_mob = OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	tilt_shift.set_lens_mode("dialogue" if active else _lens_mode, is_mob, is_web)
+
+
 func is_portrait_viewport() -> bool:
 	var vp := get_viewport()
 	if vp == null:
@@ -176,7 +187,7 @@ func set_follow_actor(actor_world_pos: Vector3, desired_focus_pos: Vector3, imme
 	if _use_bounds:
 		fx = clampf(fx, _bounds_min.x, _bounds_max.x)
 		fz = clampf(fz, _bounds_min.y, _bounds_max.y)
-	var focus := Vector3(fx, desired_focus_pos.y + 0.85, fz)
+	var focus := Vector3(fx, desired_focus_pos.y + 1.00, fz)
 	_target_focus = _clamp_focus_to_keep_actor_on_screen(focus)
 	if immediate:
 		position = _target_focus

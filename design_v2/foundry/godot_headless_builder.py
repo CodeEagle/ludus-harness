@@ -9,7 +9,7 @@ and standalone WebGL2 `dist/web/` bundles using pure Python + Godot Runtime (`--
 
   1. `.godot/global_script_class_cache.cfg`: scans `class_name` / `extends` across `scripts/**/*.gd`.
   2. `.png` -> `.godot/imported/<name>.png-<md5>.ctex` (`GST2` v1 lossless PNG mipmap chain for 3D env
-     textures; single crisp mip for 2D `sprites/`, `portraits/`, `ui/`) + `.png.import` compliant with
+     textures & HD illustrated `portraits/` >= 192px; single crisp mip for 2D `sprites/` & `ui/`) + `.png.import` compliant with
      `HD2D-TEX-AA-01` (`mipmaps/generate=true`, `compress/normal_map=1`, `roughness/mode=2`).
   3. `.glb` -> `.godot/imported/<name>.glb-<md5>.scn` + `.glb.import` via Godot Runtime `GLTFDocument`
      (auto-building `-col` and `-colonly` `StaticBody3D` trimesh colliders identical to Godot Editor).
@@ -278,9 +278,15 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str
         rel = png.relative_to(godot_dir).as_posix()
         h = _res_md5(rel)
         is_3d = _is_env_3d_png(rel)
+        is_hd_portrait = False
+        if "portraits/" in rel:
+            with Image.open(png) as pim:
+                pw, ph = pim.size
+            is_hd_portrait = max(pw, ph) >= 192
+        want_mips = is_3d or is_hd_portrait
         ctex_name = f"{png.name}-{h}.ctex"
         ctex_path = imported_dir / ctex_name
-        compile_png_to_ctex(png, ctex_path, generate_mipmaps=is_3d)
+        compile_png_to_ctex(png, ctex_path, generate_mipmaps=want_mips)
 
         norm_mode = 1 if (is_3d and png.name.endswith("_normal.png")) else 0
         rough_mode = 2 if (is_3d and png.name.endswith("_roughness.png")) else 0
@@ -302,7 +308,7 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str
             "[params]\n\n"
             "compress/mode=0\n"
             f"compress/normal_map={norm_mode}\n"
-            f"mipmaps/generate={'true' if is_3d else 'false'}\n"
+            f"mipmaps/generate={'true' if want_mips else 'false'}\n"
             f"roughness/mode={rough_mode}\n"
             f'roughness/src_normal="{rough_src}"\n'
         )

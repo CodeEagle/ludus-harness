@@ -1,4 +1,4 @@
-"""Camera framing, DoF, occlusion silhouette & architectural cutaway rules (Rules 3, 4, 26, 31, 34, 37)."""
+"""Camera framing, DoF, occlusion silhouette, architectural cutaway & crisp tilt-shift rules (Rules 3, 4, 26, 31, 34, 37, 40)."""
 from __future__ import annotations
 
 import re
@@ -111,6 +111,30 @@ def run_camera_and_cutaway_rules(ctx: HD2DAuditContext) -> None:
             "wire `register_building_cutaway(...)` so stepping inside reveals a clear dollhouse interior (HD2D-ROOM-FRONT-CUTAWAY-01)."
         )
 
+    # 40. HD2D-TILTSHIFT-CRISP-01 (v8.18 — Crisp Center Playfield Tilt-Shift Band)
+    has_crisp_tilt_shift_band = True
+    lens_srcs = [strip_gd_comments(src) for p, src in ctx.gd_files if p.name == "hd2d_tilt_shift_lens.gd"]
+    ts_search_src = "\n".join(lens_srcs) if lens_srcs else ctx.all_gd_clean
+    ow_block_m = re.search(
+        r"""["']overworld["']\s*:(.*?)(?=\n\s*["']\w+["']\s*:|\n\s*_:\s*|\Z)""",
+        ts_search_src,
+        re.S,
+    )
+    ts_scope = ow_block_m.group(1) if ow_block_m else (ts_search_src if lens_srcs else "")
+    if ts_scope:
+        top_vals: List[float] = []
+        bot_vals: List[float] = []
+        for m in re.finditer(r"""(?:["']top_blur_end["']\s*,|\btop_blur_end\s*(?::\s*float\s*)?:?=)\s*([^\n)]+)""", ts_scope):
+            top_vals.extend(float(v) for v in re.findall(r"\b\d+\.\d+\b", m.group(1)))
+        for m in re.finditer(r"""(?:["']bottom_blur_start["']\s*,|\bbottom_blur_start\s*(?::\s*float\s*)?:?=)\s*([^\n)]+)""", ts_scope):
+            bot_vals.extend(float(v) for v in re.findall(r"\b\d+\.\d+\b", m.group(1)))
+        if any(v > 0.18 for v in top_vals) or any(v < 0.84 for v in bot_vals):
+            has_crisp_tilt_shift_band = False
+            ctx.warnings.append(
+                "HD2D_TILTSHIFT_BLURS_PLAYFIELD: overworld tilt-shift band intrudes into center playfield; "
+                "keep top_blur_end <= 0.16 and bottom_blur_start >= 0.86 (HD2D-TILTSHIFT-CRISP-01)."
+            )
+
     ctx.metrics.update(
         {
             "camera_pitch_deg": pitch_matches,
@@ -123,5 +147,6 @@ def run_camera_and_cutaway_rules(ctx: HD2DAuditContext) -> None:
             "has_roof_cutaway_shader": has_roof_cutaway_shader,
             "tight_overworld_cam_files": tight_overworld_cam_files,
             "has_room_front_wall_cutaway": has_room_front_wall_cutaway,
+            "has_crisp_tilt_shift_band": has_crisp_tilt_shift_band,
         }
     )

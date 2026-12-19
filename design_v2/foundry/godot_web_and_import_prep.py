@@ -10,7 +10,7 @@ Eliminates manual boilerplate across all Track-D HD-2D Godot projects:
      `roughness/src_normal` for `*_roughness` (obeying `HD2D-TEX-AA-01`).
   2. `--ensure-web-preset <godot_dir>`: Creates a clean WebGL2 `export_presets.cfg` if missing.
   3. `--patch-web-html <index.html>`: Injects pre-boot `window.devicePixelRatio` cap
-     (`<= 1.5x` mobile / `<= 1.75x` desktop) and touch-safe CSS (`touch-action: none;
+     (`<= 1.75x` mobile / `<= 2.0x` desktop) and touch-safe CSS (`touch-action: none;
      overscroll-behavior: none; viewport-fit: cover`) obeying `HD2D-MOBILE-PERF-01`.
 """
 from __future__ import annotations
@@ -62,7 +62,7 @@ progressive_web_app/ensure_cross_origin_isolation_headers=true
 DPR_CAP_SCRIPT = """<script id="ludus-dpr-cap">
 (function () {
   var isMob = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '') || (window.innerWidth <= 960 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
-  var cap = isMob ? 1.25 : 1.65;
+  var cap = isMob ? 1.75 : 2.0;
   var orig = Number(window.devicePixelRatio || 1);
   if (orig > cap) {
     try {

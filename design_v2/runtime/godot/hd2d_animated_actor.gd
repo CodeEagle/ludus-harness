@@ -17,6 +17,7 @@ signal footstep_triggered(surface: String, world_pos: Vector3)
 
 @export var footsteps_enabled: bool = true
 @export var occlusion_rim_enabled: bool = true
+@export var oblique_height_compensation: float = 1.12
 @export var occlusion_rim_color: Color = Color(1.0, 0.86, 0.44, 0.96)
 @export var occlusion_fill_color: Color = Color(0.18, 0.34, 0.56, 0.36)
 
@@ -52,7 +53,7 @@ var _weather_initialized: bool = false
 var _stride_lean_rad: float = 0.0
 var _visual_lean_rad: float = 0.0
 var _has_dir8_anims: bool = false
-var _base_pixel_size: float = 0.0115
+var _base_pixel_size: float = 0.0138
 var _base_tint: Color = Color.WHITE
 
 var _action_seq: int = 0
@@ -61,7 +62,7 @@ var _action_return_to_idle: bool = false
 var _flash_tween: Tween = null
 
 
-func setup(frames_res_path: String, pixel_size: float = 0.0115, shadow_radius: float = 0.52, tint: Color = Color.WHITE) -> void:
+func setup(frames_res_path: String, pixel_size: float = 0.0138, shadow_radius: float = 0.56, tint: Color = Color.WHITE) -> void:
 	_base_pixel_size = pixel_size
 	_base_tint = tint
 	var frames := ResourceLoader.load(frames_res_path) as SpriteFrames
@@ -69,9 +70,11 @@ func setup(frames_res_path: String, pixel_size: float = 0.0115, shadow_radius: f
 		push_error("HD2DAnimatedActor: failed to load SpriteFrames: " + frames_res_path)
 		return
 
+	var actor_scale := Vector3(1.0, oblique_height_compensation, 1.0)
 	sprite.name = "ActorSprite3D"
 	sprite.sprite_frames = frames
 	sprite.pixel_size = pixel_size
+	sprite.scale = actor_scale
 	sprite.centered = false
 	# HD2D-MAT-01a: crisp nearest-neighbor pixel silhouette on 2D Sprite3D characters!
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -121,6 +124,7 @@ func setup(frames_res_path: String, pixel_size: float = 0.0115, shadow_radius: f
 		occlusion_sprite.name = "OccludedSilhouetteSprite3D"
 		occlusion_sprite.sprite_frames = frames
 		occlusion_sprite.pixel_size = pixel_size
+		occlusion_sprite.scale = actor_scale
 		occlusion_sprite.centered = false
 		occlusion_sprite.offset = base_offset
 		occlusion_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -134,6 +138,7 @@ func setup(frames_res_path: String, pixel_size: float = 0.0115, shadow_radius: f
 		shadow_caster_sprite.name = "ActorShadowCaster3D"
 		shadow_caster_sprite.sprite_frames = frames
 		shadow_caster_sprite.pixel_size = pixel_size
+		shadow_caster_sprite.scale = actor_scale
 		shadow_caster_sprite.centered = false
 		shadow_caster_sprite.offset = base_offset
 		shadow_caster_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST

@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.17`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.18`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -41,7 +41,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.17`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.18`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -58,9 +58,9 @@ python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
 - **Stationary Architectural Roof + Front-Wall Cutaway (`HD2D-ROOM-FRONT-CUTAWAY-01`)**: `hd2d_roof_cutaway_controller.gd` + `hd2d_roof_cutaway.gdshader` — use `register_building_cutaway(...)` to dissolve BOTH roofs AND camera-facing front walls/windows/lintels/plaques above the floor plinth via opaque-pass radial IGN stipple while preserving rear/side walls and doorway `StaticBody3D` colliders; **NEVER** scale-shrink roof nodes (`HD2D-ROOF-CUTAWAY-01`).
 - **Zero Invisible Walls Physics**: `hd2d_physics_boundary_kit.gd` — `CharacterBody3D.move_and_slide()` + visible diegetic `StaticBody3D` barriers & backing walls behind every `Area3D` zone exit (`HD2D-ENV-BOUNDARY-01`).
 - **Framing, Narrative Cut-Ins, Combat & Mobile Thermal Governance (`HD2D-MOBILE-THERMAL-GOV-01`)**:
-  - Overworld telephoto framing `configure_mode("overworld", -21.5, 26.5, >= 19.5)` (`HD2D-OVERWORLD-CAM-FRAMING-01`) + frustum-safe actor containment (`set_follow_actor` / `_clamp_focus_to_keep_actor_on_screen`) so heroes never walk off-screen on narrow/portrait phones.
-  - Large pixel-art bust-up dialogue theatre (nearest-neighbor `288x340` transparent-background busts rising above the dialogue box, active speaker spotlight/hop, inactive dim, multi-speaker script & skip button).
-  - Mobile thermal governor: cap `Engine.max_fps = 45` & `scaling_3d_scale = 0.82` on mobile, pre-boot DPR cap `<= 1.25x` (`godot_web_and_import_prep.py`), disable `PlanarReflectionViewport` (`UPDATE_DISABLED`) on mobile & dry scenes (30Hz `UPDATE_ONCE` on desktop), cull daytime `OmniLight3D` (`lt.visible = e > 0.04`) and cap night mobile focal lights to `<= 3`, skip dry `next_pass` ground overdraw, and enable 4-tap `mobile_fast_mode` in `tilt_shift_dof.gdshader`.
+  - Overworld telephoto framing `configure_mode("overworld", -21.5, 26.5, >= 19.5)` (`HD2D-OVERWORLD-CAM-FRAMING-01`), crisp non-intrusive tilt-shift bands (`top_blur_end <= 0.16`, `bottom_blur_start >= 0.86`, `HD2D-TILTSHIFT-CRISP-01` + `set_dialogue_focus` mode), oblique actor height compensation (`oblique_height_compensation = 1.12`, humanoid `pixel_size >= 0.0138`, `HD2D-ACTOR-HEIGHT-01`), and frustum-safe actor containment (`set_follow_actor` / `_clamp_focus_to_keep_actor_on_screen`) so heroes never walk off-screen on narrow/portrait phones.
+  - HD illustrated bust-up dialogue theatre (`>= 420px` tall `assets/portraits/bust_*.png` with mipmap-generated linear filtering `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS` — never `TEXTURE_FILTER_NEAREST` on HD busts, `HD2D-DIALOGUE-BUST-HD-01` — rising above the dialogue box with active speaker spotlight/hop, inactive dim, multi-speaker script & skip button).
+  - Crisp HiDPI & mobile thermal governor: cap `Engine.max_fps = 45` & `scaling_3d_scale = 0.82` on mobile, pre-boot DPR cap `<= 1.75x` mobile / `<= 2.0x` exact integer Retina desktop (`godot_web_and_import_prep.py`), auto-generate mipmaps for `portraits/` `>= 192px` while keeping 2D pixel `sprites/` crisp (`godot_headless_builder.py`), disable `PlanarReflectionViewport` (`UPDATE_DISABLED`) on mobile & dry scenes (30Hz `UPDATE_ONCE` on desktop), cull daytime `OmniLight3D` (`lt.visible = e > 0.04`) and cap night mobile focal lights to `<= 3`, skip dry `next_pass` ground overdraw, and enable 4-tap `mobile_fast_mode` in `tilt_shift_dof.gdshader`.
   - Keep logical portrait UI width `>= 375px` (`content_scale_factor = 1.0` when `min_dim <= 640`) with responsive `GridContainer` + `ScrollContainer` + `AUTOWRAP_WORD_SMART` across Title, World Map Codex, Party, Dialogue, and Battle HUD (`0px` horizontal overflow).
   - Battle arena uses calm `px_sanctum_floor.png` (`HD2D-BATTLE-FLOOR-01`), pushes backdrop sanctum `.glb` to `z <= -12.4` for 1–4 hero clearance, wires 4-layer hurt VFX (`hd2d_particle_vfx_kit.gd` + `hd2d_combat_vfx.gd`), and supports true `SpriteFrames` Phase-2 Boss morphing.
   - Pre-baked looping `AudioStreamWAV` BGM (never per-frame `AudioStreamGenerator` on WebAssembly), bundled CJK font (`theme/custom_font`), `HD2DMobileTouchOverlay` (2 clean buttons, zero dev cheats), and responsive `size_changed` HUD.
