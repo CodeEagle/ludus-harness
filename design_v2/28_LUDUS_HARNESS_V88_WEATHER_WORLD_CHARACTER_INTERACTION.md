@@ -16,7 +16,7 @@ Weather that exists only as camera-space particles detached from ground material
   - Wind is carried 90% by world motion (trees, reeds, banners, lanterns, dual-tone tumbling leaf flocks, character posture lean) and 10% by gossamer translucent filaments (`alpha <= 0.20`).
   - Storm sky lightning renders via a **procedural fractal SDF plasma shader** (`hd2d_lightning_bolt.gdshader`) — never wide mitered polygon ribbons.
 
-## 2. Universal WebGL2-Safe Templates (`design_v2/templates/`)
+## 2. Universal WebGL2-Safe Runtime Kits & Shaders (`design_v2/runtime/godot/` & `design_v2/runtime/godot/shaders/`)
 1. **`hd2d_rain_puddle.gdshader`**: Organic FBM cobblestone-depression puddle shader with damp soaked-stone fringe, dark mirror depth, directional warm light reflection lobe, concentric raindrop impact rings strictly inside liquid water, interactive `actor_ripple` footstep wave, gradual post-rain evaporation, and winter `freeze_amount` ice transition.
 2. **`hd2d_actor_weather.gdshader`**: Shaded `BILLBOARD_FIXED_Y` pixel actor shader locked pixel-for-pixel at `render_priority = 2` with `hd2d_occluded_silhouette.gdshader` (`render_priority = 1`) via shared `lean_rad`:
    - Top-down rain soaking (`wetness`) + bottom-up boot/hem splash soaking (`puddle_splash_wet`) with skin-tone preservation.

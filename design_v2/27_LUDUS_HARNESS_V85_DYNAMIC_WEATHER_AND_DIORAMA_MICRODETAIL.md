@@ -6,7 +6,7 @@
 
 ## 1. Universal Dynamic Weather Architecture (`HD2D-WEATHER-SYS-01`)
 
-Mount `design_v2/templates/hd2d_weather_controller.gd` (`HD2DWeatherController`) on every outdoor exploration scene so weather is a **unified coupled simulation** rather than disconnected static emitters:
+Mount `design_v2/runtime/godot/hd2d_weather_controller.gd` (`HD2DWeatherController`) on every outdoor exploration scene so weather is a **unified coupled simulation** rather than disconnected static emitters:
 
 1. **Five Cohesive States (`rain`, `wind`, `storm`, `snow`, `clear`)**:
    - **`rain`**: 3-depth parallax SDF rain (far mist curtain, mid slanted world streaks, near bright close-lens streaks) + warm-backlit roof-eave drip curtains + wet ground splash crowns + world-surface wetness darkening & puddle sheen (`hd2d_weather_surface.gdshader` `next_pass`).

@@ -1,3 +1,5 @@
+> **Repository Status Note**: `design/` (`v1.0`) is the **frozen theoretical 45-gate contract baseline** distilled from the original 13-book blind synthesis. All active production runtime kits, foundries, modular verifiers, CLI tools, and Track A–D HD-2D upgrades live in [`../design_v2/`](../design_v2/) (**LUDUS-HARNESS `v8.15`**).
+
 # LUDUS-HARNESS：基于第一性原理的工业级多 Agent 游戏研发控制架构
 
 > **架构代号**：`LUDUS-HARNESS`（v1.0 Architecture Specification）  

@@ -15,6 +15,13 @@ const ROOF_CUTAWAY_SHADER := "res://shaders/hd2d_roof_cutaway.gdshader"
 var _zones: Array[Dictionary] = []
 
 
+func _is_mobile_runtime() -> bool:
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
+	return OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+
+
 func register_roof(
 	roof_root: Node3D,
 	trigger_aabb: AABB,
@@ -29,7 +36,7 @@ func register_roof(
 		push_warning("HD2DRoofCutawayController: shader missing at " + ROOF_CUTAWAY_SHADER)
 		return
 
-	var is_mob := has_node("/root/GameState") and bool(get_node("/root/GameState").get("is_mobile_web"))
+	var is_mob := _is_mobile_runtime()
 	var mat_cache: Dictionary = {}
 	var zone_mats: Array[ShaderMaterial] = []
 	var zone_meshes: Array[MeshInstance3D] = []
@@ -71,7 +78,7 @@ func register_building_cutaway(
 		push_warning("HD2DRoofCutawayController: shader missing at " + ROOF_CUTAWAY_SHADER)
 		return
 
-	var is_mob := has_node("/root/GameState") and bool(get_node("/root/GameState").get("is_mobile_web"))
+	var is_mob := _is_mobile_runtime()
 	var mat_cache: Dictionary = {}
 	var zone_mats: Array[ShaderMaterial] = []
 	var zone_meshes: Array[MeshInstance3D] = []

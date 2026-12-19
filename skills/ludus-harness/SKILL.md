@@ -3,11 +3,11 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.14`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.15`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
-> **Constitution**: Always read and obey [`AGENTS.md`](./AGENTS.md) before modifying harness code:
+> **Constitution**: Always read and obey [`AGENTS.md`](../../AGENTS.md) before modifying harness code:
 > 1. **Zero Game-Specific Hacks** — never hardcode game titles, demo identifiers, or magic genre branches into universal kits/gates.
 > 2. **Mandatory 3-Way Alignment (`Books <-> Harness <-> Code`)** — every iteration must reconcile book principles, harness gates/kits, and live rendered output.
 
@@ -19,12 +19,12 @@ Never mix mismatched visual mediums (e.g., painted backdrops with crude geometri
 
 | Track | Best For | Key Modules |
 |---|---|---|
-| **Track A (`layout_guided_painted`)** | Hand-painted 2D / TD / Adventure | [`design_v2/foundry/layout_guided_map_foundry.py`](./design_v2/foundry/layout_guided_map_foundry.py) |
-| **Track B (`pure_stylized_25d_procedural`)** | Sunlit faceted 2.5D dioramas (*Bad North / Thronefall*) | [`design_v2/runtime/ludus_diorama_lighting_kit.js`](./design_v2/runtime/ludus_diorama_lighting_kit.js) |
-| **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](./design_v2/verifiers/north_star_fidelity_gate.py) |
-| **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](./design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](./design_v2/foundry/godot_headless_builder.py) |
+| **Track A (`layout_guided_painted`)** | Hand-painted 2D / TD / Adventure | [`design_v2/foundry/layout_guided_map_foundry.py`](../../design_v2/foundry/layout_guided_map_foundry.py) |
+| **Track B (`pure_stylized_25d_procedural`)** | Sunlit faceted 2.5D dioramas (*Bad North / Thronefall*) | [`design_v2/runtime/ludus_diorama_lighting_kit.js`](../../design_v2/runtime/ludus_diorama_lighting_kit.js) |
+| **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](../../design_v2/verifiers/north_star_fidelity_gate.py) |
+| **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](../../design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](../../design_v2/foundry/godot_headless_builder.py) |
 
-Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md) and [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md).
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](../../design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](../../design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), and [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](../../design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md).
 
 ---
 
@@ -41,7 +41,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.14`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.15`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -49,7 +49,10 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 - **8-Direction SpriteFrames**: `hd2d_spriteframes_foundry.py` — builds WebGL2-safe (`<= 4096px`) atlases with 4-phase alternating side-walk strides (`HD2D-LOCO-STRIDE-01`), 1px transparent frame borders, `0` OOB/empty frames, and unified height ratio (`<= 1.85x` across all 8-dir party actors per `HD2D-TEXEL-UNIFY-01`).
 
 ### B. Universal Godot Runtime Kits & Shaders (`design_v2/runtime/godot/`)
-Copy all 10 `hd2d_*.gd` kits and 17 `shaders/*.gdshader` files directly into `godot_project/scripts/` and `godot_project/shaders/`:
+Sync and verify all 10 `hd2d_*.gd` kits and 17 `shaders/*.gdshader` files into `godot_project/scripts/` and `godot_project/shaders/` using the unified CLI (preferred over manual copying):
+```bash
+python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
+```
 - **Strict Visual Layer Isolation**: `layers = 1` (architecture/horizon/actors), `layers = 2` (water/puddles/occlusion rim/weather/beams), `layers = 4` (ground/roads/riverbed caustics/cobbles/weeds/fish) so planar `SubViewport` reflection cameras (`cull_mask = 1`) reflect sky & architecture cleanly without ground self-reflection.
 - **Anti-Smog Day/Night & Coupled Weather**: `hd2d_weather_controller.gd` + `hd2d_horizon_sky.gdshader` (`fog_disabled`), `hd2d_rain_puddle.gdshader` (planar mirror reflections + raindrop ripples), `hd2d_actor_weather.gdshader` (wet darken/sheen + snow frost + roof-shelter drying), `hd2d_water.gdshader` + `hd2d_riverbed_caustics.gdshader` (crystal-clear translucent water + `register_water_material()`).
 - **Stationary Architectural Roof + Front-Wall Cutaway (`HD2D-ROOM-FRONT-CUTAWAY-01`)**: `hd2d_roof_cutaway_controller.gd` + `hd2d_roof_cutaway.gdshader` — use `register_building_cutaway(...)` to dissolve BOTH roofs AND camera-facing front walls/windows/lintels/plaques above the floor plinth via opaque-pass radial IGN stipple while preserving rear/side walls and doorway `StaticBody3D` colliders; **NEVER** scale-shrink roof nodes (`HD2D-ROOF-CUTAWAY-01`).
