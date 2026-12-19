@@ -669,17 +669,16 @@ def _render_rigid_pixel_pose(
         blit_mask(left_boot, left_leg_dx, -left_leg_lift)
         blit_mask(right_boot, right_leg_dx, -right_leg_lift)
 
-    # 2. Trailing cloak/cape edge band (outer silhouette above waist) shifts crisply by integer pixels
+    # 2. Upper body intact (ZERO vertical transparent tear slits through arms/lanterns/sleeves!)
     upper_mask = opaque & (yy < waist_y)
+    blit_mask(upper_mask, upper_shift_x, upper_drop_y)
     if cloak_tail_shift_x != 0:
+        # Subtle 1px outer hem/cloak flutter on top of intact base (never creates a hollow vertical slit!)
         dist_x = np.abs(xx - split_x)
-        tail_thresh = max(6, int(round(src_w * 0.30)))
+        tail_thresh = max(8, int(round(src_w * 0.42)))
         tail_mask = upper_mask & (dist_x >= tail_thresh) & (yy >= int(round(src_h * float(anatomy["neck_frac"]))))
-        core_upper = upper_mask & (~tail_mask)
-        blit_mask(tail_mask, upper_shift_x + cloak_tail_shift_x, upper_drop_y)
-        blit_mask(core_upper, upper_shift_x, upper_drop_y)
-    else:
-        blit_mask(upper_mask, upper_shift_x, upper_drop_y)
+        edge_dx = 1 if cloak_tail_shift_x > 0 else -1
+        blit_mask(tail_mask, upper_shift_x + edge_dx, upper_drop_y)
 
     # 3. Seamless 1-2px waist bridge if upper body shifted or lifted relative to lower body (prevents any hairline gap or coiled-tail step)
     if upper_drop_y < 0 or upper_shift_x != 0:
