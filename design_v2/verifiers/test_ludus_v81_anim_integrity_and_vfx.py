@@ -1032,6 +1032,57 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertTrue(good["has_weather_character_coupling"])
             self.assertFalse(any("HD2D_WEATHER_WORLD_CHAR_UNCOUPLED" in w for w in good["warnings"]))
 
+    def test_v89_day_night_planar_reflection_and_clear_water_gates(self) -> None:
+        """Verifies HD2D-DAYNIGHT-WATER-REFLECTION-01 catches missing Day/Night cycle, planar puddle reflections, and opaque murky water."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "actor.gd").write_text(
+                "extends Node3D\nvar s := AnimatedSprite3D.new()\n",
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "weather.gd").write_text(
+                "class_name HD2DWeatherController\nextends Node3D\nfunc trigger_lightning_strike(): pass\nfunc get_wind_sway(t: float) -> float: return sin(t)\nfunc add_puddle_zone(_p, _s): pass\nfunc is_position_sheltered(_p) -> bool: return false\nfunc setup(): var c := Curve.new(); var p := CPUParticles3D.new(); p.scale_amount_curve = c\n",
+                encoding="utf-8",
+            )
+            (gp / "shaders").mkdir(parents=True, exist_ok=True)
+            (gp / "shaders" / "hd2d_vfx_particle.gdshader").write_text("shader_type spatial;\nuniform float slant_rad = 0.0;\n", encoding="utf-8")
+            (gp / "shaders" / "hd2d_rain_puddle.gdshader").write_text("shader_type spatial;\nuniform float puddle_amount = 0.8;\n", encoding="utf-8")
+            (gp / "shaders" / "hd2d_actor_weather.gdshader").write_text("shader_type spatial;\nuniform float snow_frost = 0.0;\n", encoding="utf-8")
+            (gp / "shaders" / "hd2d_water.gdshader").write_text("shader_type spatial;\nvoid fragment() { ALBEDO = vec3(0.05); }\n", encoding="utf-8")
+
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_day_night_cycle"])
+            self.assertFalse(bad["has_planar_puddle_reflection"])
+            self.assertFalse(bad["has_translucent_clear_water"])
+            self.assertTrue(any("HD2D_DAY_NIGHT_CYCLE_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_PUDDLE_PLANAR_REFLECTION_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_WATER_OPAQUE_MURKY" in w for w in bad["warnings"]))
+
+            (gp / "scripts" / "weather.gd").write_text(
+                "class_name HD2DWeatherController\nextends Node3D\nvar vp := SubViewport.new()\nfunc trigger_lightning_strike(): pass\nfunc get_wind_sway(t: float) -> float: return sin(t)\nfunc add_puddle_zone(_p, _s): pass\nfunc is_position_sheltered(_p) -> bool: return false\nfunc cycle_time_of_day() -> String: return 'day'\nfunc setup(): var c := Curve.new(); var p := CPUParticles3D.new(); p.scale_amount_curve = c\n",
+                encoding="utf-8",
+            )
+            (gp / "shaders" / "hd2d_rain_puddle.gdshader").write_text(
+                "shader_type spatial;\nuniform sampler2D planar_refl_tex;\n",
+                encoding="utf-8",
+            )
+            (gp / "shaders" / "hd2d_water.gdshader").write_text(
+                "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(0.1, 0.4, 0.5); ALPHA = 0.42; }\n",
+                encoding="utf-8",
+            )
+            (gp / "shaders" / "hd2d_riverbed_caustics.gdshader").write_text(
+                "shader_type spatial;\nuniform float caustic_strength = 1.0;\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_day_night_cycle"])
+            self.assertTrue(good["has_planar_puddle_reflection"])
+            self.assertTrue(good["has_translucent_clear_water"])
+            self.assertFalse(any("HD2D_DAY_NIGHT_CYCLE_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_PUDDLE_PLANAR_REFLECTION_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_WATER_OPAQUE_MURKY" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1211,6 +1211,42 @@ def audit_hd2d_godot_project(
             "(wire `hd2d_rain_puddle.gdshader` + `add_puddle_zone` AND `hd2d_actor_weather.gdshader` + `is_position_sheltered` per HD2D-WEATHER-INTERACTION-01)."
         )
 
+    # 30. HD2D-DAYNIGHT-WATER-REFLECTION-01 (v8.9 — Day/Night Cycle, Planar Puddle Reflections & Translucent Clear Water):
+    has_day_night_cycle = (not (has_dynamic_weather_system and has_animated_actors)) or bool(
+        re.search(r"\b(cycle_time_of_day|set_time_of_day)\b", all_gd_clean)
+    )
+    has_planar_puddle_reflection = (not (has_weather_ground_puddles and has_dynamic_weather_system and has_animated_actors)) or bool(
+        re.search(r"\bplanar_refl_tex\b", all_shaders_txt)
+        and re.search(r"\bSubViewport\b", all_gd_clean)
+    )
+    water_shader_paths = [
+        p for p in godot_dir.rglob("hd2d_water.gdshader") if ".godot" not in p.parts
+    ]
+    has_translucent_clear_water = True
+    if water_shader_paths:
+        w_txt = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in water_shader_paths)
+        has_water_alpha = bool(re.search(r"\bALPHA\s*=", w_txt))
+        has_riverbed_caustics = bool(
+            any(p.name == "hd2d_riverbed_caustics.gdshader" for p in godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+            or re.search(r"\bcaustic", all_shaders_txt, re.IGNORECASE)
+        )
+        has_translucent_clear_water = has_water_alpha and has_riverbed_caustics
+    if has_dynamic_weather_system and has_animated_actors and not has_day_night_cycle:
+        warnings.append(
+            "HD2D_DAY_NIGHT_CYCLE_MISSING: dynamic outdoor exploration lacks a Day/Night time-of-day cycle "
+            "(`set_time_of_day` / `cycle_time_of_day` with diegetic lamp/window switching per HD2D-DAYNIGHT-WATER-REFLECTION-01)."
+        )
+    if has_weather_ground_puddles and has_dynamic_weather_system and has_animated_actors and not has_planar_puddle_reflection:
+        warnings.append(
+            "HD2D_PUDDLE_PLANAR_REFLECTION_MISSING: rain puddles lack real-time upside-down planar mirror reflections "
+            "(`SubViewport` Layer-1 reflection camera + `planar_refl_tex` per HD2D-DAYNIGHT-WATER-REFLECTION-01)."
+        )
+    if water_shader_paths and not has_translucent_clear_water:
+        warnings.append(
+            "HD2D_WATER_OPAQUE_MURKY: `hd2d_water.gdshader` is opaque (`ALPHA` missing) or lacks submerged riverbed caustics "
+            "(`hd2d_riverbed_caustics.gdshader`); render crystal-clear translucent water over a sculpted riverbed (HD2D-DAYNIGHT-WATER-REFLECTION-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1280,6 +1316,9 @@ def audit_hd2d_godot_project(
         "has_weather_particle_craft": has_weather_particle_craft,
         "has_weather_ground_puddles": has_weather_ground_puddles,
         "has_weather_character_coupling": has_weather_character_coupling,
+        "has_day_night_cycle": has_day_night_cycle,
+        "has_planar_puddle_reflection": has_planar_puddle_reflection,
+        "has_translucent_clear_water": has_translucent_clear_water,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
