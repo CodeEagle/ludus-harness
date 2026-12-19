@@ -2103,6 +2103,74 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertTrue(good["has_bond_cgs_and_fishing_alchemy_loop"])
             self.assertFalse(any("HD2D_BOND_CGS_OR_CRAFTING_LOOP_MISSING" in w for w in good["warnings"]))
 
+    def test_v829_boss_awakening_cutin_and_rematch_mirror(self) -> None:
+        """Verifies v8.29 Rule 66: HD2D-BOSS-AWAKENING-REMATCH-01 (Boss Phase-2 awakening splash cut-in CGs & chronicle rematch mirror)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            root = tmp_dir / "v829_check"
+            gp = _build_minimal_godot_project(root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            cg_dir = gp / "assets" / "textures" / "cg"
+            cg_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (60, 90, 120, 255)).save(cg_dir / f"cg_ch{idx:02d}_demo.png")
+                Image.new("RGBA", (64, 36), (120, 90, 60, 255)).save(cg_dir / f"cg_epilogue_ch{idx:02d}_demo.png")
+                Image.new("RGBA", (64, 36), (110, 80, 140, 255)).save(cg_dir / f"cg_bond_{idx:02d}.png")
+            ico_dir = gp / "assets" / "icons"
+            ico_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 64), (190, 130, 70, 255)).save(ico_dir / f"icon_food_{idx:02d}.png")
+                Image.new("RGBA", (64, 64), (220, 180, 60, 255)).save(ico_dir / f"icon_trophy_{idx:02d}.png")
+                Image.new("RGBA", (64, 64), (70, 160, 190, 255)).save(ico_dir / f"icon_fish_{idx:02d}.png")
+                Image.new("RGBA", (64, 64), (80, 180, 90, 255)).save(ico_dir / f"icon_herb_{idx:02d}.png")
+            (gp / "scripts" / "campaign_v828.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                'const SLOTS := ["weapon", "armor", "accessory"]\n'
+                "const CHAPTER_CG_CAPTIONS := {}\n"
+                "const BANQUET_DISHES := []\n"
+                "const ACHIEVEMENT_SEALS: Array[Dictionary] = []\n"
+                "const BOND_DUAL_TECHS: Array[Dictionary] = []\n"
+                "const BOND_CG_CATALOG: Array[Dictionary] = []\n"
+                "const SPIRIT_FISH_CATALOG: Array[Dictionary] = []\n"
+                "const ALCHEMY_ELIXIR_CATALOG: Array[Dictionary] = []\n"
+                "var active_banquet_buff: Dictionary = {}\n"
+                "var moral_alignment: int = 0\n"
+                'var boss_cfg := {"morph_frames": "res://a.tres", "phase2_portrait": "res://b.png", "icon": "res://assets/icons/icon_food_01.png"}\n'
+                "func buy_shop_item(_id: String) -> bool: return true\n"
+                "func get_chapter_cg_path(idx: int) -> String: return 'res://assets/textures/cg/cg_ch%02d_demo.png' % idx\n"
+                "func get_chapter_epilogue_cg_path(idx: int) -> String: return 'res://assets/textures/cg/cg_epilogue_ch%02d_demo.png' % idx\n"
+                "func order_banquet_dish(_id: String) -> Dictionary: return {'ok': true}\n"
+                "func compute_bond_rank(_pts: int) -> int: return 1\n"
+                "func record_story_choice(_ch: String, _id: String) -> void: pass\n"
+                "func get_unlocked_achievement_seals() -> Array[Dictionary]: return []\n"
+                "func get_dual_tech_for_pair(_a: String, _b: String) -> Dictionary: return {}\n"
+                "func get_bond_cg_for_hero(_id: String) -> Dictionary: return {}\n"
+                "func catch_spirit_fish(_r: String = '') -> Dictionary: return {}\n"
+                "func brew_alchemy_elixir(_id: String) -> Dictionary: return {'ok': true}\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(bad["has_bond_cgs_and_fishing_alchemy_loop"])
+            self.assertTrue(bad["has_rpg_item_icons_and_boss_phase2_morph"])
+            self.assertFalse(bad["has_boss_awakening_cutin_and_rematch_mirror"])
+            self.assertTrue(any("HD2D_BOSS_AWAKENING_OR_REMATCH_MISSING" in w for w in bad["warnings"]))
+
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (170, 40, 40, 255)).save(cg_dir / f"cg_boss_p2_ch{idx:02d}.png")
+            (gp / "scripts" / "boss_awakening_rematch.gd").write_text(
+                "extends Node\n"
+                "const BOSS_PHASE2_SPLASH_CATALOG: Array[Dictionary] = []\n"
+                "const BOSS_REMATCH_TRIALS: Array[Dictionary] = []\n"
+                "var boss_rematch_records: Dictionary = {}\n"
+                "func get_boss_phase2_splash(_id: String) -> Dictionary: return {}\n"
+                "func record_boss_rematch_victory(_id: String, _turns: int) -> Dictionary: return {}\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_boss_awakening_cutin_and_rematch_mirror"])
+            self.assertFalse(any("HD2D_BOSS_AWAKENING_OR_REMATCH_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

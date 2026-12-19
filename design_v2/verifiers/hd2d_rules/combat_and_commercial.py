@@ -867,6 +867,39 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-BOND-CGS-CRAFTING-01)."
         )
 
+    # 66. HD2D-BOSS-AWAKENING-REMATCH-01 (v8.29 — Boss Phase-2 Awakening Splash Cut-Ins & Chronicle Rematch Mirror)
+    boss_p2_cg_files = (
+        [p for p in assets_dir.rglob("cg_boss_p2_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    has_boss_awakening_cutin = len(boss_p2_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(BOSS_PHASE2_SPLASH_CATALOG|get_boss_phase2_splash|_show_boss_phase2_awakening_cutin|preview_boss_phase2_awakening)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_rematch_mirror = bool(
+        re.search(
+            r"\b(BOSS_REMATCH_TRIALS|get_all_boss_rematch_trials|record_boss_rematch_victory|BOSS_REMATCH_CHRONICLES)\b",
+            ctx.all_gd_clean,
+        )
+        and re.search(r"\bboss_rematch_records\b", ctx.all_gd_clean)
+    )
+    has_boss_awakening_cutin_and_rematch_mirror = has_boss_awakening_cutin and has_rematch_mirror
+    if (
+        has_bond_cgs_and_fishing_alchemy_loop
+        and has_rpg_item_icons_and_boss_phase2_morph
+        and chapter_count >= 5
+        and not has_boss_awakening_cutin_and_rematch_mirror
+    ):
+        ctx.warnings.append(
+            "HD2D_BOSS_AWAKENING_OR_REMATCH_MISSING: endgame boss-morph JRPG lacks Phase-2 awakening splash cut-in CGs "
+            "(`cg_boss_p2_*.png` >= 4 + `BOSS_PHASE2_SPLASH_CATALOG`/`_show_boss_phase2_awakening_cutin`) or chronicle "
+            "boss-rematch mirror trials (`BOSS_REMATCH_TRIALS` + `boss_rematch_records`) "
+            "(HD2D-BOSS-AWAKENING-REMATCH-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -924,5 +957,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_epilogue_cgs_and_culinary_buff_system": has_epilogue_cgs_and_culinary_buff_system,
             "has_achievement_seals_and_named_dual_techs": has_achievement_seals_and_named_dual_techs,
             "has_bond_cgs_and_fishing_alchemy_loop": has_bond_cgs_and_fishing_alchemy_loop,
+            "has_boss_awakening_cutin_and_rematch_mirror": has_boss_awakening_cutin_and_rematch_mirror,
         }
     )
