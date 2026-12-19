@@ -870,6 +870,45 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             diff_0_2 = float(np.abs((repaired[0][94:117, :, 3] > 24).astype(np.float32) - (repaired[2][94:117, :, 3] > 24).astype(np.float32)).sum())
             self.assertGreater(diff_0_2, 20.0)
 
+    def test_v83_zone_spawn_parity_and_slit_free_cloak_sway(self) -> None:
+        """Verifies HD2D-ZONE-SPAWN-01 catches missing return-spawn routing and rigid pose cloak sway never tears vertical slits."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "zone_a.gd").write_text(
+                "extends Node3D\nfunc _ready():\n\tHD2DPhysicsBoundaryKit.add_zone_exit_trigger(self, 'ExitE', Vector3.ZERO, Vector3.ONE)\n",
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "zone_b.gd").write_text(
+                "extends Node3D\nfunc _ready():\n\tHD2DPhysicsBoundaryKit.add_zone_exit_trigger(self, 'ExitW', Vector3.ZERO, Vector3.ONE)\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_zone_spawn_routing"])
+            self.assertTrue(any("HD2D_ZONE_MISSING_SPAWN_PARITY" in w for w in bad["warnings"]))
+
+            (gp / "scripts" / "zone_a.gd").write_text(
+                "extends Node3D\nvar entry_spawn: String = 'default'\nfunc _ready():\n\tHD2DPhysicsBoundaryKit.add_zone_exit_trigger(self, 'ExitE', Vector3.ZERO, Vector3.ONE)\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_zone_spawn_routing"])
+            self.assertFalse(any("HD2D_ZONE_MISSING_SPAWN_PARITY" in w for w in good["warnings"]))
+
+            # Verify rigid pose with cloak_tail_shift_x=3 leaves ZERO interior hollow vertical slits!
+            src = np.zeros((100, 60, 4), dtype=np.uint8)
+            src[10:95, 6:54] = (140, 120, 100, 255)
+            anatomy = foundry._analyze_anatomy(src)
+            posed = foundry._render_rigid_pixel_pose(
+                src, 100, 130, 50.0, 125, 30.0, anatomy, cloak_tail_shift_x=3
+            )
+            # Every horizontal scanline in mid-torso [35..65] must remain a single contiguous opaque run (0 interior holes!)
+            for y in range(55, 85):
+                row = posed[y, :, 3] > 24
+                xs = np.where(row)[0]
+                if len(xs) > 4:
+                    self.assertEqual(int(row[xs[0] : xs[-1] + 1].sum()), int(xs[-1] - xs[0] + 1))
+
 
 if __name__ == "__main__":
     unittest.main()

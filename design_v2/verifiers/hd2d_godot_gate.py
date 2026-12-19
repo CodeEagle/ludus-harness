@@ -1089,6 +1089,22 @@ def audit_hd2d_godot_project(
             + "); never mix blocky 3D primitive doll sprites with hand-pixelled 2D HD-2D heroes (HD2D-CHAR-STYLE-01)."
         )
 
+    # 24. HD2D-ZONE-SPAWN-01 (v8.3 — Bidirectional Zone Return Spawn Parity):
+    #     When >= 2 exploration scripts use `add_zone_exit_trigger`, verify entry-spawn routing exists so
+    #     returning through a gate spawns the player at that gate rather than teleporting to the opposite end.
+    zone_trigger_files = [
+        p.name for p, src in gd_files if re.search(r"\badd_zone_exit_trigger\s*\(", _strip_gd_comments(src))
+    ]
+    has_zone_spawn_routing = (len(zone_trigger_files) < 2) or bool(
+        re.search(r"\b(entry_spawn|spawn_point|spawn_pos|from_east|from_west|arrival_point)\b", all_gd_clean)
+    )
+    if not has_zone_spawn_routing:
+        warnings.append(
+            "HD2D_ZONE_MISSING_SPAWN_PARITY: multi-zone `add_zone_exit_trigger` scenes ("
+            + ", ".join(zone_trigger_files[:4])
+            + ") lack entry-spawn routing (`entry_spawn` / `from_east` / `spawn_point`); returning through a gate will spawn the player at the wrong end (HD2D-ZONE-SPAWN-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1149,6 +1165,7 @@ def audit_hd2d_godot_project(
         "emoji_glyph_locations": emoji_glyph_locations,
         "format_ternary_mismatch_locations": format_ternary_mismatch_locations,
         "blender_doll_sprite_scripts": blender_doll_sprite_scripts,
+        "has_zone_spawn_routing": has_zone_spawn_routing,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
