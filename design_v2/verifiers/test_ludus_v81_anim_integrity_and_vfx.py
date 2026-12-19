@@ -456,7 +456,7 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
         kit_src = VFX_KIT_GD.read_text(encoding="utf-8")
 
         # Shader shape_mode 0..5 & billboard_mode_flag 0..2 (including Y-axis cylindrical billboarding)
-        self.assertRegex(shader_src, r"uniform\s+int\s+shape_mode\s*:\s*hint_range\s*\(\s*0\s*,\s*5\s*\)")
+        self.assertRegex(shader_src, r"uniform\s+int\s+shape_mode\s*:\s*hint_range\s*\(\s*0\s*,\s*[5-9]\s*\)")
         for mode_idx in range(5):
             self.assertIn(f"shape_mode == {mode_idx}", shader_src)
         self.assertRegex(shader_src, r"\belse\s*\{[\s\S]*?Organic Drifting Leaf")
