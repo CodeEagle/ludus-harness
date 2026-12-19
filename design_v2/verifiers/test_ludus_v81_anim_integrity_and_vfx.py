@@ -1,0 +1,845 @@
+#!/usr/bin/env python3
+"""
+LUDUS-HARNESS v8.1 — Universal Acceptance & Regression Tests for:
+  1. `hd2d_spriteframes_foundry.py`: `--include-skill`, `--attack-strip`/`--skill-strip`
+     valley-cut slicing (`_find_grid_cuts`), 1px transparent outer-border invariant, and `qc["integrity"]`
+  2. `hd2d_godot_gate.py`: `HD2D-ANIM-INTEGRITY-01` & `HD2D-CHAR-DISTINCT-01`
+  3. `hd2d_particle_vfx_kit.gd` & `hd2d_vfx_particle.gdshader`: structural + Godot headless `--check-only`
+
+100% generic and game-agnostic (`AGENTS.md` Law 1).
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+import numpy as np
+from PIL import Image
+
+REPO_DESIGN_V2 = Path(__file__).resolve().parent.parent
+FOUNDRY_DIR = REPO_DESIGN_V2 / "foundry"
+VERIFIERS_DIR = REPO_DESIGN_V2 / "verifiers"
+RUNTIME_GODOT_DIR = REPO_DESIGN_V2 / "runtime" / "godot"
+
+FOUNDRY_SCRIPT = FOUNDRY_DIR / "hd2d_spriteframes_foundry.py"
+VFX_KIT_GD = RUNTIME_GODOT_DIR / "hd2d_particle_vfx_kit.gd"
+VFX_SHADER = RUNTIME_GODOT_DIR / "shaders" / "hd2d_vfx_particle.gdshader"
+
+for _p in (str(FOUNDRY_DIR), str(VERIFIERS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import hd2d_godot_gate as gate  # noqa: E402
+import hd2d_spriteframes_foundry as foundry  # noqa: E402
+
+
+DEFAULT_CLIPS = ("idle", "walk", "attack", "cast", "hurt", "victory")
+SKILL_CLIPS = DEFAULT_CLIPS + ("skill",)
+
+
+def _make_synthetic_character(w: int = 96, h: int = 128) -> Image.Image:
+    """Synthesizes a crisp transparent RGBA humanoid sprite for generic foundry testing."""
+    arr = np.zeros((h, w, 4), dtype=np.uint8)
+    arr[10:36, 36:60] = (230, 188, 150, 255)
+    arr[8:18, 34:62] = (52, 46, 70, 255)
+    arr[36:42, 43:53] = (210, 162, 126, 255)
+    arr[42:86, 30:66] = (64, 96, 144, 255)
+    arr[50:90, 66:78] = (156, 54, 62, 255)
+    arr[52:60, 12:30] = (210, 222, 236, 255)
+    arr[86:112, 34:45] = (46, 52, 68, 255)
+    arr[112:120, 31:46] = (92, 64, 48, 255)
+    arr[86:112, 51:62] = (46, 52, 68, 255)
+    arr[112:120, 50:65] = (92, 64, 48, 255)
+    return Image.fromarray(arr, "RGBA")
+
+
+def _make_asymmetric_strip(
+    cols: int = 4,
+    cell_w: int = 100,
+    h: int = 128,
+    magenta_bg: bool = True,
+) -> Tuple[Image.Image, List[Tuple[int, int]]]:
+    """
+    Creates a 1xN horizontal strip where frame 1 has a wide asymmetric lunge/weapon swing
+    crossing the uniform `cell_w` boundary (x=100) while clean 4px valleys separate frames
+    shifted off uniform cuts (within +/-12% so `_find_grid_cuts` finds the true valley
+    and never clips the wide swing).
+    """
+    total_w = cols * cell_w
+    arr = np.zeros((h, total_w, 4), dtype=np.uint8)
+    if magenta_bg:
+        arr[:, :] = (255, 0, 255, 255)
+
+    # Shifted frame intervals: frame 1 expands right to x=110 (past uniform 100, valley at x=111..114)
+    # Note: 112 is +12% of 100, well within `_find_grid_cuts` +/-12% search radius!
+    spans: List[Tuple[int, int]] = [
+        (6, 86),
+        (115, 210),  # wide asymmetric swing crossing uniform 200 -> valley at 211..214? wait: 200 + 12 = 212
+        (215, 290),
+        (314, 392),
+    ]
+    # Ensure exact valley centers lie strictly within +/-12% of uniform cuts (100, 200, 300):
+    # Frame 0..1 valley around 94 (within [88, 112]); Frame 1..2 valley around 210 (within [188, 212]),
+    # so Frame 1 spans x=[96..208] crossing uniform x=200 cleanly!
+    spans = [
+        (8, 92),     # valley at 93..96 (uniform cut 100 -> -6px)
+        (97, 207),   # crosses uniform cut 200! valley at 208..211 (uniform cut 200 -> +9px)
+        (212, 292),  # valley at 293..296 (uniform cut 300 -> -5px)
+        (297, 390),
+    ]
+    colors = [
+        (70, 130, 190, 255),
+        (220, 160, 60, 255),
+        (90, 190, 140, 255),
+        (170, 95, 200, 255),
+    ]
+    for idx, ((x0, x1), col) in enumerate(zip(spans, colors)):
+        mid = (x0 + x1) // 2
+        # Body block
+        arr[20:118, mid - 14 : mid + 14] = col
+        # Wide asymmetric horizontal swing/arc spanning the entire [x0, x1] interval
+        arr[48:66, x0:x1] = (240, 244, 250, 255)
+        # Distinct marker height per frame
+        arr[14 : 20 + idx * 2, mid - 8 : mid + 8] = (250, 210, 120, 255)
+    return Image.fromarray(arr, "RGBA"), spans
+
+
+def _assert_1px_transparent_border(
+    testcase: unittest.TestCase,
+    sheet_arr: np.ndarray,
+    animations: Dict[str, Dict],
+) -> None:
+    for anim_name, ameta in animations.items():
+        for idx, r in enumerate(ameta["regions"]):
+            rx, ry, rw, rh = int(r["x"]), int(r["y"]), int(r["w"]), int(r["h"])
+            cell = sheet_arr[ry : ry + rh, rx : rx + rw]
+            alpha = cell[..., 3] > 8
+            testcase.assertTrue(bool(alpha.any()), f"{anim_name}[{idx}] must not be empty")
+            testcase.assertFalse(bool(alpha[0, :].any()), f"{anim_name}[{idx}] clips top 1px border")
+            testcase.assertFalse(bool(alpha[-1, :].any()), f"{anim_name}[{idx}] clips bottom 1px border")
+            testcase.assertFalse(bool(alpha[:, 0].any()), f"{anim_name}[{idx}] clips left 1px border")
+            testcase.assertFalse(bool(alpha[:, -1].any()), f"{anim_name}[{idx}] clips right 1px border")
+
+
+def _build_minimal_godot_project(root: Path) -> Path:
+    gp = root / "godot_project"
+    (gp / "scripts").mkdir(parents=True, exist_ok=True)
+    (gp / "assets" / "sprites" / "animated").mkdir(parents=True, exist_ok=True)
+    (gp / "project.godot").write_text(
+        "config_version=5\n"
+        "[rendering]\n"
+        "textures/canvas_textures/default_texture_filter=0\n",
+        encoding="utf-8",
+    )
+    return gp
+
+
+class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
+    # ------------------------------------------------------------------
+    # 1. hd2d_spriteframes_foundry.py: default vs --include-skill, strips,
+    #    1px border invariant, and qc["integrity"]
+    # ------------------------------------------------------------------
+    def test_foundry_default_6_clips_vs_include_skill_and_integrity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            src_png = tmp_dir / "actor.png"
+            _make_synthetic_character().save(src_png)
+
+            # A. Default build: strictly 6 clips (no `skill`)
+            out_default = tmp_dir / "out_default"
+            proc_def = subprocess.run(
+                [
+                    sys.executable,
+                    str(FOUNDRY_SCRIPT),
+                    "--input",
+                    str(src_png),
+                    "--name",
+                    "unit_default",
+                    "--out-dir",
+                    str(out_default),
+                    "--res-prefix",
+                    "res://assets/sprites/animated",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            res_def = json.loads(proc_def.stdout)
+            self.assertTrue(res_def["ok"])
+            self.assertEqual(tuple(res_def["animations"]), DEFAULT_CLIPS)
+            self.assertNotIn("skill", res_def["animations"])
+
+            meta_def = json.loads((out_default / "unit_default_anim_meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(meta_def["animations"].keys()), set(DEFAULT_CLIPS))
+            integ_def = meta_def["qc"]["integrity"]
+            self.assertEqual(integ_def["out_of_bounds_uvs"], 0)
+            self.assertEqual(integ_def["empty_frames"], 0)
+            self.assertEqual(integ_def["border_clipped_frames"], 0)
+            self.assertTrue(integ_def["within_webgl2_4096"])
+
+            sheet_def = np.asarray(
+                Image.open(out_default / "unit_default_anim_sheet.png").convert("RGBA"),
+                dtype=np.uint8,
+            )
+            _assert_1px_transparent_border(self, sheet_def, meta_def["animations"])
+
+            # B. --include-skill build: adds 5-frame `skill` clip + 1px border on all 7 clips
+            out_skill = tmp_dir / "out_skill"
+            proc_sk = subprocess.run(
+                [
+                    sys.executable,
+                    str(FOUNDRY_SCRIPT),
+                    "--input",
+                    str(src_png),
+                    "--name",
+                    "unit_skill",
+                    "--out-dir",
+                    str(out_skill),
+                    "--res-prefix",
+                    "res://assets/sprites/animated",
+                    "--include-skill",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            res_sk = json.loads(proc_sk.stdout)
+            self.assertTrue(res_sk["ok"])
+            self.assertEqual(tuple(res_sk["animations"]), SKILL_CLIPS)
+
+            meta_sk = json.loads((out_skill / "unit_skill_anim_meta.json").read_text(encoding="utf-8"))
+            tres_sk = (out_skill / "unit_skill_frames.tres").read_text(encoding="utf-8")
+            self.assertEqual(set(meta_sk["animations"].keys()), set(SKILL_CLIPS))
+            self.assertEqual(meta_sk["animations"]["skill"]["frames"], 5)
+            self.assertIn('"name": &"skill"', tres_sk)
+            # 26 default frames + 5 skill frames = 31 -> load_steps = 2 + 31 = 33
+            self.assertIn('[gd_resource type="SpriteFrames" load_steps=33 format=3]', tres_sk)
+
+            integ_sk = meta_sk["qc"]["integrity"]
+            self.assertEqual(integ_sk["out_of_bounds_uvs"], 0)
+            self.assertEqual(integ_sk["empty_frames"], 0)
+            self.assertEqual(integ_sk["border_clipped_frames"], 0)
+            self.assertTrue(integ_sk["within_webgl2_4096"])
+
+            sheet_sk = np.asarray(
+                Image.open(out_skill / "unit_skill_anim_sheet.png").convert("RGBA"),
+                dtype=np.uint8,
+            )
+            _assert_1px_transparent_border(self, sheet_sk, meta_sk["animations"])
+
+    def test_foundry_asymmetric_attack_and_skill_strips_slice_without_clipping(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            src_png = tmp_dir / "actor.png"
+            atk_strip_png = tmp_dir / "attack_strip.png"
+            skl_strip_png = tmp_dir / "skill_strip.png"
+            out_dir = tmp_dir / "out_strips"
+
+            _make_synthetic_character().save(src_png)
+            strip_im, spans = _make_asymmetric_strip(cols=4, cell_w=100, h=128, magenta_bg=True)
+            strip_im.save(atk_strip_png)
+            strip_im.save(skl_strip_png)
+
+            # Verify `_find_grid_cuts` directly avoids slicing through the wide swing in frame 1 (x=97..207)
+            strip_arr = np.asarray(strip_im.convert("RGBA"), dtype=np.uint8)
+            r, g, b = strip_arr[..., 0].astype(np.int32), strip_arr[..., 1].astype(np.int32), strip_arr[..., 2].astype(np.int32)
+            fg_mask = ~((r > 170) & (b > 170) & (g < 115) & (np.abs(r - b) < 70))
+            cuts = foundry._find_grid_cuts(fg_mask, 4, axis=1)
+            self.assertEqual(len(cuts), 5)
+            # Frame 1 spans [97, 207]; uniform cut at 200 would slice frame 1! Valley cut must stay outside [97, 207].
+            self.assertLessEqual(cuts[1], spans[1][0], "Cut 1 must not clip into frame 1")
+            self.assertGreaterEqual(cuts[2], spans[1][1], "Cut 2 must not clip wide swing at x=207")
+            self.assertEqual(int(fg_mask[:, cuts[1]].sum()), 0)
+            self.assertEqual(int(fg_mask[:, cuts[2]].sum()), 0)
+
+            # End-to-end CLI with --attack-strip and --skill-strip (note: --skill-strip implies skill clip)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(FOUNDRY_SCRIPT),
+                    "--input",
+                    str(src_png),
+                    "--name",
+                    "unit_strips",
+                    "--out-dir",
+                    str(out_dir),
+                    "--res-prefix",
+                    "res://assets/sprites/animated",
+                    "--attack-strip",
+                    str(atk_strip_png),
+                    "--attack-cols",
+                    "4",
+                    "--skill-strip",
+                    str(skl_strip_png),
+                    "--skill-cols",
+                    "4",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            res = json.loads(proc.stdout)
+            self.assertTrue(res["ok"])
+            self.assertIn("skill", res["animations"])
+            self.assertEqual(res["integrity"]["out_of_bounds_uvs"], 0)
+            self.assertEqual(res["integrity"]["empty_frames"], 0)
+            self.assertEqual(res["integrity"]["border_clipped_frames"], 0)
+            self.assertTrue(res["integrity"]["within_webgl2_4096"])
+
+            meta = json.loads((out_dir / "unit_strips_anim_meta.json").read_text(encoding="utf-8"))
+            sheet_arr = np.asarray(
+                Image.open(out_dir / "unit_strips_anim_sheet.png").convert("RGBA"),
+                dtype=np.uint8,
+            )
+            _assert_1px_transparent_border(self, sheet_arr, meta["animations"])
+
+            # Verify wide asymmetric frame 1 in attack & skill occupies wider horizontal span than narrow frame 0
+            for clip_name in ("attack", "skill"):
+                regs = meta["animations"][clip_name]["regions"]
+                self.assertEqual(len(regs), 5)
+                widths = []
+                for rg in regs[:2]:
+                    cell = sheet_arr[rg["y"] : rg["y"] + rg["h"], rg["x"] : rg["x"] + rg["w"]]
+                    _, xs = np.where(cell[..., 3] > 24)
+                    widths.append(int(xs.max()) - int(xs.min()) + 1)
+                self.assertGreater(
+                    widths[1],
+                    widths[0],
+                    f"{clip_name} wide asymmetric frame 1 should preserve wider span than frame 0",
+                )
+
+    # ------------------------------------------------------------------
+    # 2. hd2d_godot_gate.py: HD2D-ANIM-INTEGRITY-01
+    # ------------------------------------------------------------------
+    def test_gate_anim_integrity_vacuous_partial_valid_and_corrupt_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # A. Vacuous pass: no *_anim_meta.json and no *_frames.tres
+            root_vac = tmp_dir / "vacuous"
+            _build_minimal_godot_project(root_vac)
+            rep_vac = gate.audit_hd2d_godot_project(root_vac, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(rep_vac["has_anim_integrity"])
+            self.assertEqual(rep_vac["anim_integrity_errors"], [])
+            self.assertFalse(any("HD2D_ANIM_FRAME_INTEGRITY_FAIL" in m for m in rep_vac["issues"] + rep_vac["warnings"]))
+
+            # B. Valid bundle pass
+            root_ok = tmp_dir / "valid"
+            gp_ok = _build_minimal_godot_project(root_ok)
+            anim_dir = gp_ok / "assets" / "sprites" / "animated"
+            src_png = tmp_dir / "actor_ok.png"
+            _make_synthetic_character().save(src_png)
+            foundry.build_spriteframes_bundle(
+                input_path=src_png,
+                actor_name="actor_ok",
+                out_dir=anim_dir,
+                res_prefix="res://assets/sprites/animated",
+                include_skill=True,
+            )
+            rep_ok = gate.audit_hd2d_godot_project(root_ok, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(rep_ok["has_anim_integrity"])
+            self.assertEqual(rep_ok["anim_integrity_errors"], [])
+
+            # C. Partial meta-only fixture (no *_frames.tres): skips .tres check cleanly
+            root_meta_only = tmp_dir / "meta_only"
+            gp_mo = _build_minimal_godot_project(root_meta_only)
+            mo_dir = gp_mo / "assets" / "sprites" / "animated"
+            shutil.copy2(anim_dir / "actor_ok_anim_sheet.png", mo_dir / "actor_ok_anim_sheet.png")
+            shutil.copy2(anim_dir / "actor_ok_anim_meta.json", mo_dir / "actor_ok_anim_meta.json")
+            rep_mo = gate.audit_hd2d_godot_project(root_meta_only, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(rep_mo["has_anim_integrity"])
+            self.assertEqual(rep_mo["anim_integrity_errors"], [])
+
+            # D. Negative: Rect2 out of bounds in *_frames.tres under --strict --commercial
+            root_oob = tmp_dir / "oob_tres"
+            shutil.copytree(root_ok, root_oob)
+            tres_p = root_oob / "godot_project" / "assets" / "sprites" / "animated" / "actor_ok_frames.tres"
+            tres_txt = tres_p.read_text(encoding="utf-8")
+            tres_bad = re.sub(r"region = Rect2\([^)]+\)", "region = Rect2(9999, 0, 64, 64)", tres_txt, count=1)
+            tres_p.write_text(tres_bad, encoding="utf-8")
+            rep_oob = gate.audit_hd2d_godot_project(root_oob, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(rep_oob["hd2d_godot_ok"])
+            self.assertFalse(rep_oob["has_anim_integrity"])
+            self.assertTrue(any("HD2D_ANIM_FRAME_INTEGRITY_FAIL" in x for x in rep_oob["issues"]))
+
+            # E. Negative: Completely transparent frame region under --strict --commercial
+            root_empty = tmp_dir / "empty_frame"
+            shutil.copytree(root_ok, root_empty)
+            empty_meta_p = root_empty / "godot_project" / "assets" / "sprites" / "animated" / "actor_ok_anim_meta.json"
+            empty_sheet_p = root_empty / "godot_project" / "assets" / "sprites" / "animated" / "actor_ok_anim_sheet.png"
+            mdata = json.loads(empty_meta_p.read_text(encoding="utf-8"))
+            r0 = mdata["animations"]["idle"]["regions"][0]
+            with Image.open(empty_sheet_p) as sim:
+                sarr = np.asarray(sim.convert("RGBA"), dtype=np.uint8).copy()
+            sarr[r0["y"] : r0["y"] + r0["h"], r0["x"] : r0["x"] + r0["w"], :] = 0
+            Image.fromarray(sarr, "RGBA").save(empty_sheet_p)
+            rep_empty = gate.audit_hd2d_godot_project(root_empty, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(rep_empty["hd2d_godot_ok"])
+            self.assertFalse(rep_empty["has_anim_integrity"])
+            self.assertTrue(any("HD2D_ANIM_FRAME_INTEGRITY_FAIL" in x for x in rep_empty["issues"]))
+
+    # ------------------------------------------------------------------
+    # 3. hd2d_godot_gate.py: HD2D-CHAR-DISTINCT-01
+    # ------------------------------------------------------------------
+    def test_gate_char_distinct_detects_clone_reuse_and_passes_distinct_bundles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # A. Negative 1: Distinct named/tinted world actors reusing the same .tres path
+            root_clone = tmp_dir / "clone_reuse"
+            gp_clone = _build_minimal_godot_project(root_clone)
+            (gp_clone / "scripts" / "town_hub.gd").write_text(
+                "extends Node3D\n"
+                'const SHARED_FRAMES := "res://assets/sprites/animated/unit_a_frames.tres"\n'
+                "func _spawn_townsfolk() -> void:\n"
+                "\t_spawn_actor(\"GuideAlpha\", SHARED_FRAMES, Color(1.0, 0.9, 0.8))\n"
+                "\t_spawn_actor(\"VendorBeta\", SHARED_FRAMES, Color(0.6, 0.85, 1.0))\n"
+                "func _spawn_actor(display_name: String, frames_path: String, tint: Color) -> void:\n"
+                "\tvar a := Node3D.new()\n"
+                "\ta.setup(frames_path, 0.02, 0.4, tint)\n",
+                encoding="utf-8",
+            )
+            rep_clone = gate.audit_hd2d_godot_project(root_clone, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(rep_clone["npc_clone_reuse_detected"])
+            self.assertTrue(any("HD2D_NPC_CLONE_REUSE" in w for w in rep_clone["warnings"]))
+
+            # B. Negative 2: >= 3 portraits with <= 1 *_frames.tres
+            root_port = tmp_dir / "portrait_mismatch"
+            gp_port = _build_minimal_godot_project(root_port)
+            sprites_dir = gp_port / "assets" / "sprites"
+            for pname in ("p1_portrait.png", "p2_portrait.png", "p3_portrait.png"):
+                Image.new("RGBA", (16, 16), (200, 180, 160, 255)).save(sprites_dir / pname)
+            (sprites_dir / "animated" / "solo_frames.tres").write_text('[gd_resource type="SpriteFrames" format=3]\n', encoding="utf-8")
+            rep_port = gate.audit_hd2d_godot_project(root_port, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(rep_port["npc_clone_reuse_detected"])
+            self.assertEqual(rep_port["distinct_spriteframes_count"], 1)
+            self.assertTrue(any("HD2D_NPC_CLONE_REUSE" in w for w in rep_port["warnings"]))
+
+            # C. Positive: distinct .tres files for each actor & matching portrait count
+            root_distinct = tmp_dir / "distinct"
+            gp_dist = _build_minimal_godot_project(root_distinct)
+            d_sprites = gp_dist / "assets" / "sprites"
+            for pname in ("p1_portrait.png", "p2_portrait.png", "p3_portrait.png"):
+                Image.new("RGBA", (16, 16), (200, 180, 160, 255)).save(d_sprites / pname)
+            for fname in ("unit_a_frames.tres", "unit_b_frames.tres", "unit_c_frames.tres"):
+                (d_sprites / "animated" / fname).write_text('[gd_resource type="SpriteFrames" format=3]\n', encoding="utf-8")
+            (gp_dist / "scripts" / "town_hub.gd").write_text(
+                "extends Node3D\n"
+                'const GUIDE_FRAMES := "res://assets/sprites/animated/unit_a_frames.tres"\n'
+                'const VENDOR_FRAMES := "res://assets/sprites/animated/unit_b_frames.tres"\n'
+                "func _spawn_townsfolk() -> void:\n"
+                "\t_spawn_actor(\"GuideAlpha\", GUIDE_FRAMES, Color(1.0, 1.0, 1.0))\n"
+                "\t_spawn_actor(\"VendorBeta\", VENDOR_FRAMES, Color(1.0, 1.0, 1.0))\n"
+                "func _spawn_actor(display_name: String, frames_path: String, tint: Color) -> void:\n"
+                "\tvar a := Node3D.new()\n"
+                "\ta.setup(frames_path, 0.02, 0.4, tint)\n",
+                encoding="utf-8",
+            )
+            rep_dist = gate.audit_hd2d_godot_project(root_distinct, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(rep_dist["npc_clone_reuse_detected"])
+            self.assertEqual(rep_dist["distinct_spriteframes_count"], 3)
+            self.assertFalse(any("HD2D_NPC_CLONE_REUSE" in w for w in rep_dist["warnings"]))
+
+    # ------------------------------------------------------------------
+    # 4. hd2d_particle_vfx_kit.gd & hd2d_vfx_particle.gdshader:
+    #    structural + Godot headless `--check-only` verification
+    # ------------------------------------------------------------------
+    def test_vfx_kit_and_shader_contracts_and_godot_headless_check(self) -> None:
+        shader_src = VFX_SHADER.read_text(encoding="utf-8")
+        kit_src = VFX_KIT_GD.read_text(encoding="utf-8")
+
+        # Shader shape_mode 0..5 & billboard_mode_flag 0..2 (including Y-axis cylindrical billboarding)
+        self.assertRegex(shader_src, r"uniform\s+int\s+shape_mode\s*:\s*hint_range\s*\(\s*0\s*,\s*5\s*\)")
+        for mode_idx in range(5):
+            self.assertIn(f"shape_mode == {mode_idx}", shader_src)
+        self.assertRegex(shader_src, r"\belse\s*\{[\s\S]*?Organic Drifting Leaf")
+        self.assertRegex(shader_src, r"uniform\s+float\s+billboard_mode_flag\s*:\s*hint_range\s*\(\s*0\.0\s*,\s*2\.0\s*\)")
+        self.assertIn("billboard_mode_flag > 1.5", shader_src)
+        self.assertIn("billboard_mode_flag > 0.5", shader_src)
+        self.assertIn("cross(up, horiz_fwd)", shader_src)
+
+        # GDScript contracts: hurt recoil wrapper + rest-pose anchor + tween kill, hitstop safety, light cap <= 2
+        self.assertIn("func _find_sprite_base_3d(", kit_src)
+        self.assertIn('"_ludus_hurt_base_pos"', kit_src)
+        self.assertIn('"_ludus_hurt_base_scale"', kit_src)
+        self.assertIn('"_ludus_hurt_tween"', kit_src)
+        self.assertRegex(kit_src, r"prev_tw\.kill\s*\(\s*\)")
+
+        self.assertIn("static var _hitstop_token: int", kit_src)
+        self.assertIn("static func trigger_hitstop(", kit_src)
+        self.assertRegex(kit_src, r"tree\.create_timer\([^\n]*,\s*true\s*,\s*false\s*,\s*true\s*\)")
+        self.assertRegex(kit_src, r"func _exit_tree\s*\(\s*\)\s*->\s*void\s*:\s*\n\s*Engine\.time_scale\s*=\s*1\.0")
+        self.assertRegex(kit_src, r"while\s+_lights\.size\(\)\s*>=\s*2")
+        self.assertIn("func spawn_elemental_skill_burst(", kit_src)
+        self.assertIn('"max_alpha"', kit_src)
+        self.assertIn("static func make_dust_motes(", kit_src)
+        self.assertIn("static func make_weather_precipitation(", kit_src)
+        self.assertIn("static func make_drifting_foliage_motes(", kit_src)
+
+        # Godot headless `--check-only` & lightweight runtime smoke check
+        godot_bin = shutil.which("godot")
+        if godot_bin is None:
+            self.skipTest("godot binary not found on PATH")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "vfx_check"
+            (proj / "shaders").mkdir(parents=True)
+            (proj / "project.godot").write_text(
+                'config_version=5\n[application]\nconfig/name="VFXCheck"\n',
+                encoding="utf-8",
+            )
+            shutil.copy2(VFX_KIT_GD, proj / "hd2d_particle_vfx_kit.gd")
+            shutil.copy2(VFX_SHADER, proj / "shaders" / "hd2d_vfx_particle.gdshader")
+
+            # 1) `--check-only` syntax/type check on hd2d_particle_vfx_kit.gd
+            chk = subprocess.run(
+                [godot_bin, "--headless", "--path", str(proj), "--check-only", "--script", "res://hd2d_particle_vfx_kit.gd"],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(chk.returncode, 0, f"Godot --check-only failed:\n{chk.stdout}\n{chk.stderr}")
+
+            # 2) Headless SceneTree smoke check exercising shader load, transient light cap <= 2,
+            #    wrapper Node3D hurt recoil, dust/weather/foliage emitters, max_alpha cap, and hitstop exit reset
+            smoke_gd = proj / "smoke_check.gd"
+            smoke_gd.write_text(
+                "extends SceneTree\n"
+                "const Kit = preload(\"res://hd2d_particle_vfx_kit.gd\")\n"
+                "var _done := false\n"
+                "func _process(_delta: float) -> bool:\n"
+                "\tif _done:\n"
+                "\t\treturn true\n"
+                "\t_done = true\n"
+                "\tvar k := Kit.new()\n"
+                "\troot.add_child(k)\n"
+                "\tk.spawn_elemental_skill_burst(Vector3.ZERO, \"thunder\", 1.5, Vector3.LEFT)\n"
+                "\tvar capped_cnt := 0\n"
+                "\tfor p in k._particles:\n"
+                "\t\tif p.has(\"max_alpha\"):\n"
+                "\t\t\tassert(float(p[\"max_alpha\"]) <= 0.781)\n"
+                "\t\t\tcapped_cnt += 1\n"
+                "\tassert(capped_cnt > 0)\n"
+                "\tk._process(0.02)\n"
+                "\tfor p in k._particles:\n"
+                "\t\tif p.has(\"max_alpha\") and p[\"mat\"] is ShaderMaterial:\n"
+                "\t\t\tvar tc: Color = (p[\"mat\"] as ShaderMaterial).get_shader_parameter(\"tint_color\")\n"
+                "\t\t\tassert(tc.a <= 0.785)\n"
+                "\tk.spawn_hurt_impact(Vector3.ZERO, Vector3.LEFT, \"blade\", 1.0)\n"
+                "\tk.spawn_hurt_impact(Vector3.ZERO, Vector3.LEFT, \"fire\", 1.0)\n"
+                "\tassert(k._lights.size() <= 2)\n"
+                "\tvar wrapper := Node3D.new()\n"
+                "\tvar spr := Sprite3D.new()\n"
+                "\twrapper.add_child(spr)\n"
+                "\troot.add_child(wrapper)\n"
+                "\tKit.apply_hurt_recoil(wrapper, Vector3.LEFT, 0.4)\n"
+                "\tKit.apply_hurt_recoil(wrapper, Vector3.LEFT, 0.4)\n"
+                "\tassert(wrapper.has_meta(\"_ludus_hurt_base_pos\"))\n"
+                "\tassert(wrapper.has_meta(\"_ludus_hurt_tween\"))\n"
+                "\tassert(spr.modulate != Color.WHITE)\n"
+                "\tvar dust := Kit.make_dust_motes(\"res://shaders/hd2d_vfx_particle.gdshader\")\n"
+                "\tassert(dust != null and dust.name == \"HD2DStrideDust\" and not dust.emitting)\n"
+                "\tvar dust_mat := (dust.mesh as QuadMesh).material as ShaderMaterial\n"
+                "\tassert(dust_mat != null and int(dust_mat.get_shader_parameter(\"shape_mode\")) == 0)\n"
+                "\tvar rain := Kit.make_weather_precipitation(\"res://shaders/hd2d_vfx_particle.gdshader\")\n"
+                "\tvar leaves := Kit.make_drifting_foliage_motes(\"res://shaders/hd2d_vfx_particle.gdshader\")\n"
+                "\tassert(rain != null and leaves != null)\n"
+                "\tvar rain_mat := (rain.mesh as QuadMesh).material as ShaderMaterial\n"
+                "\tassert(rain_mat != null)\n"
+                "\tassert(int(rain_mat.get_shader_parameter(\"shape_mode\")) == 4)\n"
+                "\tassert(float(rain_mat.get_shader_parameter(\"billboard_mode_flag\")) == 2.0)\n"
+                "\tKit.trigger_hitstop(self, 0.05, 0.1)\n"
+                "\tassert(Engine.time_scale < 0.5)\n"
+                "\tdust.free()\n"
+                "\train.free()\n"
+                "\tleaves.free()\n"
+                "\tk.free()\n"
+                "\twrapper.free()\n"
+                "\tassert(Engine.time_scale == 1.0)\n"
+                "\treturn true\n",
+                encoding="utf-8",
+            )
+            smoke = subprocess.run(
+                [godot_bin, "--headless", "--path", str(proj), "--script", "res://smoke_check.gd"],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(smoke.returncode, 0, f"Godot smoke_check failed:\n{smoke.stdout}\n{smoke.stderr}")
+            self.assertNotIn("SCRIPT ERROR", smoke.stdout + smoke.stderr)
+            self.assertNotIn("Assertion failed", smoke.stdout + smoke.stderr)
+
+    # ------------------------------------------------------------------
+    # 5. hd2d_spriteframes_foundry.py: --locomotion-style {biped,hover}
+    #    and isolated 1px border fleck stripping in `_enforce_1px_border`
+    # ------------------------------------------------------------------
+    def test_foundry_locomotion_style_hover_vs_biped_and_1px_fleck_stripping(self) -> None:
+        # A. Isolated 1px border fleck stripping in `_enforce_1px_border`
+        cell = np.zeros((24, 24, 4), dtype=np.uint8)
+        # Outer 1px perimeter specks (must be cleared)
+        cell[0, 5] = (255, 0, 0, 255)
+        cell[-1, 5] = (255, 0, 0, 255)
+        cell[5, 0] = (255, 0, 0, 255)
+        cell[5, -1] = (255, 0, 0, 255)
+        # Isolated 1px flecks on the inner 1px ring (zero 8-connected neighbors -> must be stripped)
+        cell[1, 1] = (200, 200, 200, 255)
+        cell[-2, 10] = (200, 200, 200, 255)
+        cell[10, -2] = (200, 200, 200, 255)
+        # Contiguous interior silhouette block touching inner ring (must be preserved!)
+        cell[1:5, 16:20] = (60, 140, 220, 255)
+
+        cleaned = foundry._enforce_1px_border(cell)
+        self.assertEqual(int(cleaned[0, :, 3].sum()), 0)
+        self.assertEqual(int(cleaned[-1, :, 3].sum()), 0)
+        self.assertEqual(int(cleaned[:, 0, 3].sum()), 0)
+        self.assertEqual(int(cleaned[:, -1, 3].sum()), 0)
+        self.assertEqual(int(cleaned[1, 1, 3]), 0)
+        self.assertEqual(int(cleaned[-2, 10, 3]), 0)
+        self.assertEqual(int(cleaned[10, -2, 3]), 0)
+        self.assertEqual(int(cleaned[1, 17, 3]), 255)
+        self.assertEqual(int(cleaned[3, 18, 3]), 255)
+
+        # B. `--locomotion-style hover` vs `biped`
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            # Synthesize a contiguous serpentine/floating creature silhouette
+            arr = np.zeros((128, 96, 4), dtype=np.uint8)
+            arr[14:44, 34:62] = (95, 150, 175, 255)   # head/crest
+            arr[44:96, 28:68] = (70, 120, 145, 255)   # torso
+            arr[96:120, 22:74] = (55, 95, 120, 255)   # continuous lower coil/robe (no split legs)
+            src_png = tmp_dir / "serpentine.png"
+            Image.fromarray(arr, "RGBA").save(src_png)
+
+            out_hover = tmp_dir / "out_hover"
+            proc_hover = subprocess.run(
+                [
+                    sys.executable,
+                    str(FOUNDRY_SCRIPT),
+                    "--input",
+                    str(src_png),
+                    "--name",
+                    "unit_hover",
+                    "--out-dir",
+                    str(out_hover),
+                    "--res-prefix",
+                    "res://assets/sprites/animated",
+                    "--locomotion-style",
+                    "hover",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            res_hover = json.loads(proc_hover.stdout)
+            self.assertTrue(res_hover["ok"])
+            meta_hover = json.loads((out_hover / "unit_hover_anim_meta.json").read_text(encoding="utf-8"))
+            self.assertFalse(meta_hover["animations"]["walk"]["grounded"])
+            self.assertFalse(meta_hover["qc"]["per_animation"]["walk"]["grounded"])
+            # Hover walk bobs vertically (`foot_y1_per_frame` varies) without slicing legs
+            hover_y1s = meta_hover["qc"]["per_animation"]["walk"]["foot_y1_per_frame"]
+            self.assertGreater(max(hover_y1s) - min(hover_y1s), 0, "hover walk should exhibit vertical bobbing")
+            self.assertEqual(meta_hover["qc"]["integrity"]["border_clipped_frames"], 0)
+            self.assertEqual(meta_hover["qc"]["integrity"]["out_of_bounds_uvs"], 0)
+            self.assertEqual(meta_hover["qc"]["integrity"]["empty_frames"], 0)
+
+            sheet_hover = np.asarray(
+                Image.open(out_hover / "unit_hover_anim_sheet.png").convert("RGBA"),
+                dtype=np.uint8,
+            )
+            _assert_1px_transparent_border(self, sheet_hover, meta_hover["animations"])
+
+            # Contrast with default `--locomotion-style biped`
+            out_biped = tmp_dir / "out_biped"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(FOUNDRY_SCRIPT),
+                    "--input",
+                    str(src_png),
+                    "--name",
+                    "unit_biped",
+                    "--out-dir",
+                    str(out_biped),
+                    "--res-prefix",
+                    "res://assets/sprites/animated",
+                    "--locomotion-style",
+                    "biped",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            meta_biped = json.loads((out_biped / "unit_biped_anim_meta.json").read_text(encoding="utf-8"))
+            self.assertTrue(meta_biped["animations"]["walk"]["grounded"])
+            self.assertTrue(meta_biped["qc"]["per_animation"]["walk"]["grounded"])
+            self.assertLessEqual(float(meta_biped["qc"]["per_animation"]["walk"]["max_foot_drift_px"]), 1.5)
+
+    # ------------------------------------------------------------------
+    # 6. hd2d_godot_gate.py: HD2D-UI-READABILITY-01
+    # ------------------------------------------------------------------
+    def test_gate_ui_readability_font_size_thresholds_and_vacuous_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # A. Vacuous pass: no font size overrides or Label3D font_size assignments
+            root_vac = tmp_dir / "ui_vacuous"
+            gp_vac = _build_minimal_godot_project(root_vac)
+            (gp_vac / "scripts" / "hud.gd").write_text("extends Control\nfunc _ready(): pass\n", encoding="utf-8")
+            rep_vac = gate.audit_hd2d_godot_project(root_vac, enforce_strict=False, enforce_commercial=False)
+            self.assertIsNone(rep_vac["min_ui_font_size"])
+            self.assertEqual(rep_vac["small_font_locations"], [])
+            self.assertFalse(any("HD2D_SMALL_FONT_SIZE" in w for w in rep_vac["warnings"]))
+
+            # B. Positive pass: HUD Control font_size >= 13 and Label3D font_size >= 13
+            root_ok = tmp_dir / "ui_ok"
+            gp_ok = _build_minimal_godot_project(root_ok)
+            (gp_ok / "scripts" / "hud.gd").write_text(
+                "extends Control\n"
+                "func _ready() -> void:\n"
+                "\tvar lbl := Label.new()\n"
+                '\tlbl.add_theme_font_size_override("font_size", 14)\n'
+                "\tvar pop := Label3D.new()\n"
+                "\tpop.font_size = 24\n",
+                encoding="utf-8",
+            )
+            rep_ok = gate.audit_hd2d_godot_project(root_ok, enforce_strict=False, enforce_commercial=False)
+            self.assertEqual(rep_ok["min_ui_font_size"], 14)
+            self.assertEqual(rep_ok["small_font_locations"], [])
+            self.assertFalse(any("HD2D_SMALL_FONT_SIZE" in w for w in rep_ok["warnings"]))
+
+            # C. Negative fail (warning): HUD Control font_size < 13 emits HD2D_SMALL_FONT_SIZE
+            root_bad = tmp_dir / "ui_small"
+            gp_bad = _build_minimal_godot_project(root_bad)
+            (gp_bad / "scripts" / "hud.gd").write_text(
+                "extends Control\n"
+                "func _ready() -> void:\n"
+                "\tvar lbl := Label.new()\n"
+                '\tlbl.add_theme_font_size_override("font_size", 10)\n'
+                "\tvar title := Label.new()\n"
+                '\ttitle.add_theme_font_size_override("font_size", 18)\n',
+                encoding="utf-8",
+            )
+            rep_bad = gate.audit_hd2d_godot_project(root_bad, enforce_strict=False, enforce_commercial=False)
+            self.assertEqual(rep_bad["min_ui_font_size"], 10)
+            self.assertEqual(len(rep_bad["small_font_locations"]), 1)
+            self.assertIn("hud.gd:4(font_size=10)", rep_bad["small_font_locations"])
+            self.assertTrue(any("HD2D_SMALL_FONT_SIZE" in w for w in rep_bad["warnings"]))
+
+    # ------------------------------------------------------------------
+    # 7. Peripheral cast/skill overlay protection & emoji glyph check
+    # ------------------------------------------------------------------
+    def test_foundry_peripheral_cast_skill_overlays_preserve_torso_and_cap_alpha(self) -> None:
+        base = np.zeros((128, 120, 4), dtype=np.uint8)
+        # Solid opaque character torso/head silhouette (x: 46..74 -> width 28, height 86)
+        base[24:110, 46:74] = (118, 144, 186, 255)
+        opaque = base[..., 3] > foundry.ALPHA_SOLID_THRESHOLD
+
+        for step_idx in (0, 1, 2, 3):
+            cast_out = foundry._apply_cast_aura(
+                base, anchor_x=60.0, ground_y=110, src_w=44, src_h=86, intensity=0.95, step_idx=step_idx
+            )
+            self.assertTrue(
+                np.array_equal(cast_out[opaque], base[opaque]),
+                f"cast step {step_idx} overwrote opaque character pixels",
+            )
+            overlay_mask = (~opaque) & (cast_out[..., 3] > 0)
+            self.assertTrue(bool(overlay_mask.any()), f"cast step {step_idx} should emit peripheral overlay")
+            self.assertLessEqual(int(cast_out[overlay_mask, 3].max()), 135)
+
+            skill_out = foundry._apply_skill_burst(
+                base, facing=1, anchor_x=60.0, ground_y=110, src_w=44, src_h=86, step_idx=step_idx
+            )
+            self.assertTrue(
+                np.array_equal(skill_out[opaque], base[opaque]),
+                f"skill step {step_idx} overwrote opaque character pixels",
+            )
+            sk_overlay = (~opaque) & (skill_out[..., 3] > 0)
+            self.assertTrue(bool(sk_overlay.any()), f"skill step {step_idx} should emit peripheral overlay")
+            self.assertLessEqual(int(skill_out[sk_overlay, 3].max()), 135)
+
+    def test_gate_ui_readability_detects_emoji_with_bundled_ttf_and_passes_cjk_ascii(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # A. Positive: bundled .ttf with ASCII + CJK strings only -> zero emoji warnings
+            root_clean = tmp_dir / "emoji_clean"
+            gp_clean = _build_minimal_godot_project(root_clean)
+            (gp_clean / "assets" / "fonts").mkdir(parents=True)
+            (gp_clean / "assets" / "fonts" / "ui.ttf").write_bytes(b"\x00\x01\x00\x00")
+            (gp_clean / "project.godot").write_text(
+                'config_version=5\n[gui]\ntheme/custom_font="res://assets/fonts/ui.ttf"\n',
+                encoding="utf-8",
+            )
+            (gp_clean / "scripts" / "hud.gd").write_text(
+                "extends Control\n"
+                "func _ready() -> void:\n"
+                '\tvar msg := "HP 100 / 状态正常 [ATK]"\n',
+                encoding="utf-8",
+            )
+            rep_clean = gate.audit_hd2d_godot_project(root_clean, enforce_strict=False, enforce_commercial=False)
+            self.assertEqual(rep_clean["emoji_glyph_locations"], [])
+            self.assertFalse(any("HD2D_UNSUPPORTED_EMOJI_GLYPH" in w for w in rep_clean["warnings"]))
+
+            # B. Negative: bundled .ttf with emoji codepoints in .gd string literals -> warns
+            root_emoji = tmp_dir / "emoji_bad"
+            shutil.copytree(root_clean, root_emoji)
+            (root_emoji / "godot_project" / "scripts" / "hud.gd").write_text(
+                "extends Control\n"
+                "func _ready() -> void:\n"
+                '\tvar icon := "\u2694 \U0001f525"\n',
+                encoding="utf-8",
+            )
+            rep_emoji = gate.audit_hd2d_godot_project(root_emoji, enforce_strict=False, enforce_commercial=False)
+            self.assertGreaterEqual(len(rep_emoji["emoji_glyph_locations"]), 1)
+            self.assertTrue(any("HD2D_UNSUPPORTED_EMOJI_GLYPH" in w for w in rep_emoji["warnings"]))
+
+    # ------------------------------------------------------------------
+    # 8. hd2d_godot_gate.py: HD2D-GDSCRIPT-FMT-01
+    # ------------------------------------------------------------------
+    def test_gate_gdscript_format_ternary_mismatch_positive_and_negative(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # A. Positive: safe ternary formatting (both branches match, or `%` applied inside branch)
+            root_ok = tmp_dir / "fmt_ok"
+            gp_ok = _build_minimal_godot_project(root_ok)
+            (gp_ok / "scripts" / "ui_fmt.gd").write_text(
+                "extends Node\n"
+                "func _fmt(flag: bool, val: String) -> String:\n"
+                '\tvar a := ("%s +" if flag else "%s -") % val\n'
+                '\tvar b := (("Mode %s" % val) if flag else "Default Mode")\n'
+                "\treturn a + b\n",
+                encoding="utf-8",
+            )
+            rep_ok = gate.audit_hd2d_godot_project(root_ok, enforce_strict=True, enforce_commercial=True)
+            self.assertEqual(rep_ok["format_ternary_mismatch_locations"], [])
+            self.assertFalse(any("HD2D_FORMAT_TERNARY_MISMATCH" in x for x in rep_ok["issues"] + rep_ok["warnings"]))
+
+            # B. Negative: parenthesized ternary `%` where one branch lacks `%[sdfoxX]`
+            root_bad = tmp_dir / "fmt_bad"
+            gp_bad = _build_minimal_godot_project(root_bad)
+            (gp_bad / "scripts" / "ui_fmt.gd").write_text(
+                "extends Node\n"
+                "func _fmt(flag: bool, val: int) -> String:\n"
+                '\treturn ("Cost %d" if flag else "Free") % val\n',
+                encoding="utf-8",
+            )
+            rep_bad_warn = gate.audit_hd2d_godot_project(root_bad, enforce_strict=False, enforce_commercial=False)
+            self.assertEqual(rep_bad_warn["format_ternary_mismatch_locations"], ["ui_fmt.gd:3"])
+            self.assertTrue(any("HD2D_FORMAT_TERNARY_MISMATCH" in w for w in rep_bad_warn["warnings"]))
+
+            rep_bad_strict = gate.audit_hd2d_godot_project(root_bad, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(rep_bad_strict["hd2d_godot_ok"])
+            self.assertEqual(rep_bad_strict["format_ternary_mismatch_locations"], ["ui_fmt.gd:3"])
+            self.assertTrue(any("HD2D_FORMAT_TERNARY_MISMATCH" in e for e in rep_bad_strict["issues"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

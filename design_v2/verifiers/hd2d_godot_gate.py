@@ -37,7 +37,7 @@ import argparse
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def audit_hd2d_godot_project(
@@ -579,6 +579,492 @@ def audit_hd2d_godot_project(
             "wire `HD2DParticleVFXKit` + `hd2d_vfx_particle.gdshader` (HD2D-PARTICLE-CRAFT-01)."
         )
 
+    # 19. HD2D-ANIM-INTEGRITY-01 (v8.1): SpriteFrames `.tres` & `_anim_meta.json` UV bounds + non-empty frame integrity
+    #     Vacuous-pass safe on partial fixtures that have neither `*_anim_meta.json` nor `*_frames.tres`.
+    meta_files = sorted(
+        p for p in godot_dir.rglob("*_anim_meta.json")
+        if p.is_file() and ".godot" not in p.parts
+    )
+    frames_tres_files = sorted(
+        p for p in godot_dir.rglob("*_frames.tres")
+        if p.is_file() and ".godot" not in p.parts
+    )
+    anim_integrity_errors: List[str] = []
+    if meta_files or frames_tres_files:
+        try:
+            import numpy as _np
+            from PIL import Image as _PILImage
+
+            _png_cache: Dict[Path, Any] = {}
+
+            def _load_rgba(png_path: Path) -> Optional[Any]:
+                if png_path in _png_cache:
+                    return _png_cache[png_path]
+                if not png_path.is_file():
+                    return None
+                with _PILImage.open(png_path) as im:
+                    arr = _np.asarray(im.convert("RGBA"), dtype=_np.uint8)
+                _png_cache[png_path] = arr
+                return arr
+
+            for meta_p in meta_files:
+                try:
+                    mdata = json.loads(meta_p.read_text(encoding="utf-8", errors="ignore"))
+                except Exception as exc:
+                    anim_integrity_errors.append(f"{meta_p.name}: invalid JSON ({exc})")
+                    continue
+                anims = mdata.get("animations")
+                if not isinstance(anims, dict) or len(anims) == 0:
+                    continue
+                sheet_p = meta_p.with_name(meta_p.name.replace("_anim_meta.json", "_anim_sheet.png"))
+                if not sheet_p.is_file():
+                    s_res = str(mdata.get("sheet_res_path", "")).strip()
+                    if s_res.startswith("res://"):
+                        sheet_p = godot_dir / s_res[len("res://"):]
+                sarr = _load_rgba(sheet_p)
+                if sarr is None:
+                    anim_integrity_errors.append(f"{meta_p.name}: missing sheet PNG ({sheet_p.name})")
+                    continue
+                sh, sw = sarr.shape[:2]
+                for aname, ameta in anims.items():
+                    if not isinstance(ameta, dict):
+                        continue
+                    for idx, reg in enumerate(ameta.get("regions", [])):
+                        if not isinstance(reg, dict):
+                            continue
+                        rx, ry = int(reg.get("x", -1)), int(reg.get("y", -1))
+                        rw, rh = int(reg.get("w", 0)), int(reg.get("h", 0))
+                        if rw <= 0 or rh <= 0 or rx < 0 or ry < 0 or (rx + rw) > sw or (ry + rh) > sh:
+                            anim_integrity_errors.append(
+                                f"{meta_p.name}:{aname}[{idx}] UV ({rx},{ry},{rw},{rh}) out of bounds ({sw}x{sh})"
+                            )
+                            break
+                        if not bool(_np.any(sarr[ry : ry + rh, rx : rx + rw, 3] > 8)):
+                            anim_integrity_errors.append(
+                                f"{meta_p.name}:{aname}[{idx}] completely transparent/empty frame"
+                            )
+                            break
+
+            for tres_p in frames_tres_files:
+                tres_txt = tres_p.read_text(encoding="utf-8", errors="ignore")
+                ext_tex_map: Dict[str, Path] = {}
+                for em in re.finditer(r"\[ext_resource\s+([^\]]+)\]", tres_txt):
+                    attrs = em.group(1)
+                    if 'type="Texture2D"' not in attrs:
+                        continue
+                    pm = re.search(r'path="([^"]+)"', attrs)
+                    im_id = re.search(r'id="([^"]+)"', attrs)
+                    if pm and im_id:
+                        rel = pm.group(1)
+                        if rel.startswith("res://"):
+                            rel = rel[len("res://"):]
+                        ext_tex_map[im_id.group(1)] = godot_dir / rel
+
+                for blk in re.finditer(r"\[sub_resource\s+([^\]]+)\](.*?)(?=\n\[|\Z)", tres_txt, re.S):
+                    hdr, body = blk.group(1), blk.group(2)
+                    if 'type="AtlasTexture"' not in hdr:
+                        continue
+                    sid_m = re.search(r'id="([^"]+)"', hdr)
+                    sub_id = sid_m.group(1) if sid_m else "AtlasTexture"
+                    ext_m = re.search(r'atlas\s*=\s*ExtResource\("([^"]+)"\)', body)
+                    reg_m = re.search(
+                        r"region\s*=\s*Rect2\(\s*([-+]?\d*\.?\d+)\s*,\s*([-+]?\d*\.?\d+)\s*,\s*([-+]?\d*\.?\d+)\s*,\s*([-+]?\d*\.?\d+)\s*\)",
+                        body,
+                    )
+                    if not ext_m or not reg_m:
+                        continue
+                    tex_p = ext_tex_map.get(ext_m.group(1))
+                    sarr = _load_rgba(tex_p) if tex_p is not None else None
+                    if sarr is None:
+                        anim_integrity_errors.append(f"{tres_p.name}:{sub_id} missing texture PNG")
+                        break
+                    sh, sw = sarr.shape[:2]
+                    rx_f, ry_f, rw_f, rh_f = (
+                        float(reg_m.group(1)),
+                        float(reg_m.group(2)),
+                        float(reg_m.group(3)),
+                        float(reg_m.group(4)),
+                    )
+                    if rw_f <= 0 or rh_f <= 0 or rx_f < 0 or ry_f < 0 or (rx_f + rw_f) > sw or (ry_f + rh_f) > sh:
+                        anim_integrity_errors.append(
+                            f"{tres_p.name}:{sub_id} Rect2({rx_f},{ry_f},{rw_f},{rh_f}) out of bounds ({sw}x{sh})"
+                        )
+                        break
+                    ix, iy, iw, ih = int(round(rx_f)), int(round(ry_f)), int(round(rw_f)), int(round(rh_f))
+                    if iw <= 0 or ih <= 0 or not bool(_np.any(sarr[iy : iy + ih, ix : ix + iw, 3] > 8)):
+                        anim_integrity_errors.append(
+                            f"{tres_p.name}:{sub_id} empty transparent Rect2({ix},{iy},{iw},{ih})"
+                        )
+                        break
+        except Exception as exc:
+            anim_integrity_errors.append(f"integrity_audit_error: {exc}")
+
+    has_anim_integrity = len(anim_integrity_errors) == 0
+    if anim_integrity_errors:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_ANIM_FRAME_INTEGRITY_FAIL: " + "; ".join(anim_integrity_errors[:6])
+        )
+
+    # 20. HD2D-CHAR-DISTINCT-01 (v8.1 — 100% naming-agnostic structural check):
+    #     Detects when a single SpriteFrames `.tres` is reused across >= 2 actor-setup call sites with
+    #     distinct display-name literals or Color(...) tints in world/exploration scripts, OR when
+    #     len(portrait_files) >= 3 while distinct `*_frames.tres` <= 1.
+    distinct_spriteframes_count = len(frames_tres_files)
+    clone_reuse_reasons: List[str] = []
+    if len(portrait_files) >= 3 and distinct_spriteframes_count <= 1:
+        clone_reuse_reasons.append(
+            f"portraits={len(portrait_files)} while distinct *_frames.tres={distinct_spriteframes_count}"
+        )
+
+    def _extract_paren_args(text: str, open_idx: int) -> str:
+        depth = 0
+        in_str: Optional[str] = None
+        i = open_idx
+        n = len(text)
+        while i < n:
+            ch = text[i]
+            if in_str:
+                if ch == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if ch == in_str:
+                    in_str = None
+            else:
+                if ch in ('"', "'"):
+                    in_str = ch
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        return text[open_idx + 1 : i]
+            i += 1
+        return ""
+
+    def _split_top_args(arg_str: str) -> List[str]:
+        parts: List[str] = []
+        cur: List[str] = []
+        depth = 0
+        in_str: Optional[str] = None
+        i = 0
+        while i < len(arg_str):
+            ch = arg_str[i]
+            if in_str:
+                cur.append(ch)
+                if ch == "\\" and i + 1 < len(arg_str):
+                    cur.append(arg_str[i + 1])
+                    i += 2
+                    continue
+                if ch == in_str:
+                    in_str = None
+            else:
+                if ch in ('"', "'"):
+                    in_str = ch
+                    cur.append(ch)
+                elif ch in ("(", "[", "{"):
+                    depth += 1
+                    cur.append(ch)
+                elif ch in (")", "]", "}"):
+                    depth = max(0, depth - 1)
+                    cur.append(ch)
+                elif ch == "," and depth == 0:
+                    parts.append("".join(cur).strip())
+                    cur = []
+                    i += 1
+                    continue
+                else:
+                    cur.append(ch)
+            i += 1
+        tail = "".join(cur).strip()
+        if tail:
+            parts.append(tail)
+        return parts
+
+    _dir_tokens = {"s", "sw", "w", "nw", "n", "ne", "e", "se", "idle", "walk", "attack", "cast", "hurt", "skill", "victory"}
+
+    def _collect_names_and_colors(args_text: str) -> Tuple[List[str], List[str]]:
+        names_found: List[str] = []
+        colors_found: List[str] = []
+        for cm in re.finditer(r"Color\s*\([^)]+\)", args_text):
+            colors_found.append(re.sub(r"\s+", "", cm.group(0)))
+        for sm in re.finditer(r'["\']([^"\']+)["\']', args_text):
+            val = sm.group(1).strip()
+            if not val or val.startswith("res://") or val.startswith("user://") or val.endswith(".tres"):
+                continue
+            if val.lower() in _dir_tokens or len(val) < 2:
+                continue
+            names_found.append(val)
+        return names_found, colors_found
+
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        # Focus on world/exploration scripts (skip combat/battle encounter scripts)
+        if re.search(r"\b(weakness|revealed_weaknesses|boost_level|shield_break)\b", clean_src):
+            continue
+
+        alias_map: Dict[str, str] = {}
+        for am in re.finditer(
+            r"^\s*(?:const|var)\s+(\w+)\s*(?::\s*String\s*)?:?=\s*[\"']([^\"']+\.tres)[\"']",
+            clean_src,
+            re.M,
+        ):
+            alias_map[am.group(1)] = am.group(2)
+
+        def _resolve_tres_expr(expr: str) -> Optional[str]:
+            s = expr.strip()
+            lit = re.match(r'^["\']([^"\']+\.tres)["\']$', s)
+            if lit:
+                return lit.group(1)
+            if s in alias_map:
+                return alias_map[s]
+            lm = re.match(r"^(?:ResourceLoader\.)?load\s*\(\s*([^)]+)\s*\)(?:\s+as\s+\w+)?$", s)
+            if lm:
+                return _resolve_tres_expr(lm.group(1))
+            return None
+
+        # Parse functions to detect actor-setup wrapper functions (both fixed .tres and parameterized .tres)
+        fn_headers = list(re.finditer(r"^func\s+(\w+)\s*\(([^)]*)\)", clean_src, re.M))
+        wrappers: Dict[str, Tuple[Optional[str], Optional[int]]] = {}
+        func_ranges: List[Tuple[str, int, int]] = []
+        for fi, fm in enumerate(fn_headers):
+            fn_name = fm.group(1)
+            params_raw = fm.group(2)
+            body_start = fm.end()
+            body_end = fn_headers[fi + 1].start() if fi + 1 < len(fn_headers) else len(clean_src)
+            func_ranges.append((fn_name, fm.start(), body_end))
+            fn_body = clean_src[body_start:body_end]
+            param_names = [p.split(":")[0].split("=")[0].strip() for p in _split_top_args(params_raw) if p.strip()]
+
+            for sm in re.finditer(r"\b\w+\.setup\s*\(", fn_body):
+                arg_str = _extract_paren_args(fn_body, sm.end() - 1)
+                args_list = _split_top_args(arg_str)
+                if not args_list:
+                    continue
+                fixed = _resolve_tres_expr(args_list[0])
+                if fixed is not None:
+                    wrappers[fn_name] = (fixed, None)
+                    break
+                if args_list[0] in param_names:
+                    wrappers[fn_name] = (None, param_names.index(args_list[0]))
+                    break
+            if fn_name not in wrappers:
+                for sfm in re.finditer(r"\bsprite_frames\s*=\s*([^\n]+)", fn_body):
+                    rhs = sfm.group(1).strip()
+                    fixed = _resolve_tres_expr(rhs)
+                    if fixed is not None:
+                        wrappers[fn_name] = (fixed, None)
+                        break
+                    lm = re.match(r"^(?:ResourceLoader\.)?load\s*\(\s*(\w+)\s*\)", rhs)
+                    arg_id = lm.group(1) if lm else rhs
+                    if arg_id in param_names:
+                        wrappers[fn_name] = (None, param_names.index(arg_id))
+                        break
+
+        tres_sites: Dict[str, List[Tuple[List[str], List[str]]]] = {}
+
+        # 1. Direct `.setup(...)` and `.sprite_frames = ...` call sites (excluding inside fixed wrappers)
+        for sm in re.finditer(r"\b(\w+)\.setup\s*\(", clean_src):
+            recv = sm.group(1)
+            pos = sm.start()
+            enclosing = next((fn for fn, s0, s1 in func_ranges if s0 <= pos < s1), None)
+            if enclosing in wrappers and wrappers[enclosing][0] is not None:
+                continue
+            arg_str = _extract_paren_args(clean_src, sm.end() - 1)
+            args_list = _split_top_args(arg_str)
+            if not args_list:
+                continue
+            tpath = _resolve_tres_expr(args_list[0])
+            if tpath is None:
+                continue
+            names_f, colors_f = _collect_names_and_colors(arg_str)
+            if enclosing is not None:
+                fn_s0, fn_s1 = next((s0, s1) for fn, s0, s1 in func_ranges if fn == enclosing)
+                fn_seg = clean_src[fn_s0:fn_s1]
+                for rm in re.finditer(rf"\b{re.escape(recv)}\.(?:name|display_name|modulate)\s*=\s*([^\n]+)", fn_seg):
+                    rn, rc = _collect_names_and_colors(rm.group(1))
+                    names_f.extend(rn)
+                    colors_f.extend(rc)
+            tres_sites.setdefault(tpath, []).append((names_f, colors_f))
+
+        # 2. Wrapper function call sites
+        for wname, (fixed_tpath, param_idx) in wrappers.items():
+            for cm in re.finditer(rf"(?<!func\s)\b{re.escape(wname)}\s*\(", clean_src):
+                # Skip declaration line
+                line_start = clean_src.rfind("\n", 0, cm.start()) + 1
+                if re.match(r"^\s*func\s+", clean_src[line_start : cm.start()]):
+                    continue
+                arg_str = _extract_paren_args(clean_src, cm.end() - 1)
+                args_list = _split_top_args(arg_str)
+                tpath = fixed_tpath
+                if tpath is None and param_idx is not None and param_idx < len(args_list):
+                    tpath = _resolve_tres_expr(args_list[param_idx])
+                if tpath is None:
+                    continue
+                names_f, colors_f = _collect_names_and_colors(arg_str)
+                tres_sites.setdefault(tpath, []).append((names_f, colors_f))
+
+        for tpath, sites in tres_sites.items():
+            if len(sites) < 2:
+                continue
+            distinct_names = {nm for nm_list, _ in sites for nm in nm_list}
+            distinct_colors = {col for _, col_list in sites for col in col_list}
+            if len(distinct_names) >= 2 or len(distinct_colors) >= 2:
+                clone_reuse_reasons.append(
+                    f"{gd_path.name}: {Path(tpath).name} reused at {len(sites)} sites "
+                    f"(names={len(distinct_names)}, tints={len(distinct_colors)})"
+                )
+
+    npc_clone_reuse_detected = len(clone_reuse_reasons) > 0
+    if npc_clone_reuse_detected:
+        warnings.append(
+            "HD2D_NPC_CLONE_REUSE: distinct named/tinted world actors share the same SpriteFrames `.tres` ("
+            + "; ".join(clone_reuse_reasons[:4])
+            + "); assign independent SpriteFrames bundles per distinct NPC/companion (HD2D-CHAR-DISTINCT-01)."
+        )
+
+    # 21. HD2D-UI-READABILITY-01 (v8.1): UI & World-Label font readability + emoji tofu check
+    #     - Scans `.gd` scripts for `add_theme_font_size_override("font_size", N)` and `.font_size = N`;
+    #       emits HD2D_SMALL_FONT_SIZE warning ONLY if any HUD Control font size override is < 13.
+    #     - When a custom `.ttf`/`.otf`/`.ttc` font is bundled, flags pictographic emoji codepoints in UI
+    #       strings (`HD2D_UNSUPPORTED_EMOJI_GLYPH`) that render as missing-glyph tofu boxes.
+    ui_font_sizes: List[int] = []
+    small_font_locations: List[str] = []
+    emoji_glyph_locations: List[str] = []
+    font_override_re = re.compile(r'add_theme_font_size_override\s*\(\s*["\']font_size["\']\s*,\s*(\d+)')
+    label3d_font_re = re.compile(r'\b\w+\.font_size\s*=\s*(\d+)')
+    str_literal_re = re.compile(r'["\']([^"\']*)["\']')
+    emoji_cp_re = re.compile(r'[\u2600-\u27bf\U0001f300-\U0001faff]')
+    has_custom_ui_font = has_custom_font_cfg or len(bundled_font_files) > 0
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        for line_no, line in enumerate(clean_src.splitlines(), 1):
+            for fm in font_override_re.finditer(line):
+                sz = int(fm.group(1))
+                ui_font_sizes.append(sz)
+                if sz < 13:
+                    small_font_locations.append(f"{gd_path.name}:{line_no}(font_size={sz})")
+            for lm in label3d_font_re.finditer(line):
+                ui_font_sizes.append(int(lm.group(1)))
+            if has_custom_ui_font:
+                for sm in str_literal_re.finditer(line):
+                    em = emoji_cp_re.search(sm.group(1))
+                    if em:
+                        emoji_glyph_locations.append(f"{gd_path.name}:{line_no}({em.group(0)})")
+
+    min_ui_font_size: Optional[int] = min(ui_font_sizes) if ui_font_sizes else None
+    if small_font_locations:
+        warnings.append(
+            "HD2D_SMALL_FONT_SIZE: detected HUD Control font_size < 13 ("
+            + ", ".join(small_font_locations[:6])
+            + "); use font_size >= 13 for comfortable readability (HD2D-UI-READABILITY-01)."
+        )
+    if emoji_glyph_locations:
+        warnings.append(
+            "HD2D_UNSUPPORTED_EMOJI_GLYPH: detected pictographic emoji glyphs in UI strings with bundled custom font ("
+            + ", ".join(emoji_glyph_locations[:6])
+            + "); replace with ASCII/CJK glyphs or pixel icons to avoid tofu boxes (HD2D-UI-READABILITY-01)."
+        )
+
+    # 22. HD2D-GDSCRIPT-FMT-01 (v8.1): Generic GDScript parenthesized ternary `%` format trap detector
+    #     Catches `("%s ..." if cond else "no placeholder") % arg`, which passes `--check-only` but
+    #     crashes at runtime in Godot 4 when the branch without `%[sdfoxX]` is taken.
+    format_ternary_mismatch_locations: List[str] = []
+    fmt_spec_re = re.compile(r"%(?:[-+#0 ]*\d*(?:\.\d+)?)?[sdfoxX]")
+
+    def _parse_gd_string_literal(src_txt: str, pos: int) -> Optional[Tuple[str, int]]:
+        if pos >= len(src_txt) or src_txt[pos] not in ('"', "'"):
+            return None
+        quote = src_txt[pos]
+        i = pos + 1
+        chars: List[str] = []
+        while i < len(src_txt):
+            ch = src_txt[i]
+            if ch == "\\" and i + 1 < len(src_txt):
+                chars.append(src_txt[i : i + 2])
+                i += 2
+                continue
+            if ch == quote:
+                return "".join(chars), i + 1
+            chars.append(ch)
+            i += 1
+        return None
+
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        n_src = len(clean_src)
+        i = 0
+        in_str: Optional[str] = None
+        while i < n_src:
+            ch = clean_src[i]
+            if in_str:
+                if ch == "\\" and i + 1 < n_src:
+                    i += 2
+                    continue
+                if ch == in_str:
+                    in_str = None
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_str = ch
+                i += 1
+                continue
+            if ch == "(":
+                inner = _extract_paren_args(clean_src, i)
+                end_paren = i + 1 + len(inner)
+                if inner and end_paren < n_src and clean_src[end_paren] == ")":
+                    after = clean_src[end_paren + 1 :].lstrip()
+                    if after.startswith("%") and not after.startswith("%="):
+                        # Check `<str1> if <cond> else <str2>` at top level of `inner`
+                        s_strip = inner.strip()
+                        parsed1 = _parse_gd_string_literal(s_strip, 0)
+                        if parsed1 is not None:
+                            s1_val, p1_end = parsed1
+                            rest1 = s_strip[p1_end:].lstrip()
+                            if re.match(r"^if\b", rest1):
+                                # Scan `rest1` at depth=0 outside strings for `else`
+                                j = 2
+                                d_in = 0
+                                q_in: Optional[str] = None
+                                else_pos = -1
+                                while j < len(rest1):
+                                    rc = rest1[j]
+                                    if q_in:
+                                        if rc == "\\" and j + 1 < len(rest1):
+                                            j += 2
+                                            continue
+                                        if rc == q_in:
+                                            q_in = None
+                                    else:
+                                        if rc in ('"', "'"):
+                                            q_in = rc
+                                        elif rc in ("(", "[", "{"):
+                                            d_in += 1
+                                        elif rc in (")", "]", "}"):
+                                            d_in = max(0, d_in - 1)
+                                        elif d_in == 0 and rest1[j:].startswith("else") and (j == 0 or not rest1[j - 1].isalnum() and rest1[j - 1] != "_") and (j + 4 == len(rest1) or not rest1[j + 4].isalnum() and rest1[j + 4] != "_"):
+                                            else_pos = j
+                                            break
+                                    j += 1
+                                if else_pos != -1:
+                                    after_else = rest1[else_pos + 4 :].lstrip()
+                                    parsed2 = _parse_gd_string_literal(after_else, 0)
+                                    if parsed2 is not None and after_else[parsed2[1] :].strip() == "":
+                                        s2_val = parsed2[0]
+                                        has_fmt1 = bool(fmt_spec_re.search(s1_val.replace("%%", "")))
+                                        has_fmt2 = bool(fmt_spec_re.search(s2_val.replace("%%", "")))
+                                        if has_fmt1 != has_fmt2:
+                                            line_no = clean_src[:i].count("\n") + 1
+                                            format_ternary_mismatch_locations.append(f"{gd_path.name}:{line_no}")
+            i += 1
+
+    if format_ternary_mismatch_locations:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_FORMAT_TERNARY_MISMATCH: detected parenthesized ternary `(\"%...\" if cond else \"...\") % arg` "
+            "where one branch lacks a format specifier ("
+            + ", ".join(format_ternary_mismatch_locations[:6])
+            + "); this crashes at runtime in Godot 4 with 'String formatting error: not all arguments converted'."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -630,6 +1116,14 @@ def audit_hd2d_godot_project(
         "has_sdf_particle_shader": has_sdf_particle_shader,
         "has_layered_hurt_particles": has_layered_hurt_particles,
         "raw_cube_ambient_particles": raw_cube_ambient_particles,
+        "has_anim_integrity": has_anim_integrity,
+        "anim_integrity_errors": anim_integrity_errors,
+        "npc_clone_reuse_detected": npc_clone_reuse_detected,
+        "distinct_spriteframes_count": distinct_spriteframes_count,
+        "min_ui_font_size": min_ui_font_size,
+        "small_font_locations": small_font_locations,
+        "emoji_glyph_locations": emoji_glyph_locations,
+        "format_ternary_mismatch_locations": format_ternary_mismatch_locations,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

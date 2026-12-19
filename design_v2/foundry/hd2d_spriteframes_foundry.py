@@ -58,6 +58,37 @@ ANIMATION_SPECS: Tuple[AnimationSpec, ...] = (
     AnimationSpec(name="victory", frame_count=4, fps=7.0, loop=True, grounded=False),
 )
 
+SKILL_SPEC = AnimationSpec(name="skill", frame_count=5, fps=11.0, loop=False, grounded=False)
+
+
+def _enforce_1px_border(arr: np.ndarray) -> np.ndarray:
+    """Ensures strict 1px transparent outer border on all 4 cell edges and strips isolated 1px border flecks."""
+    h, w = arr.shape[:2]
+    if h < 3 or w < 3:
+        return arr
+    out = arr.copy()
+    out[0, :, :] = 0
+    out[-1, :, :] = 0
+    out[:, 0, :] = 0
+    out[:, -1, :] = 0
+    if h >= 5 and w >= 5:
+        a = out[..., 3] > 8
+        pad = np.pad(a.astype(np.uint8), 1, mode="constant", constant_values=0)
+        nbrs = (
+            pad[:-2, :-2] + pad[:-2, 1:-1] + pad[:-2, 2:]
+            + pad[1:-1, :-2] + pad[1:-1, 2:]
+            + pad[2:, :-2] + pad[2:, 1:-1] + pad[2:, 2:]
+        )
+        ring = np.zeros_like(a)
+        ring[1, 1:-1] = True
+        ring[-2, 1:-1] = True
+        ring[1:-1, 1] = True
+        ring[1:-1, -2] = True
+        isolated_flecks = ring & a & (nbrs == 0)
+        if np.any(isolated_flecks):
+            out[isolated_flecks] = 0
+    return out
+
 
 def _clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, val))
@@ -334,19 +365,26 @@ def _alpha_dilate(mask: np.ndarray, radius: int) -> np.ndarray:
     return dil
 
 
-def _draw_pixel_sparkle(canvas: np.ndarray, cx: int, cy: int, radius: int, color_rgba: Tuple[int, int, int, int]) -> None:
-    """Draws a crisp pixel-art diamond/cross sparkle directly onto an RGBA canvas."""
+def _draw_pixel_sparkle(
+    canvas: np.ndarray,
+    cx: int,
+    cy: int,
+    radius: int,
+    color_rgba: Tuple[int, int, int, int],
+    core_alpha: int = 255,
+) -> None:
+    """Draws a crisp pixel-art diamond/cross sparkle clamped strictly inside [1, w-2] x [1, h-2]."""
     h, w = canvas.shape[:2]
     r = max(1, int(radius))
     for d in range(-r, r + 1):
         px, py = cx + d, cy
-        if 0 <= px < w and 0 <= py < h and canvas[py, px, 3] == 0:
+        if 1 <= px <= w - 2 and 1 <= py <= h - 2 and canvas[py, px, 3] == 0:
             canvas[py, px] = color_rgba
         px, py = cx, cy + d
-        if 0 <= px < w and 0 <= py < h and canvas[py, px, 3] == 0:
+        if 1 <= px <= w - 2 and 1 <= py <= h - 2 and canvas[py, px, 3] == 0:
             canvas[py, px] = color_rgba
-    if 0 <= cx < w and 0 <= cy < h:
-        canvas[cy, cx] = (255, 255, 255, 255)
+    if 1 <= cx <= w - 2 and 1 <= cy <= h - 2 and canvas[cy, cx, 3] == 0:
+        canvas[cy, cx] = (255, 255, 255, max(0, min(255, int(core_alpha))))
 
 
 def _apply_slash_highlight(
@@ -359,24 +397,27 @@ def _apply_slash_highlight(
     phase: float,
 ) -> np.ndarray:
     """
-    Overlays a crisp nearest-neighbor pixel-art crescent slash arc in front of
-    the character's facing direction during attack strike frames.
+    Overlays a crisp nearest-neighbor multi-tone pixel-art crescent slash arc in front of
+    the character's facing direction during attack strike frames (clamped inside [1, w-2] x [1, h-2]).
     """
     out = frame.copy()
     h, w = out.shape[:2]
     pixel_step = max(1, int(round(src_h / 96.0)))
 
     # Arc center sits slightly forward of the torso at mid-upper height, clamped safely inside cell bounds
-    arc_cx = anchor_x + facing * (src_w * (0.20 + 0.08 * phase))
-    arc_cy = ground_y - src_h * 0.54
+    arc_cx = _clamp(anchor_x + facing * (src_w * (0.20 + 0.08 * phase)), 6.0, float(w - 7))
+    arc_cy = _clamp(ground_y - src_h * 0.54, 6.0, float(h - 7))
     rx = max(6.0, src_w * (0.24 + 0.08 * phase))
     ry = max(8.0, src_h * (0.34 + 0.06 * phase))
-    # Ensure outer crescent stays strictly inside [3, w - 4]
+    # Ensure outer crescent stays strictly inside [2, w - 3] x [2, h - 3]
     max_rx_fwd = (w - 5 - arc_cx) if facing > 0 else (arc_cx - 4)
-    rx = min(rx, max(6.0, max_rx_fwd * 0.92))
-    thickness = max(2.0, src_h * (0.044 if phase < 0.7 else 0.034))
+    rx = min(rx, max(6.0, max_rx_fwd * 0.90))
+    max_ry_vert = min(arc_cy - 3.0, (h - 4.0) - arc_cy)
+    ry = min(ry, max(6.0, max_ry_vert * 0.90))
+    thickness = max(2.0, src_h * (0.048 if phase < 0.7 else 0.036))
 
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    interior = (xx >= 1.0) & (xx <= float(w - 2)) & (yy >= 1.0) & (yy <= float(h - 2))
     # Quantize to pixel-art block grid so slash edges look hand-pixeled, never blurry
     qx = np.floor(xx / pixel_step) * pixel_step + pixel_step * 0.5
     qy = np.floor(yy / pixel_step) * pixel_step + pixel_step * 0.5
@@ -386,26 +427,33 @@ def _apply_slash_highlight(
     rad = np.sqrt(nx * nx + ny * ny)
     ang = np.arctan2(ny, nx * facing)  # forward direction = angle 0
 
-    # Crescent band sweeping across the forward hemisphere
+    # Crescent band sweeping across the forward hemisphere (multi-tone amber -> gold -> ivory core)
     ang_lo = -1.25 + 0.25 * phase
     ang_hi = 1.05 + 0.20 * phase
-    in_arc = (ang >= ang_lo) & (ang <= ang_hi)
+    in_arc = interior & (ang >= ang_lo) & (ang <= ang_hi)
     taper = np.clip(1.0 - np.abs(ang - 0.5 * (ang_lo + ang_hi)) / max(0.3, 0.55 * (ang_hi - ang_lo)), 0.0, 1.0)
     band_half = (thickness / max(rx, ry)) * (0.35 + 0.85 * taper)
 
-    core_mask = in_arc & (np.abs(rad - 1.0) <= band_half * 0.55)
-    rim_mask = in_arc & (np.abs(rad - 1.0) <= band_half) & (~core_mask)
+    core_mask = in_arc & (np.abs(rad - 1.0) <= band_half * 0.45)
+    mid_mask = in_arc & (np.abs(rad - 1.0) <= band_half * 0.80) & (~core_mask)
+    rim_mask = in_arc & (np.abs(rad - 1.0) <= band_half) & (~core_mask) & (~mid_mask)
 
-    # Crisp golden-amber rim and hot ivory core (no semi-transparent blur)
-    out[rim_mask] = np.array([255, 198, 86, 255], dtype=np.uint8)
+    out[rim_mask] = np.array([232, 134, 48, 255], dtype=np.uint8)
+    out[mid_mask] = np.array([255, 206, 88, 255], dtype=np.uint8)
     out[core_mask] = np.array([255, 252, 232, 255], dtype=np.uint8)
+
+    # Leading-edge glint sparkles along strike tip
+    spark_r = max(1, pixel_step)
+    tip_x = int(round(arc_cx + facing * rx * 0.92))
+    tip_y = int(round(arc_cy - ry * (0.35 if phase < 0.5 else -0.28)))
+    _draw_pixel_sparkle(out, tip_x, tip_y, spark_r, (255, 224, 128, 255))
 
     # Leading-edge bright weapon glint on sprite pixels touching the strike
     opaque = frame[..., 3] > ALPHA_SOLID_THRESHOLD
     front_edge = opaque & (((xx - anchor_x) * facing) > src_w * 0.12)
     if np.any(front_edge):
         rgb = out[front_edge, :3].astype(np.int16)
-        out[front_edge, :3] = np.clip(rgb + int(34 * (1.0 - 0.35 * phase)), 0, 255).astype(np.uint8)
+        out[front_edge, :3] = np.clip(rgb + int(36 * (1.0 - 0.35 * phase)), 0, 255).astype(np.uint8)
     return out
 
 
@@ -419,43 +467,108 @@ def _apply_cast_aura(
     step_idx: int,
 ) -> np.ndarray:
     """
-    Adds a crisp pixel-art luminous cyan/gold aura outline + rising energy motes
-    around the silhouette for `cast` frames.
+    Adds a thin, lower-alpha peripheral cyan/gold aura rim + orbiting edge sparkles
+    around the silhouette for `cast` frames (alpha <= 135, never obscuring torso/face;
+    strictly inside [1, w-2] x [1, h-2]).
     """
     out = frame.copy()
+    h, w = out.shape[:2]
     opaque = out[..., 3] > ALPHA_SOLID_THRESHOLD
+    interior = np.zeros_like(opaque)
+    if h >= 3 and w >= 3:
+        interior[1:-1, 1:-1] = True
     pixel_step = max(1, int(round(src_h / 96.0)))
 
-    # Crisp outer aura ring around silhouette (clean 2-tone cyan/gold pixel halo, no noisy speckle)
+    # Thin peripheral aura rim strictly outside opaque silhouette (alpha <= 130)
     if intensity >= 0.45:
-        ring_r = max(1, min(3, pixel_step))
-        ring1 = _alpha_dilate(opaque, ring_r) & (~opaque)
-        ring2 = _alpha_dilate(ring1 | opaque, max(1, ring_r - 1)) & (~opaque) & (~ring1)
-        cyan = np.array([92, 242, 232, 255], dtype=np.uint8)
-        bright_cyan = np.array([185, 255, 248, 255], dtype=np.uint8)
-        gold = np.array([255, 218, 108, 255], dtype=np.uint8)
+        ring1 = _alpha_dilate(opaque, 1) & (~opaque) & interior
+        cyan = np.array([92, 242, 232, 108], dtype=np.uint8)
+        bright_cyan = np.array([185, 255, 248, 130], dtype=np.uint8)
         out[ring1] = cyan if intensity < 0.85 else bright_cyan
         if intensity >= 0.8:
-            out[ring2] = gold
-            # Subtle cool-luminous highlight boost on character body
-            rgb = out[opaque, :3].astype(np.float32)
-            tint = np.array([150.0, 245.0, 240.0], dtype=np.float32)
-            out[opaque, :3] = np.clip(rgb * 0.85 + tint * 0.15, 0, 255).astype(np.uint8)
+            ring2 = _alpha_dilate(ring1 | opaque, 1) & (~opaque) & (~ring1) & interior
+            out[ring2] = np.array([255, 218, 108, 96], dtype=np.uint8)
 
-    # Rising crisp pixel sparkles orbiting the caster
+    # Peripheral orbiting pixel sparkles around outer silhouette edges (alpha <= 135)
     mote_specs = [
-        (-0.34, 0.22, (92, 242, 232, 255)),
-        (0.32, 0.30, (255, 218, 108, 255)),
-        (-0.24, 0.56, (255, 218, 108, 255)),
-        (0.28, 0.64, (92, 242, 232, 255)),
-        (0.02, 0.86, (180, 255, 248, 255)),
+        (-0.42, 0.24, (92, 242, 232, 125)),
+        (0.42, 0.30, (255, 218, 108, 125)),
+        (-0.38, 0.62, (255, 218, 108, 120)),
+        (0.40, 0.68, (92, 242, 232, 120)),
+        (0.02, 0.94, (180, 255, 248, 130)),
     ]
-    rise = 0.08 * step_idx
-    spark_r = max(1, int(round(pixel_step * (1.2 if intensity >= 0.8 else 0.9))))
+    if intensity >= 0.65:
+        mote_specs.extend([
+            (-0.48, 0.44, (180, 255, 248, 115)),
+            (0.48, 0.48, (255, 234, 152, 115)),
+        ])
+    rise = 0.06 * step_idx
+    spark_r = max(1, min(2, int(round(pixel_step))))
     for mx, my, col in mote_specs:
-        sx = int(round(anchor_x + mx * src_w))
-        sy = int(round(ground_y - (my + rise) * src_h))
-        _draw_pixel_sparkle(out, sx, sy, spark_r, col)
+        sx = int(_clamp(round(anchor_x + mx * src_w), 2.0, float(w - 3)))
+        sy = int(_clamp(round(ground_y - (my + rise) * src_h), 2.0, float(h - 3)))
+        _draw_pixel_sparkle(out, sx, sy, spark_r, col, core_alpha=135)
+    return out
+
+
+def _apply_skill_burst(
+    frame: np.ndarray,
+    facing: int,
+    anchor_x: float,
+    ground_y: int,
+    src_w: int,
+    src_h: int,
+    step_idx: int,
+) -> np.ndarray:
+    """
+    Overlays a thin, lower-alpha peripheral skill rim + edge flare/sparkles onto `skill` frames
+    (alpha <= 135, never drawing opaque shapes over the character torso/face; strictly inside [1, w-2] x [1, h-2]).
+    """
+    out = frame.copy()
+    h, w = out.shape[:2]
+    opaque = out[..., 3] > ALPHA_SOLID_THRESHOLD
+    interior = np.zeros_like(opaque)
+    if h >= 3 and w >= 3:
+        interior[1:-1, 1:-1] = True
+    pixel_step = max(1, int(round(src_h / 96.0)))
+
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    in_bg = (~opaque) & (xx >= 1.0) & (xx <= float(w - 2)) & (yy >= 1.0) & (yy <= float(h - 2))
+
+    # Thin 1px peripheral energy rim outside the silhouette (alpha <= 132)
+    if step_idx in (1, 2):
+        ring1 = _alpha_dilate(opaque, 1) & in_bg
+        out[ring1] = np.array([255, 224, 118, 132], dtype=np.uint8) if step_idx == 2 else np.array([112, 240, 255, 118], dtype=np.uint8)
+
+    if step_idx in (2, 3):
+        # Thin peripheral energy shock arc strictly in background pixels (never over sprite torso!)
+        flare_cx = _clamp(anchor_x + facing * src_w * (0.28 if step_idx == 2 else 0.34), 6.0, float(w - 7))
+        flare_cy = _clamp(ground_y - src_h * 0.52, 6.0, float(h - 7))
+        rx = min(max(8.0, src_w * 0.44), max(6.0, min(flare_cx - 3.0, (w - 4.0) - flare_cx)))
+        ry = min(max(8.0, src_h * 0.44), max(6.0, min(flare_cy - 3.0, (h - 4.0) - flare_cy)))
+
+        qx = np.floor(xx / pixel_step) * pixel_step + pixel_step * 0.5
+        qy = np.floor(yy / pixel_step) * pixel_step + pixel_step * 0.5
+        nx = (qx - flare_cx) / max(1.0, rx)
+        ny = (qy - flare_cy) / max(1.0, ry)
+        rad = np.sqrt(nx * nx + ny * ny)
+        # Forward-hemisphere thin shock arc on background pixels only, alpha <= 128
+        ang = np.arctan2(ny, nx * facing)
+        ring_band = in_bg & (ang >= -1.15) & (ang <= 1.15) & (np.abs(rad - 0.92) <= 0.09)
+        out[ring_band] = np.array([255, 198, 92, 128], dtype=np.uint8) if step_idx == 2 else np.array([128, 224, 255, 108], dtype=np.uint8)
+
+    # Peripheral edge sparkles (alpha <= 135)
+    pts = [
+        (-0.44, 0.28, (112, 240, 255, 120)),
+        (0.44, 0.34, (255, 212, 96, 125)),
+        (-0.38, 0.80, (255, 242, 182, 125)),
+        (0.40, 0.84, (112, 240, 255, 120)),
+    ]
+    spark_r = max(1, min(2, pixel_step))
+    for mx, my, col in pts:
+        sx = int(_clamp(round(anchor_x + mx * src_w), 2.0, float(w - 3)))
+        sy = int(_clamp(round(ground_y - (my + 0.04 * step_idx) * src_h), 2.0, float(h - 3)))
+        _draw_pixel_sparkle(out, sx, sy, spark_r, col, core_alpha=135)
     return out
 
 
@@ -535,7 +648,7 @@ def _render_rigid_pixel_pose(
             return
         ty = ys + base_y0 + dy
         tx = xs + base_x0 + dx
-        ok = (tx >= 0) & (tx < cell_w) & (ty >= 0) & (ty < cell_h)
+        ok = (tx >= 1) & (tx <= cell_w - 2) & (ty >= 1) & (ty <= cell_h - 2)
         out[ty[ok], tx[ok]] = src[ys[ok], xs[ok]]
 
     opaque = src[..., 3] > 8
@@ -568,12 +681,12 @@ def _render_rigid_pixel_pose(
     else:
         blit_mask(upper_mask, upper_shift_x, upper_drop_y)
 
-    # 3. Seamless 1-2px waist bridge if upper body lifted slightly relative to legs (prevents any hairline gap)
-    if upper_drop_y < 0:
+    # 3. Seamless 1-2px waist bridge if upper body shifted or lifted relative to lower body (prevents any hairline gap or coiled-tail step)
+    if upper_drop_y < 0 or upper_shift_x != 0:
         seam_y0 = max(0, waist_y - 2)
         seam_y1 = min(src_h, waist_y + 2)
         seam_mask = opaque & (yy >= seam_y0) & (yy < seam_y1)
-        blit_mask(seam_mask, upper_shift_x, 0)
+        blit_mask(seam_mask, int(round(upper_shift_x * 0.5)), 0)
 
     return out
 
@@ -586,11 +699,14 @@ def synthesize_animation_frames(
     anchor_x: float,
     ground_y: int,
     facing: int,
+    include_skill: bool = False,
+    locomotion_style: str = "biped",
 ) -> Tuple[Dict[str, List[np.ndarray]], Dict[str, Any]]:
     """
     Synthesizes all 6 animation clips (`idle`, `walk`, `attack`, `cast`, `hurt`, `victory`)
-    using crisp Pixel-Logic rigid-part integer animation (ZERO jelly warping!) with strict
-    bottom-center foot pinning and honest QC telemetry.
+    plus optional `skill` clip when `include_skill=True`, using crisp Pixel-Logic rigid-part
+    integer animation with strict bottom-center foot pinning and honest QC telemetry.
+    Supports `locomotion_style="biped"` (default) and `"hover"` (serpentine/floating bob without leg slicing).
     """
     src_w = int(anatomy["src_w"])
     src_h = int(anatomy["src_h"])
@@ -627,41 +743,63 @@ def synthesize_animation_frames(
         idle_frames.append(_pin_frame_feet(render_pose(**p), ref_foot_x, ground_y))
     clips["idle"] = idle_frames
 
-    # 2. WALK (6 frames, fps=9, loop=true) — crisp classic JRPG rigid stride (<=1px foot stability, ZERO jelly!)
-    walk_specs = [
-        # F0: Contact L
-        dict(upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=-px, left_leg_lift=0, right_leg_dx=px, right_leg_lift=0),
-        # F1: Down / Pass R
-        dict(upper_shift_x=facing * px, upper_drop_y=px, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=0, left_leg_lift=0, right_leg_dx=px, right_leg_lift=px),
-        # F2: Crest / Pass R
-        dict(upper_shift_x=facing * (2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=0, left_leg_lift=0, right_leg_dx=px, right_leg_lift=px),
-        # F3: Contact R
-        dict(upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=px, left_leg_lift=0, right_leg_dx=-px, right_leg_lift=0),
-        # F4: Down / Pass L
-        dict(upper_shift_x=facing * px, upper_drop_y=px, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=px, left_leg_lift=px, right_leg_dx=0, right_leg_lift=0),
-        # F5: Crest / Pass L
-        dict(upper_shift_x=facing * (2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=px, left_leg_lift=px, right_leg_dx=0, right_leg_lift=0),
-    ]
-    clips["walk"] = [_pin_frame_feet(render_pose(**p), ref_foot_x, ground_y) for p in walk_specs]
+    # 2. WALK (6 frames, fps=9, loop=true)
+    if locomotion_style == "hover":
+        # Smooth floating/serpentine bob + gentle sway/lean WITHOUT slicing/shifting lower 22% legs
+        hover_specs = [
+            dict(offset_x=-facing * px, lift_y=0.0, upper_shift_x=0, upper_drop_y=0, cloak_tail_shift_x=-facing * px),
+            dict(offset_x=0.0, lift_y=float(px), upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px)),
+            dict(offset_x=facing * px, lift_y=float(2 * px), upper_shift_x=facing * px, upper_drop_y=-px, cloak_tail_shift_x=-facing * px),
+            dict(offset_x=facing * px, lift_y=float(px), upper_shift_x=0, upper_drop_y=0, cloak_tail_shift_x=facing * px),
+            dict(offset_x=0.0, lift_y=0.0, upper_shift_x=-facing * px, upper_drop_y=px, cloak_tail_shift_x=facing * (2 * px)),
+            dict(offset_x=-facing * px, lift_y=float(px), upper_shift_x=-facing * px, upper_drop_y=0, cloak_tail_shift_x=facing * px),
+        ]
+        clips["walk"] = [render_pose(**p) for p in hover_specs]
+    else:
+        # Crisp classic JRPG rigid stride (<=1px foot stability, ZERO jelly!)
+        walk_specs = [
+            # F0: Contact L
+            dict(upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=-px, left_leg_lift=0, right_leg_dx=px, right_leg_lift=0),
+            # F1: Down / Pass R
+            dict(upper_shift_x=facing * px, upper_drop_y=px, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=0, left_leg_lift=0, right_leg_dx=px, right_leg_lift=px),
+            # F2: Crest / Pass R
+            dict(upper_shift_x=facing * (2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=0, left_leg_lift=0, right_leg_dx=px, right_leg_lift=px),
+            # F3: Contact R
+            dict(upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=px, left_leg_lift=0, right_leg_dx=-px, right_leg_lift=0),
+            # F4: Down / Pass L
+            dict(upper_shift_x=facing * px, upper_drop_y=px, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=px, left_leg_lift=px, right_leg_dx=0, right_leg_lift=0),
+            # F5: Crest / Pass L
+            dict(upper_shift_x=facing * (2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px), left_leg_dx=px, left_leg_lift=px, right_leg_dx=0, right_leg_lift=0),
+        ]
+        clips["walk"] = [_pin_frame_feet(render_pose(**p), ref_foot_x, ground_y) for p in walk_specs]
 
-    # 3. ATTACK (5 frames, fps=12, loop=false) — crisp rigid coil-back -> lunge + blade arc -> settle
-    atk_f0 = render_pose(offset_x=-facing * (3 * px), upper_shift_x=-facing * px, upper_drop_y=px, cloak_tail_shift_x=facing * (2 * px))
-    atk_f1 = render_pose(offset_x=facing * (5 * px), upper_shift_x=facing * (2 * px), upper_drop_y=0, cloak_tail_shift_x=-facing * (3 * px), left_leg_dx=-px, right_leg_dx=2 * px)
-    atk_f1 = _apply_slash_highlight(atk_f1, facing, anchor_x + facing * src_w * 0.10, ground_y, src_w, src_h, phase=0.25)
+    # 3. ATTACK (5 frames, fps=12, loop=false) — coil-back -> forward lunge + 2-tone energy crescent & core glint -> follow-through -> settle
+    leg_atk_kw = {} if locomotion_style == "hover" else dict(left_leg_dx=-px, right_leg_dx=2 * px)
+    atk_f0 = render_pose(offset_x=-facing * (4 * px), upper_shift_x=-facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=facing * (3 * px))
+    atk_f1 = render_pose(offset_x=facing * (5 * px), upper_shift_x=facing * (2 * px), upper_drop_y=0, cloak_tail_shift_x=-facing * (3 * px), **leg_atk_kw)
+    atk_f1 = _apply_slash_highlight(atk_f1, facing, anchor_x + facing * src_w * 0.11, ground_y, src_w, src_h, phase=0.22)
 
-    atk_f2 = render_pose(offset_x=facing * (7 * px), upper_shift_x=facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=-facing * (4 * px), left_leg_dx=-px, right_leg_dx=2 * px)
-    atk_f2 = _apply_slash_highlight(atk_f2, facing, anchor_x + facing * src_w * 0.13, ground_y, src_w, src_h, phase=0.80)
+    atk_f2 = render_pose(offset_x=facing * (8 * px), upper_shift_x=facing * (3 * px), upper_drop_y=px, cloak_tail_shift_x=-facing * (4 * px), **leg_atk_kw)
+    atk_f2 = _apply_slash_highlight(atk_f2, facing, anchor_x + facing * src_w * 0.14, ground_y, src_w, src_h, phase=0.82)
 
-    atk_f3 = render_pose(offset_x=facing * (3 * px), upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px))
+    atk_f3 = render_pose(offset_x=facing * (4 * px), upper_shift_x=facing * px, upper_drop_y=0, cloak_tail_shift_x=-facing * (2 * px))
+    for gx, gy, gr in ((0.38, 0.50, max(1, px)), (0.30, 0.34, max(1, px - 1))):
+        _draw_pixel_sparkle(
+            atk_f3,
+            int(_clamp(round(anchor_x + facing * src_w * gx), 2.0, float(cell_w - 3))),
+            int(_clamp(round(ground_y - src_h * gy), 2.0, float(cell_h - 3))),
+            gr,
+            (255, 226, 132, 255),
+        )
     atk_f4 = _pin_frame_feet(render_pose(offset_x=facing * px, upper_drop_y=0), ref_foot_x, ground_y)
     clips["attack"] = [atk_f0, atk_f1, atk_f2, atk_f3, atk_f4]
 
-    # 4. CAST (4 frames, fps=8, loop=false) — crisp rigid levitation + luminous aura pulse
+    # 4. CAST (4 frames, fps=8, loop=false) — pulsing aura halo + ascending rune motes
     cast_specs = [
-        (dict(lift_y=0.0, upper_drop_y=px, cloak_tail_shift_x=-facing * px), 0.30, 0),
-        (dict(lift_y=float(2 * px), upper_drop_y=-px, cloak_tail_shift_x=facing * (2 * px)), 0.68, 1),
+        (dict(lift_y=0.0, upper_drop_y=px, cloak_tail_shift_x=-facing * px), 0.46, 0),
+        (dict(lift_y=float(2 * px), upper_drop_y=-px, cloak_tail_shift_x=facing * (2 * px)), 0.76, 1),
         (dict(lift_y=float(4 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px)), 1.00, 2),
-        (dict(lift_y=float(px), upper_drop_y=0, cloak_tail_shift_x=facing * px), 0.45, 3),
+        (dict(lift_y=float(px), upper_drop_y=0, cloak_tail_shift_x=facing * px), 0.52, 3),
     ]
     cast_frames: List[np.ndarray] = []
     for pose_kw, aura_int, step_idx in cast_specs:
@@ -670,16 +808,16 @@ def synthesize_animation_frames(
         cast_frames.append(fr)
     clips["cast"] = cast_frames
 
-    # 5. HURT (3 frames, fps=10, loop=false) — crisp knockback recoil + white hit-flash
+    # 5. HURT (3 frames, fps=10, loop=false) — 2-stage hit-flash + recoil stagger
     hurt_f0 = _apply_hit_flash(
         render_pose(offset_x=-facing * (4 * px), upper_shift_x=-facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=facing * (3 * px)),
         blend=0.86,
         tint_rgb=(255, 255, 255),
     )
     hurt_f1 = _apply_hit_flash(
-        render_pose(offset_x=-facing * (6 * px), upper_shift_x=-facing * (2 * px), upper_drop_y=px, cloak_tail_shift_x=facing * (3 * px)),
-        blend=0.22,
-        tint_rgb=(255, 215, 200),
+        render_pose(offset_x=-facing * (6 * px), upper_shift_x=-facing * (3 * px), upper_drop_y=2 * px, cloak_tail_shift_x=facing * (4 * px)),
+        blend=0.38,
+        tint_rgb=(255, 168, 142),
     )
     hurt_f2 = render_pose(offset_x=-facing * (2 * px), upper_shift_x=-facing * px, upper_drop_y=0, cloak_tail_shift_x=facing * px)
     clips["hurt"] = [hurt_f0, hurt_f1, hurt_f2]
@@ -712,10 +850,43 @@ def synthesize_animation_frames(
     )
     clips["victory"] = [vic_f0, vic_f1, vic_f2, vic_f3]
 
+    qc_specs: List[AnimationSpec] = [
+        AnimationSpec(name=s.name, frame_count=s.frame_count, fps=s.fps, loop=s.loop, grounded=False)
+        if (s.name == "walk" and locomotion_style == "hover")
+        else s
+        for s in ANIMATION_SPECS
+    ]
+    if include_skill:
+        skill_specs = [
+            (dict(offset_x=-facing * (3 * px), upper_shift_x=-facing * px, upper_drop_y=2 * px, cloak_tail_shift_x=facing * (3 * px)), 0),
+            (dict(offset_x=-facing * px, lift_y=float(2 * px), upper_drop_y=-px, cloak_tail_shift_x=-facing * (2 * px)), 1),
+            (dict(offset_x=facing * (7 * px), lift_y=float(3 * px), upper_shift_x=facing * (3 * px), cloak_tail_shift_x=-facing * (4 * px)), 2),
+            (dict(offset_x=facing * (4 * px), lift_y=float(px), upper_shift_x=facing * px, cloak_tail_shift_x=-facing * (2 * px)), 3),
+            (dict(offset_x=facing * px, upper_drop_y=0), 4),
+        ]
+        skill_frames: List[np.ndarray] = []
+        for pose_kw, step_idx in skill_specs:
+            fr = render_pose(**pose_kw)
+            if step_idx == 4:
+                fr = _pin_frame_feet(fr, ref_foot_x, ground_y)
+            else:
+                fr = _apply_skill_burst(
+                    fr, facing, anchor_x,
+                    ground_y - int(round(pose_kw.get("lift_y", 0.0))),
+                    src_w, src_h, step_idx,
+                )
+            skill_frames.append(fr)
+        clips["skill"] = skill_frames
+        qc_specs.append(SKILL_SPEC)
+
+    # Enforce strict 1px transparent outer border on every synthesized frame
+    for cname, flist in clips.items():
+        clips[cname] = [_enforce_1px_border(fr) for fr in flist]
+
     # Honest QC telemetry across all clips
     qc_per_anim: Dict[str, Any] = {}
     grounded_drifts: List[float] = []
-    for spec in ANIMATION_SPECS:
+    for spec in qc_specs:
         fr_list = clips[spec.name]
         foot_xs: List[float] = []
         foot_y1s: List[int] = []
@@ -903,7 +1074,9 @@ def _chroma_key_and_fit_cell(
 
     cropped_f, _ = _crop_to_opaque_bbox(arr)
     ch, cw = cropped_f.shape[:2]
-    scale = float(target_h) / float(max(1, ch))
+    safe_ground_y = min(cell_h - 2, ground_y)
+    max_h = max(8, safe_ground_y)
+    scale = float(min(target_h, max_h)) / float(max(1, ch))
     max_w = max(8, cell_w - 4)
     if cw * scale > max_w:
         scale = float(max_w) / float(max(1, cw))
@@ -913,16 +1086,16 @@ def _chroma_key_and_fit_cell(
         Image.fromarray(cropped_f, "RGBA").resize((nw, nh), Image.Resampling.NEAREST),
         dtype=np.uint8,
     )
-    # Pin horizontally by foot-span midpoint so strides never jitter sideways
+    # Pin horizontally by foot-span midpoint so strides never jitter sideways, keeping 1px outer border
     foot_mid_x, _ = _measure_foot_anchor(scaled)
     canvas = np.zeros((cell_h, cell_w, 4), dtype=np.uint8)
-    fx0 = int(round(anchor_x - foot_mid_x))
-    fy0 = int(ground_y - (nh - 1))
+    fx0 = int(_clamp(round(anchor_x - foot_mid_x), 1.0, float(max(1, cell_w - 1 - nw))))
+    fy0 = int(safe_ground_y - (nh - 1))
     for sy in range(nh):
         ty = fy0 + sy
-        if 0 <= ty < cell_h:
-            sx0 = max(0, -fx0)
-            sx1 = min(nw, cell_w - fx0)
+        if 1 <= ty <= cell_h - 2:
+            sx0 = max(0, 1 - fx0)
+            sx1 = min(nw, (cell_w - 1) - fx0)
             if sx1 > sx0:
                 canvas[ty, fx0 + sx0 : fx0 + sx1] = scaled[sy, sx0:sx1]
     return canvas
@@ -1257,39 +1430,63 @@ def _ingest_artist_strip_frames(
     flip_h: bool = False,
 ) -> List[np.ndarray]:
     """
-    Universal artist multi-frame strip ingester (v6.5):
-    Chroma-keys solid magenta (#FF00FF) exterior + enclosed holes, nearest-neighbor scales to target_h,
-    and pins every frame bottom-center to `(anchor_x, ground_y)` with zero jelly warping!
+    Universal artist multi-frame strip ingester (v8.1):
+    Uses `_find_grid_cuts(fg_mask, cols, axis=1)` bounded +/-12% projection-valley cutter so
+    wide asymmetric swings never clip across cell edges, chroma-keys solid magenta (#FF00FF) or
+    transparent RGBA, nearest-neighbor scales to target_h, and pins every frame bottom-center
+    to `(anchor_x, ground_y)` with strict 1px outer-border clearance.
     """
     im = Image.open(strip_path).convert("RGBA")
-    sw, sh = im.size
-    col_w = sw / float(max(1, cols))
+    arr = np.asarray(im, dtype=np.uint8)
+    sh, sw = arr.shape[:2]
+    r, g, b, a = (
+        arr[..., 0].astype(np.int32),
+        arr[..., 1].astype(np.int32),
+        arr[..., 2].astype(np.int32),
+        arr[..., 3].astype(np.int32),
+    )
+    is_magenta = (r > 170) & (b > 170) & (g < 115) & (np.abs(r - b) < 70)
+    fg_mask = (a > 20) & (~is_magenta)
+    if not np.any(fg_mask):
+        fg_mask = ~is_magenta
+
+    n_cols = max(1, int(cols))
+    x_cuts = _find_grid_cuts(fg_mask, n_cols, axis=1)
     raw_frames: List[np.ndarray] = []
 
-    for c in range(cols):
-        x0 = int(round(c * col_w))
-        x1 = int(round((c + 1) * col_w))
+    for c in range(n_cols):
+        x0, x1 = x_cuts[c], x_cuts[c + 1]
         crop = im.crop((x0, 0, x1, sh))
-        raw_frames.append(
-            _chroma_key_and_fit_cell(
-                crop, target_h=target_h, cell_w=cell_w, cell_h=cell_h,
-                anchor_x=anchor_x, ground_y=ground_y, flip_h=flip_h,
-            )
+        fitted = _chroma_key_and_fit_cell(
+            crop, target_h=target_h, cell_w=cell_w, cell_h=cell_h,
+            anchor_x=anchor_x, ground_y=ground_y, flip_h=flip_h,
         )
+        raw_frames.append(_enforce_1px_border(fitted))
 
-    # Map N artist frames cleanly to target_count (e.g. 4 -> 6 [0,1,1b,2,3,3b] cadence)
+    # Map N artist frames cleanly to target_count
     if len(raw_frames) == target_count:
         return raw_frames
     if len(raw_frames) == 4 and target_count == 6:
         return [
+            _enforce_1px_border(raw_frames[0]),
+            _enforce_1px_border(raw_frames[1]),
+            _enforce_1px_border(_shift_frame_int(raw_frames[1], 0, -2)),
+            _enforce_1px_border(raw_frames[2]),
+            _enforce_1px_border(raw_frames[3]),
+            _enforce_1px_border(_shift_frame_int(raw_frames[3], 0, -2)),
+        ]
+    if len(raw_frames) == 4 and target_count == 5:
+        return [
             raw_frames[0],
             raw_frames[1],
-            _shift_frame_int(raw_frames[1], 0, -2),
             raw_frames[2],
+            _enforce_1px_border(_shift_frame_int(raw_frames[2], 0, -1)),
             raw_frames[3],
-            _shift_frame_int(raw_frames[3], 0, -2),
         ]
-    return [raw_frames[i % len(raw_frames)] for i in range(target_count)]
+    return [
+        raw_frames[min(len(raw_frames) - 1, int(i * len(raw_frames) / max(1, target_count)))]
+        for i in range(target_count)
+    ]
 
 
 def build_spriteframes_bundle(
@@ -1304,10 +1501,21 @@ def build_spriteframes_bundle(
     dir5_sheet: Optional[Path] = None,
     dir8_sheet: Optional[Path] = None,
     dir_cols: int = 4,
+    include_skill: bool = False,
+    attack_strip: Optional[Path] = None,
+    attack_cols: int = 5,
+    hurt_strip: Optional[Path] = None,
+    hurt_cols: int = 3,
+    cast_strip: Optional[Path] = None,
+    cast_cols: int = 4,
+    skill_strip: Optional[Path] = None,
+    skill_cols: int = 5,
+    locomotion_style: str = "biped",
 ) -> Dict[str, Any]:
     """
     End-to-end universal pipeline:
-      single transparent RGBA PNG (+ optional --walk-strip or --dir5-sheet / --dir8-sheet)
+      single transparent RGBA PNG (+ optional --walk-strip / --attack-strip / --hurt-strip /
+      --cast-strip / --skill-strip / --include-skill or --dir5-sheet / --dir8-sheet)
       -> multi-animation sheet PNG + Godot 4 `.tres` + metadata JSON.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1318,7 +1526,7 @@ def build_spriteframes_bundle(
     if any(int(c[3]) > 200 and int(c[0]) > 165 and int(c[2]) > 165 and int(c[1]) < 115 for c in corners):
         rh, rw = raw_arr.shape[:2]
         raw_arr = _chroma_key_and_fit_cell(
-            raw, target_h=rh, cell_w=rw, cell_h=rh, anchor_x=rw * 0.5, ground_y=rh - 1, flip_h=False
+            raw, target_h=rh, cell_w=rw, cell_h=rh, anchor_x=rw * 0.5, ground_y=rh - 2, flip_h=False
         )
     cropped, crop_bbox = _crop_to_opaque_bbox(raw_arr)
     anatomy = _analyze_anatomy(cropped)
@@ -1346,8 +1554,9 @@ def build_spriteframes_bundle(
         cell_h += 1
 
     anchor_x = cell_w * 0.5
-    ground_y = cell_h - 1 - pad_bottom
+    ground_y = min(cell_h - 2, cell_h - 1 - pad_bottom)
 
+    use_skill = bool(include_skill) or (skill_strip is not None and skill_strip.is_file())
     clips, qc_summary = synthesize_animation_frames(
         src_cropped=cropped,
         anatomy=anatomy,
@@ -1356,6 +1565,8 @@ def build_spriteframes_bundle(
         anchor_x=anchor_x,
         ground_y=ground_y,
         facing=facing,
+        include_skill=use_skill,
+        locomotion_style=locomotion_style,
     )
     if walk_strip is not None and walk_strip.is_file():
         clips["walk"] = _ingest_artist_strip_frames(
@@ -1370,7 +1581,43 @@ def build_spriteframes_bundle(
             flip_h=walk_flip_h,
         )
 
-    active_specs: List[AnimationSpec] = list(ANIMATION_SPECS)
+    active_specs: List[AnimationSpec] = [
+        AnimationSpec(name=s.name, frame_count=s.frame_count, fps=s.fps, loop=s.loop, grounded=False)
+        if (s.name == "walk" and locomotion_style == "hover")
+        else s
+        for s in ANIMATION_SPECS
+    ]
+    if use_skill:
+        active_specs.append(SKILL_SPEC)
+
+    strip_overrides: Tuple[Tuple[str, Optional[Path], int], ...] = (
+        ("attack", attack_strip, attack_cols),
+        ("hurt", hurt_strip, hurt_cols),
+        ("cast", cast_strip, cast_cols),
+        ("skill", skill_strip, skill_cols),
+    )
+    for clip_name, strip_p, strip_cols in strip_overrides:
+        if strip_p is not None and strip_p.is_file():
+            base_spec = next(s for s in active_specs if s.name == clip_name)
+            t_count = max(base_spec.frame_count, int(strip_cols)) if int(strip_cols) > 0 else base_spec.frame_count
+            clips[clip_name] = _ingest_artist_strip_frames(
+                strip_path=strip_p,
+                cols=max(1, int(strip_cols)),
+                target_h=src_h,
+                cell_w=cell_w,
+                cell_h=cell_h,
+                anchor_x=anchor_x,
+                ground_y=ground_y,
+                target_count=t_count,
+                flip_h=False,
+            )
+            active_specs = [
+                AnimationSpec(name=s.name, frame_count=len(clips[clip_name]), fps=s.fps, loop=s.loop, grounded=s.grounded)
+                if s.name == clip_name
+                else s
+                for s in active_specs
+            ]
+
     has_dir8 = False
     dir_source = dir8_sheet if (dir8_sheet is not None and dir8_sheet.is_file()) else (
         dir5_sheet if (dir5_sheet is not None and dir5_sheet.is_file()) else None
@@ -1389,13 +1636,13 @@ def build_spriteframes_bundle(
         )
         has_dir8 = True
         for dname in DIR8_ORDER:
-            clips[f"idle_{dname}"] = dir_clips[f"idle_{dname}"]
-            clips[f"walk_{dname}"] = dir_clips[f"walk_{dname}"]
-            active_specs.append(AnimationSpec(name=f"idle_{dname}", frame_count=len(dir_clips[f"idle_{dname}"]), fps=4.5, loop=True, grounded=True))
-            active_specs.append(AnimationSpec(name=f"walk_{dname}", frame_count=len(dir_clips[f"walk_{dname}"]), fps=8.0, loop=True, grounded=True))
+            clips[f"idle_{dname}"] = [_enforce_1px_border(fr) for fr in dir_clips[f"idle_{dname}"]]
+            clips[f"walk_{dname}"] = [_enforce_1px_border(fr) for fr in dir_clips[f"walk_{dname}"]]
+            active_specs.append(AnimationSpec(name=f"idle_{dname}", frame_count=len(clips[f"idle_{dname}"]), fps=4.5, loop=True, grounded=True))
+            active_specs.append(AnimationSpec(name=f"walk_{dname}", frame_count=len(clips[f"walk_{dname}"]), fps=8.0, loop=True, grounded=True))
         # Upgrade legacy `idle` / `walk` aliases to real directional frames too
-        clips["idle"] = dir_clips["idle_s"]
-        base_walk = dir_clips["walk_se"] if facing > 0 else dir_clips["walk_sw"]
+        clips["idle"] = clips["idle_s"]
+        base_walk = clips["walk_se"] if facing > 0 else clips["walk_sw"]
         clips["walk"] = [base_walk[i % len(base_walk)] for i in range(6)]
 
     specs_tuple = tuple(active_specs)
@@ -1414,14 +1661,19 @@ def build_spriteframes_bundle(
         pack_scale = min(4096.0 / float(raw_sheet_w), 4096.0 / float(raw_sheet_h))
         new_cw = max(16, int(math.floor(cell_w * pack_scale)) & ~1)
         new_ch = max(16, int(math.floor(cell_h * pack_scale)) & ~1)
+        pad_bottom_eff = max(1, int(round(pad_bottom * pack_scale)))
+        new_ground_y = min(new_ch - 2, new_ch - 1 - pad_bottom_eff)
         for s_name, f_list in list(clips.items()):
-            clips[s_name] = [
-                np.asarray(Image.fromarray(fr, "RGBA").resize((new_cw, new_ch), Image.Resampling.NEAREST), dtype=np.uint8)
-                for fr in f_list
-            ]
+            resized_list: List[np.ndarray] = []
+            for fr in f_list:
+                r_fr = np.asarray(Image.fromarray(fr, "RGBA").resize((new_cw, new_ch), Image.Resampling.NEAREST), dtype=np.uint8)
+                if np.any(r_fr[-1, :, 3] > 8):
+                    r_fr = _shift_frame_int(r_fr, 0, -1)
+                resized_list.append(_enforce_1px_border(r_fr))
+            clips[s_name] = resized_list
         cell_w, cell_h = new_cw, new_ch
         anchor_x = cell_w * 0.5
-        ground_y = cell_h - 1 - max(1, int(round(pad_bottom * pack_scale)))
+        ground_y = new_ground_y
 
     sheet_w = atlas_cols_of_strips * max_frames_per_anim * cell_w
     sheet_h = atlas_rows_of_strips * cell_h
@@ -1436,9 +1688,10 @@ def build_spriteframes_bundle(
         frames = clips[spec.name]
         rects: List[Dict[str, int]] = []
         for col_idx, fr in enumerate(frames):
+            clean_fr = _enforce_1px_border(fr)
             x0 = base_x + col_idx * cell_w
             y0 = base_y
-            sheet_arr[y0 : y0 + cell_h, x0 : x0 + cell_w] = fr
+            sheet_arr[y0 : y0 + cell_h, x0 : x0 + cell_w] = clean_fr
             rects.append({"x": x0, "y": y0, "w": cell_w, "h": cell_h})
         anim_regions[spec.name] = {
             "row": strip_row,
@@ -1449,6 +1702,31 @@ def build_spriteframes_bundle(
             "grounded": spec.grounded,
             "regions": rects,
         }
+
+    # Final UV bounds, non-empty frame & 1px border integrity audit
+    out_of_bounds_uvs = 0
+    empty_frames = 0
+    border_clipped_frames = 0
+    for ameta in anim_regions.values():
+        for r_rect in ameta["regions"]:
+            rx, ry, rw, rh = int(r_rect["x"]), int(r_rect["y"]), int(r_rect["w"]), int(r_rect["h"])
+            if rw <= 0 or rh <= 0 or rx < 0 or ry < 0 or (rx + rw) > sheet_w or (ry + rh) > sheet_h:
+                out_of_bounds_uvs += 1
+                continue
+            cell = sheet_arr[ry : ry + rh, rx : rx + rw]
+            alpha_m = cell[..., 3] > 8
+            if not np.any(alpha_m):
+                empty_frames += 1
+            elif alpha_m[0, :].any() or alpha_m[-1, :].any() or alpha_m[:, 0].any() or alpha_m[:, -1].any():
+                border_clipped_frames += 1
+
+    qc_summary["ground_y"] = int(ground_y)
+    qc_summary["integrity"] = {
+        "out_of_bounds_uvs": out_of_bounds_uvs,
+        "empty_frames": empty_frames,
+        "border_clipped_frames": border_clipped_frames,
+        "within_webgl2_4096": bool(sheet_w <= 4096 and sheet_h <= 4096),
+    }
 
     sheet_path = out_dir / f"{actor_name}_anim_sheet.png"
     tres_path = out_dir / f"{actor_name}_frames.tres"
@@ -1478,7 +1756,7 @@ def build_spriteframes_bundle(
         "anatomy": anatomy,
         "cell_width": cell_w,
         "cell_height": cell_h,
-        "pad_bottom_px": pad_bottom,
+        "pad_bottom_px": int(cell_h - 1 - ground_y),
         "anchor_x": anchor_x,
         "ground_y": ground_y,
         "sheet_width": sheet_w,
@@ -1498,13 +1776,14 @@ def build_spriteframes_bundle(
         "cell_size": [cell_w, cell_h],
         "sheet_size": [sheet_w, sheet_h],
         "grounded_max_foot_drift_px": qc_summary["grounded_max_foot_drift_px"],
+        "integrity": qc_summary["integrity"],
         "animations": [s.name for s in specs_tuple],
     }
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v6.8 Universal HD-2D 8-Direction Multi-Animation SpriteFrames Foundry"
+        description="LUDUS-HARNESS v8.1 Universal HD-2D 8-Direction Multi-Animation SpriteFrames Foundry"
     )
     ap.add_argument("--input", required=True, help="Single transparent character RGBA PNG")
     ap.add_argument("--name", required=True, help="Actor identifier (output prefix)")
@@ -1516,9 +1795,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         default="auto",
         help="Optional character facing direction for lunge/recoil (default: auto)",
     )
-    ap.add_argument("--walk-strip", default="", help="Optional artist-drawn 1xN walk cycle strip (pure #FF00FF bg)")
+    ap.add_argument("--walk-strip", default="", help="Optional artist-drawn 1xN walk cycle strip (pure #FF00FF bg or transparent)")
     ap.add_argument("--walk-cols", type=int, default=4, help="Columns in --walk-strip (default: 4)")
     ap.add_argument("--walk-flip-h", action="store_true", help="Flip --walk-strip horizontally to match base facing")
+    ap.add_argument("--include-skill", action="store_true", help="Include synthesized 5-frame `skill` clip")
+    ap.add_argument("--attack-strip", default="", help="Optional artist-drawn 1xN attack strip")
+    ap.add_argument("--attack-cols", type=int, default=5, help="Columns in --attack-strip (default: 5)")
+    ap.add_argument("--hurt-strip", default="", help="Optional artist-drawn 1xN hurt strip")
+    ap.add_argument("--hurt-cols", type=int, default=3, help="Columns in --hurt-strip (default: 3)")
+    ap.add_argument("--cast-strip", default="", help="Optional artist-drawn 1xN cast strip")
+    ap.add_argument("--cast-cols", type=int, default=4, help="Columns in --cast-strip (default: 4)")
+    ap.add_argument("--skill-strip", default="", help="Optional artist-drawn 1xN skill strip (implies --include-skill)")
+    ap.add_argument("--skill-cols", type=int, default=5, help="Columns in --skill-strip (default: 5)")
+    ap.add_argument(
+        "--locomotion-style",
+        choices=("biped", "hover"),
+        default="biped",
+        help="Locomotion synthesis mode: biped (default) or hover (floating/serpentine without leg slicing)",
+    )
     ap.add_argument("--dir5-sheet", default="", help="Optional 5-row (S,SW,W,NW,N) x N-col walk sheet expanded to full 8-way animations")
     ap.add_argument("--dir8-sheet", default="", help="Optional 8-row (S,SW,W,NW,N,NE,E,SE) x N-col walk sheet")
     ap.add_argument("--dir-cols", type=int, default=4, help="Columns per direction row in --dir5-sheet/--dir8-sheet (default: 4)")
@@ -1536,6 +1830,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         dir5_sheet=Path(args.dir5_sheet) if args.dir5_sheet else None,
         dir8_sheet=Path(args.dir8_sheet) if args.dir8_sheet else None,
         dir_cols=args.dir_cols,
+        include_skill=bool(args.include_skill),
+        attack_strip=Path(args.attack_strip) if args.attack_strip else None,
+        attack_cols=args.attack_cols,
+        hurt_strip=Path(args.hurt_strip) if args.hurt_strip else None,
+        hurt_cols=args.hurt_cols,
+        cast_strip=Path(args.cast_strip) if args.cast_strip else None,
+        cast_cols=args.cast_cols,
+        skill_strip=Path(args.skill_strip) if args.skill_strip else None,
+        skill_cols=args.skill_cols,
+        locomotion_style=args.locomotion_style,
     )
     print(json.dumps(result, indent=2, ensure_ascii=True))
     return 0

@@ -56,16 +56,84 @@ const _HURT_PALETTES: Dictionary = {
 	},
 }
 
+const _SKILL_PALETTES: Dictionary = {
+	"slash": {
+		"hot": Color(1.0, 0.99, 0.90, 1.0),
+		"mid": Color(1.0, 0.78, 0.28, 1.0),
+		"cool": Color(0.86, 0.28, 0.14, 1.0),
+		"smoke": Color(0.10, 0.09, 0.13, 0.42),
+		"light": Color(1.0, 0.86, 0.48),
+	},
+	"flame": {
+		"hot": Color(1.0, 0.98, 0.82, 1.0),
+		"mid": Color(1.0, 0.44, 0.12, 1.0),
+		"cool": Color(0.58, 0.10, 0.06, 1.0),
+		"smoke": Color(0.14, 0.07, 0.06, 0.48),
+		"light": Color(1.0, 0.52, 0.18),
+	},
+	"thunder": {
+		"hot": Color(0.95, 0.99, 1.0, 1.0),
+		"mid": Color(0.32, 0.88, 1.0, 1.0),
+		"cool": Color(0.14, 0.34, 0.78, 1.0),
+		"smoke": Color(0.08, 0.12, 0.20, 0.44),
+		"light": Color(0.45, 0.90, 1.0),
+	},
+	"frost": {
+		"hot": Color(0.96, 1.0, 1.0, 1.0),
+		"mid": Color(0.44, 0.88, 1.0, 1.0),
+		"cool": Color(0.18, 0.46, 0.86, 1.0),
+		"smoke": Color(0.08, 0.16, 0.26, 0.38),
+		"light": Color(0.52, 0.92, 1.0),
+	},
+	"heal": {
+		"hot": Color(0.94, 1.0, 0.96, 1.0),
+		"mid": Color(0.34, 0.96, 0.72, 1.0),
+		"cool": Color(0.16, 0.62, 0.74, 1.0),
+		"smoke": Color(0.08, 0.22, 0.20, 0.36),
+		"light": Color(0.38, 0.98, 0.74),
+	},
+	"void": {
+		"hot": Color(0.96, 0.88, 1.0, 1.0),
+		"mid": Color(0.64, 0.26, 0.92, 1.0),
+		"cool": Color(0.20, 0.08, 0.42, 1.0),
+		"smoke": Color(0.06, 0.04, 0.10, 0.54),
+		"light": Color(0.72, 0.36, 0.96),
+	},
+}
+
+static var _hitstop_token: int = 0
+
 var _shader: Shader = null
 var _quad_mesh: QuadMesh = null
 var _rng := RandomNumberGenerator.new()
 var _particles: Array[Dictionary] = []
 var _lights: Array[Dictionary] = []
+var _last_ticks_usec: int = 0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_last_ticks_usec = Time.get_ticks_usec()
 	_rng.randomize()
 	_ensure_assets()
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+static func trigger_hitstop(tree: SceneTree, duration_sec: float = 0.06, time_scale: float = 0.08) -> void:
+	## Monotonic-token hitstop guard: overlapping hits extend cleanly without premature time_scale restore.
+	if tree == null:
+		return
+	_hitstop_token += 1
+	var my_token := _hitstop_token
+	Engine.time_scale = clampf(time_scale, 0.02, 1.0)
+	var timer := tree.create_timer(maxf(0.01, duration_sec), true, false, true)
+	timer.timeout.connect(func() -> void:
+		if _hitstop_token == my_token:
+			Engine.time_scale = 1.0
+	)
 
 
 func _ensure_assets() -> void:
@@ -76,7 +144,8 @@ func _ensure_assets() -> void:
 		_quad_mesh.size = Vector2(1.0, 1.0)
 
 
-func _make_particle_mat(shape_mode: int, tint: Color, core: Color, boost: float, additive: bool, billboard: bool = true, roll_rad: float = 0.0) -> Material:
+func _make_particle_mat(shape_mode: int, tint: Color, core: Color, boost: float, additive: bool, billboard: bool = true, roll_rad: float = 0.0, billboard_flag_override: float = -1.0) -> Material:
+	var bf := billboard_flag_override if billboard_flag_override >= 0.0 else (1.0 if billboard else 0.0)
 	if _shader != null:
 		var sm := ShaderMaterial.new()
 		sm.shader = _shader
@@ -85,7 +154,7 @@ func _make_particle_mat(shape_mode: int, tint: Color, core: Color, boost: float,
 		sm.set_shader_parameter("core_color", core)
 		sm.set_shader_parameter("emission_boost", boost)
 		sm.set_shader_parameter("pixel_steps", 22.0 if shape_mode != 3 else 18.0)
-		sm.set_shader_parameter("billboard_mode_flag", 1.0 if billboard else 0.0)
+		sm.set_shader_parameter("billboard_mode_flag", bf)
 		sm.set_shader_parameter("roll_rad", roll_rad)
 		# Note: additive blend is controlled cleanly via bright emission + alpha for WebGL2 compatibility
 		if not additive:
@@ -99,10 +168,30 @@ func _make_particle_mat(shape_mode: int, tint: Color, core: Color, boost: float,
 	m.albedo_color = tint
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	if billboard:
+	if bf > 1.5:
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	elif bf > 0.5:
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	return m
+
+
+func _spawn_transient_light(pos: Vector3, color: Color, energy: float, range_m: float, life_sec: float) -> void:
+	## Caps active transient VFX OmniLight3Ds to <= 2 for WebGL2 GL Compatibility 8-light-per-mesh safety.
+	while _lights.size() >= 2:
+		var oldest: Dictionary = _lights[0]
+		_lights.remove_at(0)
+		var old_lt: Node = oldest.get("node", null)
+		if is_instance_valid(old_lt):
+			old_lt.queue_free()
+	var fl := OmniLight3D.new()
+	fl.position = pos
+	fl.light_color = color
+	fl.light_energy = energy
+	fl.omni_range = range_m
+	fl.omni_attenuation = 1.6
+	add_child(fl)
+	_lights.append({"node": fl, "age": 0.0, "life": life_sec, "peak": energy})
 
 
 func clear_all() -> void:
@@ -267,30 +356,196 @@ func spawn_hurt_impact(
 			"floor_bounce": true,
 		})
 
-	# Transient impact point light flash (illuminates ground & nearby sprites for 180ms!)
-	var fl := OmniLight3D.new()
-	fl.position = center + Vector3(0.0, 0.15, 0.45)
-	fl.light_color = pal["light"]
-	fl.light_energy = 4.6 * scale_i
-	fl.omni_range = 6.5 * scale_i
-	fl.omni_attenuation = 1.6
-	add_child(fl)
-	_lights.append({"node": fl, "age": 0.0, "life": 0.22, "peak": 4.6 * scale_i})
+	# Transient impact point light flash (capped <= 2 active transient lights for WebGL2!)
+	_spawn_transient_light(
+		center + Vector3(0.0, 0.15, 0.45),
+		pal["light"],
+		4.6 * scale_i,
+		6.5 * scale_i,
+		0.22
+	)
+
+
+func spawn_elemental_skill_burst(
+	world_pos: Vector3,
+	style: String = "slash",
+	intensity: float = 1.0,
+	target_pos: Vector3 = Vector3.ZERO
+) -> void:
+	## Spawns multi-stage elemental skill VFX ("slash", "flame", "thunder", "frost", "heal", "void")
+	## using the dual-clock unscaled particle pipeline and WebGL2-capped transient lighting.
+	_ensure_assets()
+	var key := style.to_lower()
+	var pal: Dictionary = _SKILL_PALETTES.get(key, _SKILL_PALETTES["slash"])
+	var scale_i := clampf(intensity, 0.65, 2.0)
+	var center := Vector3(world_pos.x, maxf(1.0, world_pos.y), world_pos.z + 0.25)
+	var aim_dir := (target_pos - world_pos) if target_pos != Vector3.ZERO else Vector3(-1.0, 0.25, 0.0)
+	if aim_dir.length_squared() < 0.001:
+		aim_dir = Vector3(-1.0, 0.25, 0.0)
+	aim_dir = aim_dir.normalized()
+
+	# Core starburst flash(es) — crisp small white-hot core + moderated outer halo (prevents overexposure)
+	var burst_cnt := 3 if key in ["thunder", "void", "flame"] else 2
+	for bi in range(burst_cnt):
+		var st := MeshInstance3D.new()
+		st.mesh = _quad_mesh
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var roll := _rng.randf_range(-0.35, 0.35) + float(bi) * 0.62
+		var is_core := (bi == 0)
+		var st_tint: Color = pal["hot"] if is_core else (pal["mid"] if bi == 1 else pal["cool"])
+		var st_boost := 1.65 if is_core else 1.32
+		var mat := _make_particle_mat(1, st_tint, pal["hot"], st_boost, true, true, roll)
+		st.material_override = mat
+		st.position = center + Vector3(_rng.randf_range(-0.18, 0.18), _rng.randf_range(-0.08, 0.28), 0.05 * float(bi))
+		var b_sz := (0.64 if is_core else (1.16 - 0.16 * float(bi))) * scale_i
+		st.scale = Vector3(b_sz * 0.25, b_sz * 0.25, 1.0)
+		add_child(st)
+		_particles.append({
+			"kind": "starburst",
+			"node": st,
+			"mat": mat,
+			"age": 0.0,
+			"life": (0.20 + 0.04 * float(bi)) * lerpf(1.0, 1.15, scale_i - 1.0),
+			"peak_scale": b_sz,
+			"max_alpha": 0.78 if is_core else 0.68,
+			"hot": pal["hot"] if is_core else pal["mid"],
+			"mid": pal["mid"],
+			"cool": pal["cool"],
+			"vel": Vector3.ZERO,
+			"drag": 0.0,
+			"gravity": 0.0,
+			"floor_bounce": false,
+		})
+
+	# Contrast ink/smoke ring (Gurney figure-ground separation)
+	var smoke_n := int(round(5.0 * scale_i))
+	for si in range(smoke_n):
+		var sm := MeshInstance3D.new()
+		sm.mesh = _quad_mesh
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var s_col: Color = pal["smoke"]
+		var smat := _make_particle_mat(3, s_col, s_col, 0.9, false, true, _rng.randf_range(0.0, TAU))
+		sm.material_override = smat
+		var ang := (TAU * float(si)) / float(max(1, smoke_n)) + _rng.randf_range(-0.2, 0.2)
+		var radial := Vector3(cos(ang), _rng.randf_range(0.15, 0.75), sin(ang) * 0.45)
+		sm.position = center + Vector3(cos(ang) * 0.28, _rng.randf_range(-0.15, 0.28), -0.18)
+		var peak := _rng.randf_range(0.52, 0.95) * scale_i
+		sm.scale = Vector3(peak * 0.3, peak * 0.3, 1.0)
+		add_child(sm)
+		_particles.append({
+			"kind": "smoke",
+			"node": sm,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.36, 0.62),
+			"peak_scale": peak,
+			"hot": s_col,
+			"mid": s_col,
+			"cool": Color(s_col.r, s_col.g, s_col.b, 0.0),
+			"vel": radial * _rng.randf_range(1.4, 3.0),
+			"drag": 3.4,
+			"gravity": -0.8,
+			"floor_bounce": false,
+		})
+
+	# Elemental directional needles / vortex pillars / blossom motes (saturated mid-hue sparks, capped alpha <= 0.76)
+	var needle_n := int(round(12.0 * scale_i))
+	for ki in range(needle_n):
+		var use_orb := (key == "heal" and ki % 2 == 0) or (key == "frost" and ki % 3 == 0)
+		var sp := MeshInstance3D.new()
+		sp.mesh = _quad_mesh
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shape_i := 0 if use_orb else 2
+		var smat := _make_particle_mat(shape_i, pal["mid"], pal["hot"], 1.55, true, use_orb)
+		sp.material_override = smat
+		var ang2 := (TAU * float(ki)) / float(max(1, needle_n))
+		var flight_dir: Vector3
+		var spd: float
+		var grav := 6.5
+		if key == "thunder":
+			# Vertical lightning pillar streaks + radial shock
+			var is_pillar := (ki < 6)
+			sp.position = center + Vector3(_rng.randf_range(-0.45, 0.45), 2.4 if is_pillar else 0.0, _rng.randf_range(-0.25, 0.25))
+			flight_dir = Vector3(_rng.randf_range(-0.15, 0.15), -1.0, 0.0).normalized() if is_pillar else Vector3(cos(ang2), _rng.randf_range(0.2, 0.9), sin(ang2) * 0.4).normalized()
+			spd = _rng.randf_range(13.0, 18.0) if is_pillar else _rng.randf_range(7.0, 11.5)
+			grav = 2.0
+		elif key == "heal":
+			# Rising bokeh blossoms & emerald light strands
+			sp.position = center + Vector3(cos(ang2) * _rng.randf_range(0.25, 0.95), _rng.randf_range(-0.55, 0.15), sin(ang2) * 0.45)
+			flight_dir = Vector3(cos(ang2) * 0.25, _rng.randf_range(0.85, 1.3), sin(ang2) * 0.15).normalized()
+			spd = _rng.randf_range(2.6, 5.2)
+			grav = -1.6
+		elif key == "flame":
+			# Spiraling upward ember vortex
+			sp.position = center + Vector3(cos(ang2) * 0.32, _rng.randf_range(-0.35, 0.2), sin(ang2) * 0.25)
+			flight_dir = Vector3(cos(ang2 + 0.8) * 0.7, _rng.randf_range(0.7, 1.4), sin(ang2 + 0.8) * 0.4).normalized()
+			spd = _rng.randf_range(4.8, 9.5)
+			grav = -2.2
+		elif key == "frost":
+			# Crystalline outward burst + slow hovering chill motes
+			sp.position = center + Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.2, 0.45), _rng.randf_range(-0.2, 0.2))
+			flight_dir = Vector3(cos(ang2), _rng.randf_range(-0.2, 0.7), sin(ang2) * 0.5).normalized()
+			spd = _rng.randf_range(3.8, 8.2)
+			grav = 1.8
+		elif key == "void":
+			# Swirling dark-violet abyssal arcs
+			sp.position = center + Vector3(cos(ang2) * 0.55, _rng.randf_range(-0.25, 0.45), sin(ang2) * 0.35)
+			flight_dir = Vector3(cos(ang2 - 1.1) * 0.9, _rng.randf_range(0.1, 0.85), sin(ang2 - 1.1) * 0.5).normalized()
+			spd = _rng.randf_range(5.5, 10.5)
+			grav = 2.5
+		else: # "slash"
+			sp.position = center + Vector3(_rng.randf_range(-0.2, 0.2), _rng.randf_range(-0.2, 0.3), _rng.randf_range(-0.1, 0.15))
+			flight_dir = (aim_dir + Vector3(cos(ang2) * 0.55, sin(ang2) * 0.45, _rng.randf_range(-0.2, 0.2))).normalized()
+			spd = _rng.randf_range(8.0, 13.5)
+			grav = 7.5
+
+		var w_sz := _rng.randf_range(0.08, 0.18) * scale_i
+		var l_sz := (_rng.randf_range(0.30, 0.72) if not use_orb else w_sz) * scale_i
+		sp.scale = Vector3(w_sz, l_sz, 1.0)
+		if not use_orb:
+			_align_quad_y_to_vel(sp, flight_dir)
+		add_child(sp)
+		_particles.append({
+			"kind": "debris" if use_orb else "needle",
+			"node": sp,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.30, 0.62),
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.76,
+			"hot": pal["mid"],
+			"mid": pal["mid"],
+			"cool": pal["cool"],
+			"vel": flight_dir * spd,
+			"drag": 4.2 if key != "heal" else 1.8,
+			"gravity": grav,
+			"floor_bounce": false,
+		})
+
+	_spawn_transient_light(
+		center + Vector3(0.0, 0.25, 0.5),
+		pal["light"],
+		2.8 * scale_i,
+		6.2 * scale_i,
+		0.24
+	)
 
 
 static func make_ambient_bokeh_motes(
-	shader_path: String,
+	shader_path: String = "res://shaders/hd2d_vfx_particle.gdshader",
 	bounds_extents: Vector3 = Vector3(6.5, 2.8, 3.2),
 	color_core: Color = Color(0.72, 0.92, 1.0, 0.72),
 	color_fade: Color = Color(0.32, 0.74, 0.96, 0.0),
 	count: int = 24
 ) -> CPUParticles3D:
-	## Replaces raw square ambient QuadMesh/BoxMesh cubes with soft SDF bokeh motes + fade-in/out curve!
+	## Replaces raw square ambient QuadMesh/BoxMesh cubes with soft SDF bokeh motes (`shape_mode=0`) + fade-in/out curve!
 	var motes := CPUParticles3D.new()
 	motes.name = "HD2DBokehAmbientMotes"
 	var mq := QuadMesh.new()
 	mq.size = Vector2(0.16, 0.16)
-	var sh := ResourceLoader.load(shader_path) as Shader if ResourceLoader.exists(shader_path) else null
+	var resolved_path := shader_path if (not shader_path.is_empty() and ResourceLoader.exists(shader_path)) else "res://shaders/hd2d_vfx_particle.gdshader"
+	var sh := ResourceLoader.load(resolved_path) as Shader if ResourceLoader.exists(resolved_path) else null
 	if sh != null:
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
@@ -326,27 +581,207 @@ static func make_ambient_bokeh_motes(
 	return motes
 
 
+static func make_dust_motes(
+	shader_path: String = "res://shaders/hd2d_vfx_particle.gdshader",
+	dust_color: Color = Color(0.84, 0.78, 0.68, 0.45),
+	count: int = 8
+) -> CPUParticles3D:
+	## Soft radial SDF footstep/landing dust emitter (`shape_mode=0`) — zero raw unshaded square quads!
+	var dust := CPUParticles3D.new()
+	dust.name = "HD2DStrideDust"
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.16, 0.16)
+	var resolved_path := shader_path if (not shader_path.is_empty() and ResourceLoader.exists(shader_path)) else "res://shaders/hd2d_vfx_particle.gdshader"
+	var sh := ResourceLoader.load(resolved_path) as Shader if ResourceLoader.exists(resolved_path) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("shape_mode", 0)
+		sm.set_shader_parameter("tint_color", dust_color)
+		sm.set_shader_parameter("core_color", Color(0.95, 0.90, 0.82, 0.85))
+		sm.set_shader_parameter("emission_boost", 0.95)
+		sm.set_shader_parameter("pixel_steps", 18.0)
+		sm.set_shader_parameter("billboard_mode_flag", 1.0)
+		dq.material = sm
+	dust.mesh = dq
+	dust.emitting = false
+	dust.amount = count
+	dust.lifetime = 0.36
+	dust.direction = Vector3(0.0, 0.65, 0.0)
+	dust.spread = 55.0
+	dust.initial_velocity_min = 0.35
+	dust.initial_velocity_max = 0.85
+	dust.gravity = Vector3(0.0, -0.35, 0.0)
+	dust.scale_amount_min = 0.55
+	dust.scale_amount_max = 1.25
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.20, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(dust_color.r, dust_color.g, dust_color.b, 0.0),
+		dust_color,
+		Color(dust_color.r, dust_color.g, dust_color.b, 0.0),
+	])
+	dust.color_ramp = ramp
+	return dust
+
+
+static func make_weather_precipitation(
+	shader_path: String,
+	bounds_extents: Vector3 = Vector3(11.0, 4.5, 8.0),
+	streak_color: Color = Color(0.74, 0.86, 1.0, 0.68),
+	count: int = 160,
+	fall_speed: float = 11.5,
+	streak_size: Vector2 = Vector2(0.068, 0.72)
+) -> CPUParticles3D:
+	## Tapered precipitation streak emitter (`shape_mode=4`, Y-cylindrical `billboard_mode_flag=2.0`)
+	## so vertical rain/sleet streaks remain razor-crisp under -24 deg telephoto camera pitch.
+	var rain := CPUParticles3D.new()
+	rain.name = "HD2DWeatherPrecipitation"
+	var rq := QuadMesh.new()
+	rq.size = streak_size
+	var sh := ResourceLoader.load(shader_path) as Shader if ResourceLoader.exists(shader_path) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("shape_mode", 4)
+		sm.set_shader_parameter("tint_color", streak_color)
+		sm.set_shader_parameter("core_color", Color(0.94, 0.98, 1.0, 1.0))
+		sm.set_shader_parameter("emission_boost", 1.45)
+		sm.set_shader_parameter("pixel_steps", 24.0)
+		sm.set_shader_parameter("billboard_mode_flag", 2.0)
+		rq.material = sm
+	rain.mesh = rq
+	rain.amount = count
+	rain.lifetime = 1.15
+	rain.preprocess = 0.8
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = bounds_extents
+	rain.direction = Vector3(-0.16, -1.0, 0.05)
+	rain.spread = 4.5
+	rain.initial_velocity_min = fall_speed * 0.85
+	rain.initial_velocity_max = fall_speed * 1.15
+	rain.gravity = Vector3(0.0, -4.0, 0.0)
+	rain.scale_amount_min = 0.85
+	rain.scale_amount_max = 1.35
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.14, 0.84, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(streak_color.r, streak_color.g, streak_color.b, 0.0),
+		streak_color,
+		Color(streak_color.r, streak_color.g, streak_color.b, streak_color.a * 0.9),
+		Color(streak_color.r, streak_color.g, streak_color.b, 0.0),
+	])
+	rain.color_ramp = ramp
+	return rain
+
+
+static func make_drifting_foliage_motes(
+	shader_path: String,
+	bounds_extents: Vector3 = Vector3(9.5, 3.0, 6.5),
+	color_primary: Color = Color(0.88, 0.36, 0.20, 0.86),
+	color_secondary: Color = Color(0.94, 0.62, 0.24, 0.0),
+	count: int = 32,
+	mote_size: Vector2 = Vector2(0.18, 0.22)
+) -> CPUParticles3D:
+	## Organic drifting leaf/petal/spore SDF emitter (`shape_mode=5`, `billboard_mode_flag=1.0`).
+	var leaves := CPUParticles3D.new()
+	leaves.name = "HD2DDriftingFoliageMotes"
+	var lq := QuadMesh.new()
+	lq.size = mote_size
+	var sh := ResourceLoader.load(shader_path) as Shader if ResourceLoader.exists(shader_path) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("shape_mode", 5)
+		sm.set_shader_parameter("tint_color", color_primary)
+		sm.set_shader_parameter("core_color", Color(1.0, 0.84, 0.56, 1.0))
+		sm.set_shader_parameter("emission_boost", 1.15)
+		sm.set_shader_parameter("pixel_steps", 20.0)
+		sm.set_shader_parameter("billboard_mode_flag", 1.0)
+		sm.set_shader_parameter("roll_rad", 0.35)
+		lq.material = sm
+	leaves.mesh = lq
+	leaves.amount = count
+	leaves.lifetime = 5.2
+	leaves.preprocess = 2.0
+	leaves.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	leaves.emission_box_extents = bounds_extents
+	leaves.direction = Vector3(0.65, -0.45, 0.18)
+	leaves.spread = 38.0
+	leaves.initial_velocity_min = 0.45
+	leaves.initial_velocity_max = 1.15
+	leaves.gravity = Vector3(0.12, -0.18, 0.04)
+	leaves.scale_amount_min = 0.65
+	leaves.scale_amount_max = 1.45
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.16, 0.76, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(color_primary.r, color_primary.g, color_primary.b, 0.0),
+		color_primary,
+		Color(color_primary.r, color_primary.g, color_primary.b, color_primary.a * 0.85),
+		color_secondary,
+	])
+	leaves.color_ramp = ramp
+	return leaves
+
+
+static func _find_sprite_base_3d(node: Node) -> SpriteBase3D:
+	if node == null or not is_instance_valid(node):
+		return null
+	if node is SpriteBase3D:
+		return node as SpriteBase3D
+	for child in node.get_children():
+		var found := _find_sprite_base_3d(child)
+		if found != null:
+			return found
+	return null
+
+
 static func apply_hurt_recoil(
 	actor: Node3D,
 	hit_dir: Vector3,
 	recoil_dist: float = 0.42,
 	flash_color: Color = Color(2.6, 1.35, 1.35, 1.0)
 ) -> void:
-	## Crisp hurt feedback on the struck actor: 1-frame flash + squash-and-stretch + directional recoil + micro-tremble!
+	## Crisp hurt feedback on the struck actor (SpriteBase3D OR Node3D wrapper with child SpriteBase3D):
+	## Tracks canonical rest pose/scale in metadata & kills active recoil tweens to prevent multi-hit drift!
 	if actor == null or not is_instance_valid(actor) or not actor.is_inside_tree():
 		return
-	var base_pos := actor.position
-	var base_scale := actor.scale
+
+	var prev_tw: Tween = null
+	if actor.has_meta("_ludus_hurt_tween"):
+		prev_tw = actor.get_meta("_ludus_hurt_tween") as Tween
+	if prev_tw != null and is_instance_valid(prev_tw) and prev_tw.is_running():
+		prev_tw.kill()
+		if not actor.has_meta("_ludus_hurt_base_pos"):
+			actor.set_meta("_ludus_hurt_base_pos", actor.position)
+		if not actor.has_meta("_ludus_hurt_base_scale"):
+			actor.set_meta("_ludus_hurt_base_scale", actor.scale)
+	else:
+		actor.set_meta("_ludus_hurt_base_pos", actor.position)
+		actor.set_meta("_ludus_hurt_base_scale", actor.scale)
+	var base_pos: Vector3 = actor.get_meta("_ludus_hurt_base_pos")
+	var base_scale: Vector3 = actor.get_meta("_ludus_hurt_base_scale")
+
 	var push := Vector3(hit_dir.x, 0.0, hit_dir.z)
 	if push.length_squared() < 0.001:
 		push = Vector3(-1.0, 0.0, 0.0)
 	push = push.normalized() * recoil_dist
 
-	if actor is SpriteBase3D:
-		var sp := actor as SpriteBase3D
+	var sp := _find_sprite_base_3d(actor)
+	if sp != null:
+		var prev_ftw: Tween = null
+		if actor.has_meta("_ludus_hurt_flash_tween"):
+			prev_ftw = actor.get_meta("_ludus_hurt_flash_tween") as Tween
+		if prev_ftw != null and is_instance_valid(prev_ftw) and prev_ftw.is_running():
+			prev_ftw.kill()
+		elif not actor.has_meta("_ludus_hurt_base_modulate"):
+			actor.set_meta("_ludus_hurt_base_modulate", sp.modulate)
+		var base_mod: Color = actor.get_meta("_ludus_hurt_base_modulate") if actor.has_meta("_ludus_hurt_base_modulate") else Color.WHITE
 		sp.modulate = flash_color
 		var ftw := actor.create_tween()
-		ftw.tween_property(sp, "modulate", Color.WHITE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.tween_property(sp, "modulate", base_mod, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		actor.set_meta("_ludus_hurt_flash_tween", ftw)
 
 	var tw := actor.create_tween()
 	tw.set_parallel(true)
@@ -356,6 +791,7 @@ static func apply_hurt_recoil(
 	tw.chain().set_parallel(true)
 	tw.tween_property(actor, "position", base_pos, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(actor, "scale", base_scale, 0.18).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	actor.set_meta("_ludus_hurt_tween", tw)
 
 
 func _align_quad_y_to_vel(node: Node3D, vel: Vector3) -> void:
@@ -366,7 +802,12 @@ func _align_quad_y_to_vel(node: Node3D, vel: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
-	var dt := minf(delta, 0.05)
+	var now_usec := Time.get_ticks_usec()
+	var real_dt := float(now_usec - _last_ticks_usec) / 1000000.0 if _last_ticks_usec > 0 else delta
+	_last_ticks_usec = now_usec
+	var dt := minf(real_dt if Engine.time_scale < 0.99 else delta, 0.05)
+	if dt <= 0.0:
+		dt = 0.016
 	for i in range(_particles.size() - 1, -1, -1):
 		var p: Dictionary = _particles[i]
 		var nd: Node3D = p["node"]
@@ -422,7 +863,8 @@ func _process(delta: float) -> void:
 			nd.scale = Vector3(sc_d, sc_d, 1.0)
 			alpha = 1.0 - smoothstep(0.55, 1.0, t)
 
-		col.a = clampf(alpha, 0.0, 1.0)
+		var max_a: float = float(p.get("max_alpha", 1.0))
+		col.a = clampf(alpha * max_a, 0.0, 1.0)
 		var mat = p["mat"]
 		if mat is ShaderMaterial:
 			(mat as ShaderMaterial).set_shader_parameter("tint_color", col)
