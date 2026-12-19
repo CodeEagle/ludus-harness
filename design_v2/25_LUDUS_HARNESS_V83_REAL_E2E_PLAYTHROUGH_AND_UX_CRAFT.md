@@ -19,6 +19,9 @@ Never rely solely on `?scene=` debug teleports or unit-only scene checks to decl
    - After winning a mid-story skirmish, spawn the player back into the cleared world right past the defeated roadblock so they physically walk through the newly opened archway into the next act.
 4. **Full Combat Input Ergonomics**:
    - Support BOTH pointer/touch clicks AND `1/2/3/4` + `Q` (Boost) keyboard bindings in turn-based combat, with real defeat/retry/retreat loops (no hidden HP=1 godmode clamps).
+5. **Commercial HUD Purity (`HD2D-NO-DEV-CHEAT-HUD-01`) & Diegetic Sightline Framing**:
+   - Strip ALL prototype dev-skip buttons and hotkey legends (`[F1]`/`[F2]` boss teleports, `Skip to Boss`) from player-facing Title/HUD/Battle UI before release; replace top-right HUD shortcuts with authentic **Pause / Save (`[ESC]`)** and **Tactical Retreat** actions.
+   - Verify via live browser screenshots (NOT just headless logic) that Hero default spawns and Act 1 quest NPCs stand completely unobstructed by foreground lanterns, stalls, or canopy foliage, and that Opening Prologue copy accurately matches the starting party roster.
 
 ---
 

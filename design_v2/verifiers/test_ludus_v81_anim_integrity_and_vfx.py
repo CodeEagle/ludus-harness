@@ -909,6 +909,28 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
                 if len(xs) > 4:
                     self.assertEqual(int(row[xs[0] : xs[-1] + 1].sum()), int(xs[-1] - xs[0] + 1))
 
+    def test_v83_no_dev_cheat_hud_exposed(self) -> None:
+        """Verifies HD2D-NO-DEV-CHEAT-HUD-01 rejects shipped dev-skip hotkey labels like [F2] in commercial HUDs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "hud_dev.gd").write_text(
+                'extends Node\nfunc _ready():\n\tvar b := Button.new()\n\tb.text = "Skip to Boss [F2]"\n',
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["hd2d_godot_ok"])
+            self.assertEqual(bad["dev_cheat_hud_locations"], ["hud_dev.gd:4"])
+            self.assertTrue(any("HD2D_DEV_CHEAT_HUD_EXPOSED" in e for e in bad["issues"]))
+
+            (gp / "scripts" / "hud_dev.gd").write_text(
+                'extends Node\nfunc _ready():\n\tvar b := Button.new()\n\tb.text = "Pause / Save [ESC]"\n',
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertEqual(good["dev_cheat_hud_locations"], [])
+            self.assertFalse(any("HD2D_DEV_CHEAT_HUD_EXPOSED" in e for e in good["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()

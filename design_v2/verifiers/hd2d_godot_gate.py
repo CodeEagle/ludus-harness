@@ -1105,6 +1105,26 @@ def audit_hd2d_godot_project(
             + ") lack entry-spawn routing (`entry_spawn` / `from_east` / `spawn_point`); returning through a gate will spawn the player at the wrong end (HD2D-ZONE-SPAWN-01)."
         )
 
+    # 25. HD2D-NO-DEV-CHEAT-HUD-01 (v8.3 — Commercial HUD Purity / No Dev-Skip Hotkey Buttons):
+    #     Player-facing UI strings (`.text = "..."` or menu button labels) must never ship prototype
+    #     dev-teleport / boss-skip cheat hotkeys like `[F1]`/`[F2]`/`[F3]` or `Skip to Boss`.
+    dev_cheat_hud_locations: List[str] = []
+    dev_cheat_re = re.compile(
+        r"""(?:text\s*=|_make_(?:menu|primary_gold|ghost_secondary)_btn\s*\()\s*["'][^"'\n]*(?:\[F[1-9]\]|\bF[1-4]\s+(?:Boss|Skip|Debug|决战)|Skip\s+to\s+Boss|Debug\s+Teleport)[^"'\n]*["']""",
+        re.IGNORECASE,
+    )
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        for m in dev_cheat_re.finditer(clean_src):
+            line_no = clean_src[: m.start()].count("\n") + 1
+            dev_cheat_hud_locations.append(f"{gd_path.name}:{line_no}")
+    if dev_cheat_hud_locations:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_DEV_CHEAT_HUD_EXPOSED: detected prototype dev-skip hotkey label/button in player-facing HUD ("
+            + ", ".join(dev_cheat_hud_locations[:6])
+            + "); remove dev cheat buttons (`[F1]`/`[F2]` boss teleports) from shipped player UI and expose Pause/Save (`[ESC]`) instead (HD2D-NO-DEV-CHEAT-HUD-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1166,6 +1186,7 @@ def audit_hd2d_godot_project(
         "format_ternary_mismatch_locations": format_ternary_mismatch_locations,
         "blender_doll_sprite_scripts": blender_doll_sprite_scripts,
         "has_zone_spawn_routing": has_zone_spawn_routing,
+        "dev_cheat_hud_locations": dev_cheat_hud_locations,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
