@@ -2043,6 +2043,66 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertTrue(good["has_achievement_seals_and_named_dual_techs"])
             self.assertFalse(any("HD2D_ACHIEVEMENT_SEALS_OR_DUAL_TECHS_MISSING" in w for w in good["warnings"]))
 
+    def test_v828_bond_cgs_and_fishing_alchemy_loop(self) -> None:
+        """Verifies v8.28 Rule 65: HD2D-BOND-CGS-CRAFTING-01 (companion bond memory CGs & waterside fishing/herb-alchemy loop)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            root = tmp_dir / "v828_check"
+            gp = _build_minimal_godot_project(root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            cg_dir = gp / "assets" / "textures" / "cg"
+            cg_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (60, 90, 120, 255)).save(cg_dir / f"cg_ch{idx:02d}_demo.png")
+                Image.new("RGBA", (64, 36), (120, 90, 60, 255)).save(cg_dir / f"cg_epilogue_ch{idx:02d}_demo.png")
+            ico_dir = gp / "assets" / "icons"
+            ico_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 64), (190, 130, 70, 255)).save(ico_dir / f"icon_food_{idx:02d}.png")
+                Image.new("RGBA", (64, 64), (220, 180, 60, 255)).save(ico_dir / f"icon_trophy_{idx:02d}.png")
+            (gp / "scripts" / "campaign_v827.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                'const SLOTS := ["weapon", "armor", "accessory"]\n'
+                "const CHAPTER_CG_CAPTIONS := {}\n"
+                "const BANQUET_DISHES := []\n"
+                "const ACHIEVEMENT_SEALS: Array[Dictionary] = []\n"
+                "const BOND_DUAL_TECHS: Array[Dictionary] = []\n"
+                "var active_banquet_buff: Dictionary = {}\n"
+                "var moral_alignment: int = 0\n"
+                "func buy_shop_item(_id: String) -> bool: return true\n"
+                "func get_chapter_cg_path(idx: int) -> String: return 'res://assets/textures/cg/cg_ch%02d_demo.png' % idx\n"
+                "func get_chapter_epilogue_cg_path(idx: int) -> String: return 'res://assets/textures/cg/cg_epilogue_ch%02d_demo.png' % idx\n"
+                "func order_banquet_dish(_id: String) -> Dictionary: return {'ok': true}\n"
+                "func compute_bond_rank(_pts: int) -> int: return 1\n"
+                "func record_story_choice(_ch: String, _id: String) -> void: pass\n"
+                "func get_unlocked_achievement_seals() -> Array[Dictionary]: return []\n"
+                "func get_dual_tech_for_pair(_a: String, _b: String) -> Dictionary: return {}\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(bad["has_achievement_seals_and_named_dual_techs"])
+            self.assertFalse(bad["has_bond_cgs_and_fishing_alchemy_loop"])
+            self.assertTrue(any("HD2D_BOND_CGS_OR_CRAFTING_LOOP_MISSING" in w for w in bad["warnings"]))
+
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (110, 80, 140, 255)).save(cg_dir / f"cg_bond_{idx:02d}.png")
+                Image.new("RGBA", (64, 64), (70, 160, 190, 255)).save(ico_dir / f"icon_fish_{idx:02d}.png")
+                Image.new("RGBA", (64, 64), (80, 180, 90, 255)).save(ico_dir / f"icon_herb_{idx:02d}.png")
+            (gp / "scripts" / "bond_cgs_crafting.gd").write_text(
+                "extends Node\n"
+                "const BOND_CG_CATALOG: Array[Dictionary] = []\n"
+                "const SPIRIT_FISH_CATALOG: Array[Dictionary] = []\n"
+                "const ALCHEMY_ELIXIR_CATALOG: Array[Dictionary] = []\n"
+                "func get_bond_cg_for_hero(_id: String) -> Dictionary: return {}\n"
+                "func catch_spirit_fish(_r: String = '') -> Dictionary: return {}\n"
+                "func brew_alchemy_elixir(_id: String) -> Dictionary: return {'ok': true}\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_bond_cgs_and_fishing_alchemy_loop"])
+            self.assertFalse(any("HD2D_BOND_CGS_OR_CRAFTING_LOOP_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

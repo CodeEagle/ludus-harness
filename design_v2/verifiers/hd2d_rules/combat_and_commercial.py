@@ -834,6 +834,39 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-ACHIEVEMENT-SEALS-DUAL-TECHS-01)."
         )
 
+    # 65. HD2D-BOND-CGS-CRAFTING-01 (v8.28 — Companion Bond Memory CGs & Waterside Fishing / Herb-Alchemy Loop)
+    bond_cg_files = (
+        [p for p in assets_dir.rglob("cg_bond_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    fish_herb_icon_files = [
+        p for p in icon_png_files if ("fish" in p.name.lower() or "herb" in p.name.lower())
+    ]
+    has_bond_cgs = len(bond_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(BOND_CG_CATALOG|get_all_bond_cgs|get_bond_cg_for_hero|BOND_MEMORY_CHRONICLES)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_fishing_alchemy = len(fish_herb_icon_files) >= 4 and bool(
+        re.search(r"\b(SPIRIT_FISH_CATALOG|catch_spirit_fish)\b", ctx.all_gd_clean)
+        and re.search(r"\b(ALCHEMY_ELIXIR_CATALOG|brew_alchemy_elixir)\b", ctx.all_gd_clean)
+    )
+    has_bond_cgs_and_fishing_alchemy_loop = has_bond_cgs and has_fishing_alchemy
+    if (
+        has_achievement_seals_and_named_dual_techs
+        and has_epilogue_cgs_and_culinary_buff_system
+        and chapter_count >= 5
+        and not has_bond_cgs_and_fishing_alchemy_loop
+    ):
+        ctx.warnings.append(
+            "HD2D_BOND_CGS_OR_CRAFTING_LOOP_MISSING: anthology bond JRPG lacks companion bond memory CGs "
+            "(`cg_bond_*.png` >= 4 + `BOND_CG_CATALOG`/`get_bond_cg_for_hero`) or waterside fishing & herb-alchemy "
+            "crafting loop (`catch_spirit_fish` + `brew_alchemy_elixir` + `icon_fish_*`/`icon_herb_*` >= 4) "
+            "(HD2D-BOND-CGS-CRAFTING-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -890,5 +923,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_weapon_glb_arsenal_manifest": has_weapon_glb_arsenal_manifest,
             "has_epilogue_cgs_and_culinary_buff_system": has_epilogue_cgs_and_culinary_buff_system,
             "has_achievement_seals_and_named_dual_techs": has_achievement_seals_and_named_dual_techs,
+            "has_bond_cgs_and_fishing_alchemy_loop": has_bond_cgs_and_fishing_alchemy_loop,
         }
     )
