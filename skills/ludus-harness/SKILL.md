@@ -1,0 +1,92 @@
+---
+name: ludus-harness
+description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
+---
+
+# LUDUS-HARNESS (`v8.13`) — Universal Game Engineering & Art Direction Skill
+
+This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
+
+> **Constitution**: Always read and obey [`AGENTS.md`](../../AGENTS.md) before modifying harness code:
+> 1. **Zero Game-Specific Hacks** — never hardcode game titles, demo identifiers, or magic genre branches into universal kits/gates.
+> 2. **Mandatory 3-Way Alignment (`Books <-> Harness <-> Code`)** — every iteration must reconcile book principles, harness gates/kits, and live rendered output.
+
+---
+
+## 1. Choose an Honest Single-Medium Visual Track First
+
+Never mix mismatched visual mediums (e.g., painted backdrops with crude geometric puppets or dark CSS overlay boxes). Lock ONE track and generate a **North-Star Style Frame** before coding:
+
+| Track | Best For | Key Modules |
+|---|---|---|
+| **Track A (`layout_guided_painted`)** | Hand-painted 2D / TD / Adventure | [`design_v2/foundry/layout_guided_map_foundry.py`](../../design_v2/foundry/layout_guided_map_foundry.py) |
+| **Track B (`pure_stylized_25d_procedural`)** | Sunlit faceted 2.5D dioramas (*Bad North / Thronefall*) | [`design_v2/runtime/ludus_diorama_lighting_kit.js`](../../design_v2/runtime/ludus_diorama_lighting_kit.js) |
+| **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](../../design_v2/verifiers/north_star_fidelity_gate.py) |
+| **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](../../design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](../../design_v2/foundry/godot_headless_builder.py) |
+
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](../../design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md) and [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](../../design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md).
+
+---
+
+## 2. Track A–C Web / Canvas2D Production Workflow
+
+1. **Runtime Kits (`design_v2/runtime/`)**:
+   - **Core Loop & Determinism**: `ludus_engine_core_kit.js` (fixed timestep, `dt <= 0.1s` clamp, object pools, spatial grid, command buffer).
+   - **Game Feel & 9-Layer Post-Hit VFX**: `ludus_game_feel_kit.js` (decoupled `simDt` vs `vfxDt` hitstop — never freeze VFX!) + `ludus_vfx_kit.js` (hit cross, cut line, directional sparks, rings, dust, decals, impact frames).
+   - **Audio & Adaptive BGM**: `ludus_audio_feel_kit.js` (3-layer procedural impact + ±9% pitch jitter + voice cap) + `ludus_adaptive_bgm_kit.js`.
+   - **Living 2D Characters**: `ludus_living_character_kit.js` + `ludus_skeletal_2d_kit.js` + `design_v2/foundry/opensprite_autorig_foundry.py`.
+   - **Fair AI, Economy & Onboarding**: `ludus_ai_steering_kit.js`, `ludus_economy_balance_kit.js`, `ludus_onboarding_kit.js`, `ludus_one_hand_input.js`.
+2. **Non-Bypassable Gates (`design_v2/verifiers/`)**:
+   - `art_direction_v5_gate.py`, `north_star_fidelity_gate.py`, `craft_and_alignment_gate.py`, `vfx_and_style_gate.py`, `ux_audio_a11y_gate.py`, `composition_and_silhouette_gate.py`, `balance_and_level_gate.py`, `ai_and_arch_gate.py`, `game_feel_live_probe.py`, `fighting_2d_feel_probe.py`, `deterministic_replay_fuzzer.py`, `ludus_v6_triangulation_audit.py`.
+
+---
+
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.13`)
+
+### A. Asset & Sprite Foundries (`design_v2/foundry/`)
+- **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
+- **Pixel PBR Maps**: `hd2d_pbr_pixel_foundry.py` — height/normal/AO/roughness maps for matte stone/dirt/sanctum textures (`anisotropic_filtering_level >= 3`, mipmaps enabled; never bare `TEXTURE_FILTER_NEAREST` on 3D ground).
+- **8-Direction SpriteFrames**: `hd2d_spriteframes_foundry.py` — builds WebGL2-safe (`<= 4096px`) atlases with 4-phase alternating side-walk strides (`HD2D-LOCO-STRIDE-01`), 1px transparent frame borders, `0` OOB/empty frames, and unified height ratio (`<= 1.85x` across all 8-dir party actors per `HD2D-TEXEL-UNIFY-01`).
+
+### B. Universal Godot Runtime Kits & Shaders (`design_v2/runtime/godot/`)
+Copy all 10 `hd2d_*.gd` kits and 17 `shaders/*.gdshader` files directly into `godot_project/scripts/` and `godot_project/shaders/`:
+- **Strict Visual Layer Isolation**: `layers = 1` (architecture/horizon/actors), `layers = 2` (water/puddles/occlusion rim/weather/beams), `layers = 4` (ground/roads/riverbed caustics/cobbles/weeds/fish) so planar `SubViewport` reflection cameras (`cull_mask = 1`) reflect sky & architecture cleanly without ground self-reflection.
+- **Anti-Smog Day/Night & Coupled Weather**: `hd2d_weather_controller.gd` + `hd2d_horizon_sky.gdshader` (`fog_disabled`), `hd2d_rain_puddle.gdshader` (planar mirror reflections + raindrop ripples), `hd2d_actor_weather.gdshader` (wet darken/sheen + snow frost + roof-shelter drying), `hd2d_water.gdshader` + `hd2d_riverbed_caustics.gdshader` (crystal-clear translucent water + `register_water_material()`).
+- **Stationary Architectural Roof Cutaway**: `hd2d_roof_cutaway_controller.gd` + `hd2d_roof_cutaway.gdshader` — opaque-pass radial IGN dither cutaway with hysteresis AABB; **NEVER** scale-shrink roof nodes (`HD2D-ROOF-CUTAWAY-01`).
+- **Zero Invisible Walls Physics**: `hd2d_physics_boundary_kit.gd` — `CharacterBody3D.move_and_slide()` + visible diegetic `StaticBody3D` barriers & backing walls behind every `Area3D` zone exit (`HD2D-ENV-BOUNDARY-01`).
+- **Framing, Combat & Mobile**:
+  - Overworld telephoto framing `configure_mode("overworld", -21.5, 26.5, >= 19.5)` (`HD2D-OVERWORLD-CAM-FRAMING-01`).
+  - Battle arena uses calm `px_sanctum_floor.png` (`HD2D-BATTLE-FLOOR-01`), pushes backdrop sanctum `.glb` to `z <= -12.4` for 1–4 hero clearance, wires 4-layer hurt VFX (`hd2d_particle_vfx_kit.gd` + `hd2d_combat_vfx.gd`), and supports true `SpriteFrames` Phase-2 Boss morphing.
+  - Pre-baked looping `AudioStreamWAV` BGM (never per-frame `AudioStreamGenerator` on WebAssembly), bundled CJK font (`theme/custom_font`), `HD2DMobileTouchOverlay` (2 clean buttons, zero dev cheats), and responsive `size_changed` HUD.
+- **Multi-Chapter Consolidation (`HD2D-MULTI-SCENE-DEDUP-01`)**:
+  - Use ONE parameterized scene script per zone archetype driven by a declarative `ChapterRegistry` + namespaced `chapters_state[chapter_id]` save state — never clone `overworld_1.gd` / `overworld_2.gd`.
+- **Godot 4 GDScript Safety (`HD2D-GDSCRIPT-TYPED-ARR-01`)**:
+  - Never write `var x: Array[T] = [...] if cond else [...]` (runtime crash in Godot 4); use an `if/else` block.
+
+### C. Zero-Editor WebGL2 Build & Strict Verification Loop
+```bash
+# 1. Zero-editor headless asset import + WebGL2 PCK v4 export (< 3s, immune to macOS Editor stalls)
+python3 design_v2/foundry/godot_headless_builder.py \
+  --godot-dir <project>/godot_project \
+  --export-web <project>/dist/web \
+  --title "<Game Title>"
+
+# 2. Strict Commercial Gate (must pass with hd2d_godot_ok: true, 0 issues, 0 warnings)
+python3 design_v2/verifiers/hd2d_godot_gate.py \
+  --project-root <project> --strict --commercial
+
+# 3. Headless Godot E2E + 8-Direction Perimeter Seal Probe
+godot --headless --path <project>/godot_project --script res://../scripts/test_e2e.gd
+```
+
+---
+
+## 4. Mandatory Live Visual Inspection & Closure Checklist
+
+Never declare victory from static checks alone:
+1. Serve the WebGL2 build over HTTP/1.1 (`0.0.0.0`), launch headless Chromium/Playwright with WebGL enabled, verify **0 console errors, 0 page errors, 0 WebGL errors**.
+2. Capture screenshots covering Title Screen, Day/Clear, Night/Rain (puddles & reflections), Dawn/Snow, Roof-Cutaway Interior, Boss Battle, and Mobile Portrait (`390x844`), and **visually inspect every screenshot** before delivering.
+3. Run the full harness regression suite whenever updating `ludus-harness`:
+   - `python3 -m unittest discover -s design_v2/verifiers -p "test_*.py"`
+   - `python3 -m unittest discover -s design/verifiers -p "test_*.py"`
+   - `python3 -m py_compile` on modified Python scripts and `node --check` on modified JS kits.

@@ -1175,6 +1175,51 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertEqual(good["battle_brick_floor_files"], [])
             self.assertEqual(good["tight_overworld_cam_files"], [])
 
+    def test_v813_multi_chapter_dedup_and_party_texel_unification(self) -> None:
+        """Verifies v8.13 gates: HD2D-MULTI-SCENE-DEDUP-01 and HD2D-TEXEL-UNIFY-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "overworld_ch1.gd").write_text("extends Node3D\n", encoding="utf-8")
+            (gp / "scripts" / "overworld_ch2.gd").write_text("extends Node3D\n", encoding="utf-8")
+
+            anim_dir = gp / "assets" / "sprites" / "animated"
+            anim_dir.mkdir(parents=True, exist_ok=True)
+            dir8_keys = ("walk_s", "walk_n", "walk_e", "walk_w", "walk_ne", "walk_nw", "walk_se", "walk_sw")
+
+            def _write_dir8_actor(stem: str, cell_h: int) -> None:
+                im = Image.new("RGBA", (128, cell_h), (80, 140, 200, 255))
+                im.save(anim_dir / f"{stem}_anim_sheet.png")
+                meta = {
+                    "animations": {
+                        k: {"regions": [{"x": 0, "y": 0, "w": 64, "h": cell_h}]}
+                        for k in dir8_keys
+                    }
+                }
+                (anim_dir / f"{stem}_anim_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+            _write_dir8_actor("hero_alpha", 140)
+            _write_dir8_actor("hero_beta", 320)
+
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["hd2d_godot_ok"])
+            self.assertEqual(bad["duplicate_scene_clone_files"], ["overworld_ch1.gd", "overworld_ch2.gd"])
+            self.assertGreater(bad["party_scale_height_ratio"], 2.0)
+            self.assertTrue(any("HD2D_DUPLICATE_SCENE_CLONE_RISK" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_PARTY_SCALE_MISMATCH" in e for e in bad["issues"]))
+
+            # Fix both: consolidate to single parameterized script + normalize second actor height to 160px
+            (gp / "scripts" / "overworld_ch1.gd").unlink()
+            (gp / "scripts" / "overworld_ch2.gd").unlink()
+            (gp / "scripts" / "overworld_scene.gd").write_text("extends Node3D\n", encoding="utf-8")
+            _write_dir8_actor("hero_beta", 160)
+
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertEqual(good["duplicate_scene_clone_files"], [])
+            self.assertLessEqual(good["party_scale_height_ratio"], 1.2)
+            self.assertFalse(any("HD2D_DUPLICATE_SCENE_CLONE_RISK" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_PARTY_SCALE_MISMATCH" in x for x in good["issues"] + good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

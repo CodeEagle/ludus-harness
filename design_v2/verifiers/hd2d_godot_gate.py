@@ -1328,6 +1328,68 @@ def audit_hd2d_godot_project(
             + "); recommend dist >= 19.5m and pitch ~ -21.5 deg so curved roofs, bridge, river & sky horizon all frame together (HD2D-OVERWORLD-CAM-FRAMING-01)."
         )
 
+    # 35. HD2D-MULTI-SCENE-DEDUP-01 (v8.13 — Data-Driven Multi-Chapter Consolidation):
+    #     Detect copy-pasted numbered/chaptered scene script clones (e.g., `overworld_1.gd` + `overworld_2.gd` or
+    #     `battle_ch1.gd` + `battle_ch2.gd`). Multi-chapter games should use ONE parameterized scene script per
+    #     architectural archetype driven by a declarative chapter registry.
+    duplicate_scene_clone_files: List[str] = []
+    clone_groups: Dict[str, List[str]] = {}
+    scene_clone_re = re.compile(r"^([a-z][a-z0-9_]*?)(?:_?(?:ch|chapter|act|stage|zone|level)?_?)(\d+)$", re.IGNORECASE)
+    for gd_path, _gd_src in gd_files:
+        stem = gd_path.stem
+        if stem.startswith("test_") or stem.startswith("hd2d_"):
+            continue
+        m_clone = scene_clone_re.match(stem)
+        if m_clone:
+            base_stem = m_clone.group(1).rstrip("_").lower()
+            if len(base_stem) >= 3:
+                clone_groups.setdefault(base_stem, []).append(gd_path.name)
+    for _base, fnames in sorted(clone_groups.items()):
+        if len(fnames) >= 2:
+            duplicate_scene_clone_files.extend(sorted(fnames))
+    if duplicate_scene_clone_files:
+        warnings.append(
+            "HD2D_DUPLICATE_SCENE_CLONE_RISK: detected numbered/chaptered duplicate scene script clones ("
+            + ", ".join(duplicate_scene_clone_files[:6])
+            + "); consolidate into ONE parameterized scene engine driven by a declarative ChapterRegistry (HD2D-MULTI-SCENE-DEDUP-01)."
+        )
+
+    # 36. HD2D-TEXEL-UNIFY-01 (v8.13 — Cross-Source 8-Dir Party Texel & Scale Unification):
+    #     Across all 8-direction locomotion actors (`walk_s/n/e/w/ne/nw/se/sw` in `*_anim_meta.json`),
+    #     enforce consistent pixel cell height (`max_h / min_h <= 1.85`) so merged multi-chapter rosters
+    #     stand side-by-side without mixel or scale mismatch.
+    dir8_actor_heights: Dict[str, int] = {}
+    _req_dir8_keys = ("walk_s", "walk_n", "walk_e", "walk_w", "walk_ne", "walk_nw", "walk_se", "walk_sw")
+    for meta_p in meta_files:
+        try:
+            mdata = json.loads(meta_p.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        anims = mdata.get("animations")
+        if not isinstance(anims, dict) or not all(k in anims for k in _req_dir8_keys):
+            continue
+        hs: List[int] = []
+        for k in _req_dir8_keys:
+            ameta = anims.get(k)
+            if isinstance(ameta, dict):
+                for reg in ameta.get("regions", []):
+                    if isinstance(reg, dict) and int(reg.get("h", 0)) > 0:
+                        hs.append(int(reg["h"]))
+        if hs:
+            hs.sort()
+            dir8_actor_heights[meta_p.stem] = hs[len(hs) // 2]
+    party_scale_height_ratio = 1.0
+    if len(dir8_actor_heights) >= 2:
+        min_h = min(dir8_actor_heights.values())
+        max_h = max(dir8_actor_heights.values())
+        if min_h > 0:
+            party_scale_height_ratio = round(float(max_h) / float(min_h), 3)
+    if party_scale_height_ratio > 1.85:
+        (issues if enforce_strict else warnings).append(
+            f"HD2D_PARTY_SCALE_MISMATCH: 8-dir playable actor cell heights diverge by {party_scale_height_ratio:.2f}x (> 1.85x) "
+            f"across {dict(sorted(dir8_actor_heights.items()))}; normalize merged sheets to a unified texel height before packing (HD2D-TEXEL-UNIFY-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1405,6 +1467,8 @@ def audit_hd2d_godot_project(
         "typed_array_ternary_locations": typed_array_ternary_locations,
         "battle_brick_floor_files": battle_brick_floor_files,
         "tight_overworld_cam_files": tight_overworld_cam_files,
+        "duplicate_scene_clone_files": duplicate_scene_clone_files,
+        "party_scale_height_ratio": party_scale_height_ratio,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
