@@ -35,6 +35,7 @@ from art_taste_and_bible_verifier import (
 from oklch_palette_engine import (
     analyze_cross_room_movie_barcode,
     analyze_notan_three_value_structure,
+    audit_block_intensity_and_eye_trace,
 )
 
 
@@ -156,12 +157,14 @@ def audit_block_visual_separation(
             )
 
     movie_barcode = analyze_cross_room_movie_barcode(gameplay_shots)
+    block_intensity_and_eye_trace = audit_block_intensity_and_eye_trace(gameplay_shots)
     return {
         "visual_separation_ok": len(issues) == 0,
         "raw_background_center_glare": raw_bg_glare_ratios,
         "max_raw_background_center_glare": max_raw_center_glare,
         "gameplay_shot_metrics": shot_metrics,
         "movie_barcode_color_script": movie_barcode,
+        "block_intensity_and_eye_trace": block_intensity_and_eye_trace,
         "issues": issues,
     }
 
@@ -242,6 +245,7 @@ def audit_onboarding_and_sawtooth_pacing(
     `PACING-V4-01`: Hodent Zero-Sargent-Tutorial Onboarding & Anthropy/Sylvester Sawtooth Pacing Gate.
     """
     issues: List[str] = []
+    warnings: List[str] = []
 
     # 1. Entry Screen "Sargent Tutorial" Wall-of-Text Check (Hodent Gamer's Brain Ch. 11)
     entry_words = 0
@@ -288,6 +292,31 @@ def audit_onboarding_and_sawtooth_pacing(
                 f"flat_monotonous_pacing_curve (bins={bins}, peak_to_trough={peak_to_trough_ratio}, sign_flips={slope_sign_flips}; require sawtooth tension-release)"
             )
 
+    fractal_interest_curve: Dict[str, Any] = {
+        "evaluated": False,
+        "opening_hook_ratio": None,
+        "climax_in_second_half": None,
+        "tail_collapse": False,
+    }
+
+    if len(density_bins) == 8:
+        max_bin = max(1, max(density_bins))
+        opening_hook_ratio = density_bins[0] / float(max_bin)
+        second_half_peak = max(density_bins[4:])
+        climax_in_second_half = bool(second_half_peak >= 0.85 * max(density_bins))
+        tail_collapse = bool(density_bins[0] == max(density_bins) and second_half_peak < 0.60 * density_bins[0])
+        fractal_interest_curve = {
+            "evaluated": True,
+            "opening_hook_ratio": round(opening_hook_ratio, 4),
+            "climax_in_second_half": climax_in_second_half,
+            "tail_collapse": tail_collapse,
+        }
+        if tail_collapse:
+            warnings.append(
+                f"SCHELL_ANTICLIMACTIC_TAIL_DECAY: Lens #68 fractal interest curve decays from opening peak "
+                f"(bin0={density_bins[0]}, second_half_peak={second_half_peak} < 60% of bin0); escalate toward a late climax."
+            )
+
     return {
         "pacing_ok": len(issues) == 0,
         "entry_screen_effective_words": entry_words,
@@ -296,5 +325,7 @@ def audit_onboarding_and_sawtooth_pacing(
         "intro_to_peak_ratio": intro_to_peak_ratio,
         "peak_to_trough_ratio": peak_to_trough_ratio,
         "sawtooth_slope_sign_flips": slope_sign_flips,
+        "fractal_interest_curve": fractal_interest_curve,
         "issues": issues,
+        "warnings": warnings,
     }
