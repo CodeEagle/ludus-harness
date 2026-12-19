@@ -9,7 +9,8 @@
   ],
   "wave1_lock_contract": {
     "required_file": "SPACE_TIME_LOCK.json",
-    "required_keys": ["genre", "economy_curve", "archetypes", "multi_bot_balance_matrix"]
+    "required_keys": ["genre", "economy_curve", "archetypes", "multi_bot_balance_matrix"],
+    "recommended_book_keys": ["verb_object_matrix", "lanchester_encounters", "feedback_loops", "dependency_stack", "mbt_stat_ledger"]
   },
   "depth_requirements": {
     "min_card_or_tactic_archetypes": 4,

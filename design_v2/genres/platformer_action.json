@@ -10,7 +10,8 @@
   "wave1_lock_contract": {
     "required_file": "SPACE_TIME_LOCK.json",
     "required_keys": ["genre", "world_metrics", "frame_data_60fps"],
-    "metric_required_keys": ["max_jump_height_units", "max_jump_distance_units", "coyote_ms", "jump_buffer_ms", "apex_fall_gravity_mult"]
+    "metric_required_keys": ["max_jump_height_units", "max_jump_distance_units", "coyote_ms", "jump_buffer_ms", "apex_fall_gravity_mult"],
+    "recommended_book_keys": ["verb_object_matrix", "lanchester_encounters", "feedback_loops", "dependency_stack", "mbt_stat_ledger"]
   },
   "depth_requirements": {
     "min_player_verbs": 3,

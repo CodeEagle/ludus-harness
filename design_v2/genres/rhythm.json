@@ -11,7 +11,8 @@
   "wave1_lock_contract": {
     "required_file": "SPACE_TIME_LOCK.json",
     "required_keys": ["genre", "tracks", "judgment_windows_ms"],
-    "track_required_keys": ["track_id", "bpm", "duration_ms", "lead_in_ms", "onset_grid_ms"]
+    "track_required_keys": ["track_id", "bpm", "duration_ms", "lead_in_ms", "onset_grid_ms"],
+    "recommended_book_keys": ["verb_object_matrix", "lanchester_encounters", "feedback_loops", "dependency_stack", "mbt_stat_ledger"]
   },
   "depth_requirements": {
     "min_distinct_note_mechanics": 3,

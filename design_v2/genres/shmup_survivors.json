@@ -9,7 +9,8 @@
   ],
   "wave1_lock_contract": {
     "required_file": "SPACE_TIME_LOCK.json",
-    "required_keys": ["genre", "arena_metrics", "weapon_topologies", "enemy_kinematics"]
+    "required_keys": ["genre", "arena_metrics", "weapon_topologies", "enemy_kinematics"],
+    "recommended_book_keys": ["verb_object_matrix", "lanchester_encounters", "feedback_loops", "dependency_stack", "mbt_stat_ledger"]
   },
   "depth_requirements": {
     "min_player_weapon_topologies": 4,
