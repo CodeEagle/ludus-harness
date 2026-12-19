@@ -59,6 +59,12 @@ def audit_ux_audio_a11y_v58(
             "has_reduced_motion": False,
             "has_negative_feedback": False,
             "has_blocking_tutorial_wall": False,
+            "book_fidelity_signals": {
+                "has_rebindable_controls": False,
+                "has_subtractive_eq_or_lifo_mix": False,
+                "has_dual_task_narrative_guard": False,
+                "has_beat_quantized_events": False,
+            },
             "issues": issues,
             "warnings": warnings,
         }
@@ -137,6 +143,22 @@ def audit_ux_audio_a11y_v58(
             "MISSING_ROBUST_NEGATIVE_FEEDBACK: no explicit invalid/blocked-action feedback detected (`emitNegativeFeedback` / `playRejectTing`)."
         )
 
+    # 5. v8.16 Book-Fidelity Signals (non-breaking telemetry for Hodent / Stevens-Marks / Sweet / Schell)
+    book_fidelity_signals = {
+        "has_rebindable_controls": bool(
+            re.search(r"(setKeyBindings|rebind|InputMap|keyBindings)", combined_js)
+        ),
+        "has_subtractive_eq_or_lifo_mix": bool(
+            re.search(r"(setMidrangeCarveDb|setDialogueCarve|createMixSnapshotStack|peaking)", combined_js)
+        ),
+        "has_dual_task_narrative_guard": bool(
+            re.search(r"(setNarrativeActive|isSuppressedByNarrative|dialogueActive)", combined_js)
+        ),
+        "has_beat_quantized_events": bool(
+            re.search(r"(scheduleOnNextBeat|getNextBeatMs)", combined_js)
+        ),
+    }
+
     return {
         "ux_a11y_ok": len(issues) == 0,
         "has_adaptive_bgm": has_adaptive_bgm,
@@ -146,6 +168,7 @@ def audit_ux_audio_a11y_v58(
         "has_pause_control": has_pause_control,
         "has_reduced_motion": has_reduced_motion,
         "has_negative_feedback": has_negative_feedback,
+        "book_fidelity_signals": book_fidelity_signals,
         "issues": issues,
         "warnings": warnings,
     }

@@ -680,3 +680,361 @@ def audit_lighting_and_shadow_physics(
         "has_chromatic_shadows": has_chromatic_shadows,
         "lighting_physics_ok": lighting_ok,
     }
+
+
+# ---------------------------------------------------------------------------
+# LUDUS-HARNESS v8.16 — Hodent Color-Vision Deficiency (Viénot 1999) &
+# Bruce Block Visual Color-Value Hierarchy / Intensity / Eye-Trace Auditors
+# ---------------------------------------------------------------------------
+
+# Viénot, Brettel & Mollon (1999) linear-sRGB dichromat simulation matrices
+_VIENOT_1999_MATRICES: Dict[str, np.ndarray] = {
+    "deuteranopia": np.array(
+        [
+            [0.367322, 0.860646, -0.227968],
+            [0.280085, 0.672501, 0.047413],
+            [-0.011820, 0.042940, 0.968881],
+        ],
+        dtype=np.float32,
+    ),
+    "protanopia": np.array(
+        [
+            [0.152286, 1.052583, -0.204868],
+            [0.114503, 0.786281, 0.099216],
+            [-0.003882, -0.048116, 1.051998],
+        ],
+        dtype=np.float32,
+    ),
+    "tritanopia": np.array(
+        [
+            [1.255528, -0.076749, -0.178779],
+            [-0.078411, 0.930809, 0.147602],
+            [0.004733, 0.691367, 0.303900],
+        ],
+        dtype=np.float32,
+    ),
+}
+
+
+def simulate_cvd_rgb(rgb_255: np.ndarray, mode: str = "deuteranopia") -> np.ndarray:
+    """
+    Viénot (1999) Linear-RGB Color-Vision Deficiency (CVD) simulator.
+    Converts sRGB [0, 255] via `srgb_to_linear`, applies the linear-RGB dichromat
+    projection matrix for `deuteranopia`, `protanopia` (or `tritanopia`), and
+    converts back via `linear_to_srgb * 255.0` clamped to [0, 255].
+    """
+    arr = np.asarray(rgb_255, dtype=np.float32)
+    m = str(mode).strip().lower()
+    if m == "normal":
+        return np.clip(arr, 0.0, 255.0).astype(np.float32)
+    mat = _VIENOT_1999_MATRICES.get(m)
+    if mat is None:
+        raise ValueError(f"Unsupported CVD simulation mode: {mode!r}")
+
+    lin = srgb_to_linear(arr / 255.0)
+    sim_lin = np.einsum("...j,ij->...i", lin, mat)
+    sim_srgb = linear_to_srgb(np.clip(sim_lin, 0.0, 1.0)) * 255.0
+    return np.clip(sim_srgb, 0.0, 255.0).astype(np.float32)
+
+
+def _extract_hex_list(val: Any) -> List[str]:
+    if isinstance(val, str):
+        return [val] if parse_hex_rgb(val) is not None else []
+    if isinstance(val, (list, tuple)):
+        return [v for v in val if isinstance(v, str) and parse_hex_rgb(v) is not None]
+    return []
+
+
+def audit_colorblind_palette_and_frame(
+    screenshot_path: Optional[Path] = None,
+    art_bible: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Celia Hodent (*The Gamer's Brain*, ~8% male red-green CVD) Colorblindness Auditor.
+    1. Audits `art_bible["palette_roles"]` hero/player vs enemy/threat/danger hex pairs under
+       Viénot 1999 Protanopia & Deuteranopia (`HODENT_COLORBLIND_ROLE_COLLISION`).
+    2. Audits gameplay screenshot chroma retention & OKLab luminance span under CVD
+       (`HODENT_COLORBLIND_RED_GREEN_FLAT_VALUE`).
+    """
+    issues: List[str] = []
+    warnings: List[str] = []
+    role_audits: List[Dict[str, Any]] = []
+
+    hero_tokens = ("hero", "player", "protagonist", "ally")
+    enemy_tokens = ("enemy", "threat", "danger", "hazard", "boss", "hostile")
+
+    if isinstance(art_bible, dict) and isinstance(art_bible.get("palette_roles"), dict):
+        roles = art_bible["palette_roles"]
+        hero_entries: List[Tuple[str, str]] = []
+        enemy_entries: List[Tuple[str, str]] = []
+        for k, v in roles.items():
+            kl = str(k).lower()
+            hexes = _extract_hex_list(v)
+            if not hexes:
+                continue
+            if any(tok in kl for tok in hero_tokens):
+                for hx in hexes:
+                    hero_entries.append((str(k), hx))
+            elif any(tok in kl for tok in enemy_tokens):
+                for hx in hexes:
+                    enemy_entries.append((str(k), hx))
+
+        for h_role, h_hex in hero_entries:
+            h_rgb_tuple = parse_hex_rgb(h_hex)
+            if h_rgb_tuple is None:
+                continue
+            h_rgb = np.array(h_rgb_tuple, dtype=np.float32)
+            h_orig_lab = rgb_to_oklab(h_rgb)
+            for e_role, e_hex in enemy_entries:
+                e_rgb_tuple = parse_hex_rgb(e_hex)
+                if e_rgb_tuple is None:
+                    continue
+                e_rgb = np.array(e_rgb_tuple, dtype=np.float32)
+                e_orig_lab = rgb_to_oklab(e_rgb)
+
+                h_prot_lab = rgb_to_oklab(simulate_cvd_rgb(h_rgb, "protanopia"))
+                e_prot_lab = rgb_to_oklab(simulate_cvd_rgb(e_rgb, "protanopia"))
+                h_deut_lab = rgb_to_oklab(simulate_cvd_rgb(h_rgb, "deuteranopia"))
+                e_deut_lab = rgb_to_oklab(simulate_cvd_rgb(e_rgb, "deuteranopia"))
+
+                prot_de = oklab_delta_e(h_prot_lab, e_prot_lab)
+                deut_de = oklab_delta_e(h_deut_lab, e_deut_lab)
+                prot_dL = abs(float(h_prot_lab[0]) - float(e_prot_lab[0]))
+                deut_dL = abs(float(h_deut_lab[0]) - float(e_deut_lab[0]))
+                orig_dL = abs(float(h_orig_lab[0]) - float(e_orig_lab[0]))
+
+                min_cvd_delta_e = min(prot_de, deut_de)
+                min_value_delta = min(prot_dL, deut_dL)
+                collision = bool(min_cvd_delta_e < 0.11 and min_value_delta < 0.16)
+
+                role_audits.append({
+                    "hero_role": h_role,
+                    "hero_hex": h_hex,
+                    "enemy_role": e_role,
+                    "enemy_hex": e_hex,
+                    "orig_value_delta": round(orig_dL, 4),
+                    "protanopia_delta_e": round(prot_de, 4),
+                    "protanopia_value_delta": round(prot_dL, 4),
+                    "deuteranopia_delta_e": round(deut_de, 4),
+                    "deuteranopia_value_delta": round(deut_dL, 4),
+                    "min_cvd_delta_e": round(min_cvd_delta_e, 4),
+                    "min_value_delta": round(min_value_delta, 4),
+                    "collision": collision,
+                })
+                if collision:
+                    issues.append(
+                        f"HODENT_COLORBLIND_ROLE_COLLISION: {h_role}({h_hex}) vs {e_role}({e_hex}) "
+                        f"collapses under CVD (min_cvd_delta_e={min_cvd_delta_e:.4f} < 0.11, "
+                        f"min_value_delta={min_value_delta:.4f} < 0.16); separate luminance (|ΔL_OK| >= 0.16) "
+                        f"or shift hue onto blue-yellow axis."
+                    )
+
+    min_chroma_retention: Optional[float] = None
+    l_span: Optional[float] = None
+    orig_c: Optional[float] = None
+    deut_c: Optional[float] = None
+    prot_c: Optional[float] = None
+
+    sp = Path(screenshot_path) if screenshot_path is not None else None
+    if sp is not None and sp.is_file():
+        im = Image.open(sp).convert("RGB").resize((240, 135), Image.Resampling.BILINEAR)
+        arr = np.array(im, dtype=np.float32)[int(135 * 0.08) :, :, :]  # exclude top 8% HUD
+        orig_lab = rgb_to_oklab(arr)
+        orig_lch = oklab_to_oklch(orig_lab)
+        deut_lch = rgb_to_oklch(simulate_cvd_rgb(arr, "deuteranopia"))
+        prot_lch = rgb_to_oklch(simulate_cvd_rgb(arr, "protanopia"))
+
+        orig_c = float(np.percentile(orig_lch[:, :, 1], 90))
+        deut_c = float(np.percentile(deut_lch[:, :, 1], 90))
+        prot_c = float(np.percentile(prot_lch[:, :, 1], 90))
+        min_chroma_retention = min(deut_c, prot_c) / max(1e-4, orig_c)
+        l_span = float(np.percentile(orig_lab[:, :, 0], 90) - np.percentile(orig_lab[:, :, 0], 10))
+
+        if orig_c >= 0.11 and min_chroma_retention < 0.45 and l_span < 0.18:
+            msg = (
+                f"HODENT_COLORBLIND_RED_GREEN_FLAT_VALUE: frame loses chromatic separation under CVD "
+                f"(orig_p90_C={orig_c:.4f}, min_chroma_retention={min_chroma_retention:.3f} < 0.45, "
+                f"L_span={l_span:.4f} < 0.18); reinforce value contrast so red-green players retain figure-ground clarity."
+            )
+            warnings.append(msg)
+            if l_span < 0.12:
+                issues.append(msg)
+
+    return {
+        "cvd_ok": len(issues) == 0,
+        "role_audits": role_audits,
+        "min_chroma_retention": round(min_chroma_retention, 4) if min_chroma_retention is not None else None,
+        "luminance_span_okL": round(l_span, 4) if l_span is not None else None,
+        "orig_p90_C": round(orig_c, 4) if orig_c is not None else None,
+        "deuteranopia_p90_C": round(deut_c, 4) if deut_c is not None else None,
+        "protanopia_p90_C": round(prot_c, 4) if prot_c is not None else None,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def audit_block_color_value_hierarchy(screenshot_path: Path) -> Dict[str, Any]:
+    """
+    Bruce Block (*The Visual Story* Ch. 6) Yellow-Lightness / Blue-Darkness Physical Law Auditor.
+    Detects high-chroma bright yellow along the outer 18% perimeter border hijacking first eye
+    fixation away from the inner active playfield.
+    """
+    sp = Path(screenshot_path)
+    issues: List[str] = []
+    warnings: List[str] = []
+    if not sp.is_file():
+        return {
+            "color_value_ok": True,
+            "perimeter_bright_yellow_ratio": 0.0,
+            "center_p95_L": 0.0,
+            "center_max_chroma": 0.0,
+            "issues": issues,
+            "warnings": warnings,
+        }
+
+    im = Image.open(sp).convert("RGB").resize((240, 135), Image.Resampling.BILINEAR)
+    arr = np.array(im, dtype=np.float32)[int(135 * 0.08) :, :, :]  # exclude top 8% HUD
+    h_px, w_px = arr.shape[:2]
+
+    bh = max(1, int(round(h_px * 0.18)))
+    bw = max(1, int(round(w_px * 0.18)))
+    center_mask = np.zeros((h_px, w_px), dtype=bool)
+    center_mask[bh : h_px - bh, bw : w_px - bw] = True
+    perim_mask = ~center_mask
+
+    lch = rgb_to_oklch(arr)
+    L = lch[:, :, 0]
+    C = lch[:, :, 1]
+    H = lch[:, :, 2]
+
+    perim_L = L[perim_mask]
+    perim_C = C[perim_mask]
+    perim_H = H[perim_mask]
+    bright_yellow_mask = (perim_H >= 75.0) & (perim_H <= 118.0) & (perim_C > 0.13) & (perim_L > 0.78)
+    perimeter_bright_yellow_ratio = float(np.mean(bright_yellow_mask))
+    perimeter_bright_yellow_mean_L = (
+        float(np.mean(perim_L[bright_yellow_mask])) if np.any(bright_yellow_mask) else 0.0
+    )
+
+    center_L = L[center_mask]
+    center_C = C[center_mask]
+    center_p95_L = float(np.percentile(center_L, 95))
+    center_max_chroma = float(np.max(center_C))
+
+    if perimeter_bright_yellow_ratio >= 0.06 and perimeter_bright_yellow_mean_L > (center_p95_L - 0.02):
+        warnings.append(
+            f"BLOCK_PERIMETER_YELLOW_FIXATION_HIJACK: outer 18% perimeter contains "
+            f"{perimeter_bright_yellow_ratio:.1%} bright yellow (mean L={perimeter_bright_yellow_mean_L:.3f} vs "
+            f"center p95 L={center_p95_L:.3f}); dim or desaturate perimeter yellow so the active center keeps first fixation."
+        )
+
+    return {
+        "color_value_ok": len(issues) == 0,
+        "perimeter_bright_yellow_ratio": round(perimeter_bright_yellow_ratio, 4),
+        "perimeter_bright_yellow_mean_L": round(perimeter_bright_yellow_mean_L, 4),
+        "center_p95_L": round(center_p95_L, 4),
+        "center_max_chroma": round(center_max_chroma, 4),
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def audit_block_intensity_and_eye_trace(screenshots: Sequence[Path]) -> Dict[str, Any]:
+    """
+    Bruce Block (*The Visual Story* Ch. 2 & Ch. 9) Story-Visual Intensity Progression &
+    3x3 Eye-Trace Quadrant Continuity Auditor across ordered gameplay screenshots.
+    """
+    valid = [Path(p) for p in screenshots if Path(p).is_file()]
+    if not valid:
+        return {
+            "intensity_arc_ok": True,
+            "shots": [],
+            "intensities": [],
+            "eye_trace_quadrants": [],
+            "eye_trace_max_quadrant_jump": 0,
+            "premature_climax_detected": False,
+            "warnings": [],
+        }
+
+    shots: List[Dict[str, Any]] = []
+    intensities: List[float] = []
+    quadrants: List[List[int]] = []
+    warnings: List[str] = []
+
+    for sp in valid:
+        im = Image.open(sp).convert("RGB").resize((240, 135), Image.Resampling.BILINEAR)
+        arr = np.array(im, dtype=np.float32)[int(135 * 0.08) :, :, :]  # exclude top 8% HUD
+        lab = rgb_to_oklab(arr)
+        lch = oklab_to_oklch(lab)
+        L = lab[:, :, 0]
+        C = lch[:, :, 1]
+
+        gx = np.abs(np.diff(L, axis=1, prepend=L[:, :1]))
+        gy = np.abs(np.diff(L, axis=0, prepend=L[:1, :]))
+        mean_sobel = float(np.mean(np.hypot(gx, gy)))
+
+        p95_L = float(np.percentile(L, 95))
+        p10_L = float(np.percentile(L, 10))
+        p90_C = float(np.percentile(C, 90))
+        i_vis = float(
+            np.clip(
+                0.45 * ((p95_L - p10_L) / 0.85)
+                + 0.30 * min(1.0, mean_sobel / 0.09)
+                + 0.25 * min(1.0, p90_C / 0.22),
+                0.0,
+                1.0,
+            )
+        )
+
+        # 3x3 Eye-Trace grid (row 0..2, col 0..2): highest local tonal contrast (p95_L - p5_L)
+        h_px, w_px = L.shape
+        best_r, best_c = 0, 0
+        best_contrast = -1.0
+        for r in range(3):
+            r0 = (r * h_px) // 3
+            r1 = ((r + 1) * h_px) // 3
+            for c in range(3):
+                c0 = (c * w_px) // 3
+                c1 = ((c + 1) * w_px) // 3
+                cell_L = L[r0:r1, c0:c1]
+                contrast = float(np.percentile(cell_L, 95) - np.percentile(cell_L, 5))
+                if contrast > best_contrast:
+                    best_contrast = contrast
+                    best_r, best_c = r, c
+
+        i_vis_r = round(i_vis, 4)
+        intensities.append(i_vis_r)
+        quadrants.append([best_r, best_c])
+        shots.append({
+            "screenshot": sp.name,
+            "intensity": i_vis_r,
+            "luma_contrast_p95_p10": round(p95_L - p10_L, 4),
+            "mean_sobel": round(mean_sobel, 4),
+            "p90_C": round(p90_C, 4),
+            "eye_trace_quadrant": [best_r, best_c],
+            "eye_trace_quadrant_contrast": round(best_contrast, 4),
+        })
+
+    max_jump = 0
+    for idx in range(1, len(quadrants)):
+        jump = abs(quadrants[idx][0] - quadrants[idx - 1][0]) + abs(quadrants[idx][1] - quadrants[idx - 1][1])
+        if jump > max_jump:
+            max_jump = jump
+
+    premature_climax = False
+    if len(intensities) >= 3 and intensities[0] > intensities[-1] + 0.16:
+        premature_climax = True
+        warnings.append(
+            f"BLOCK_PREMATURE_VISUAL_CLIMAX: opening shot visual intensity ({intensities[0]:.3f}) exceeds "
+            f"final shot ({intensities[-1]:.3f}) by > 0.16; escalate contrast, line energy, and chroma toward the climax."
+        )
+
+    return {
+        "intensity_arc_ok": len(warnings) == 0,
+        "shots": shots,
+        "intensities": intensities,
+        "eye_trace_quadrants": quadrants,
+        "eye_trace_max_quadrant_jump": max_jump,
+        "premature_climax_detected": premature_climax,
+        "warnings": warnings,
+    }
