@@ -1,7 +1,47 @@
 class_name HD2DSceneHelpers
 extends RefCounted
-## LUDUS-HARNESS v8.15 Shared Octopath HD-2D PBR Pixel Loader, Cached Matte Materials & Volumetric Environment
+## LUDUS-HARNESS v8.20 Shared Octopath HD-2D PBR Pixel Loader, Persistent Resource Cache, Matte Materials & Volumetric Environment
 static var _matte_mat_cache: Dictionary = {}
+static var _resource_cache: Dictionary = {}
+static var _exists_cache: Dictionary = {}
+static var _ground_mat_cache: Dictionary = {}
+
+
+static func _cached_exists(res_path: String) -> bool:
+	if res_path.is_empty():
+		return false
+	if _exists_cache.has(res_path):
+		return bool(_exists_cache[res_path])
+	var ex := ResourceLoader.exists(res_path)
+	_exists_cache[res_path] = ex
+	return ex
+
+
+static func load_cached_resource(res_path: String) -> Resource:
+	## Loads a Resource once and pins a strong reference so scene queue_free() never drops
+	## and re-uploads WebGL2 GLBs, textures, shaders, or SpriteFrames across transitions.
+	if res_path.is_empty():
+		return null
+	if _resource_cache.has(res_path):
+		return _resource_cache[res_path] as Resource
+	if not _cached_exists(res_path):
+		return null
+	var res := ResourceLoader.load(res_path)
+	if res != null:
+		_resource_cache[res_path] = res
+	return res
+
+
+static func prewarm_resources(res_paths: Array) -> int:
+	## Loads and pins a batch of resource paths into the persistent cache, returning newly cached count.
+	var added := 0
+	for raw_p in res_paths:
+		var p := String(raw_p).strip_edges()
+		if p.is_empty() or _resource_cache.has(p):
+			continue
+		if load_cached_resource(p) != null:
+			added += 1
+	return added
 
 
 static func is_mobile_runtime(ctx: Node = null) -> bool:
@@ -41,10 +81,10 @@ static func notify_audio_method(ctx: Node, method_name: String, args: Array = []
 	return false
 
 static func load_glb_matte(res_path: String, scale_vec: Vector3 = Vector3.ONE) -> Node3D:
-	# HD2D-EXPORT-IO-01: Always load via ResourceLoader so exported .pck / WebAssembly / Steam builds work 100%!
-	var packed := ResourceLoader.load(res_path) as PackedScene
+	# HD2D-EXPORT-IO-01: Always load via ResourceLoader cache so exported .pck / WebAssembly / Steam builds stay hitch-free!
+	var packed := load_cached_resource(res_path) as PackedScene
 	if packed == null:
-		push_warning("HD2DSceneHelpers: failed to ResourceLoader.load GLB %s" % res_path)
+		push_warning("HD2DSceneHelpers: failed to load GLB %s" % res_path)
 		return Node3D.new()
 	var root := packed.instantiate() as Node3D
 	if root == null:
@@ -97,9 +137,9 @@ static func enforce_matte_nearest_recursive(node: Node) -> void:
 
 
 static func load_pixel_texture(res_path: String) -> Texture2D:
-	var tex := ResourceLoader.load(res_path) as Texture2D
+	var tex := load_cached_resource(res_path) as Texture2D
 	if tex == null:
-		push_warning("HD2DSceneHelpers: failed to ResourceLoader.load texture %s" % res_path)
+		push_warning("HD2DSceneHelpers: failed to load texture %s" % res_path)
 	return tex
 
 
@@ -123,7 +163,14 @@ static func make_matte_ground_material(
 	normal_scale: float = 0.35,
 	enable_wet_sheen: bool = true
 ) -> StandardMaterial3D:
-	## v7.7 Octopath Anti-Aliased Pixel PBR Material Builder: mipmaps + anisotropy + low-specular caps!
+	## v8.20 Cached Octopath Anti-Aliased Pixel PBR Material Builder: mipmaps + anisotropy + low-specular caps!
+	var is_web := OS.has_feature("web")
+	var cache_key := "%s|%.3f|%.3f|%.3f|%d|%d" % [tex_res_path, uv_repeat.x, uv_repeat.y, normal_scale, 1 if enable_wet_sheen else 0, 1 if is_web else 0]
+	if _ground_mat_cache.has(cache_key):
+		var cached_tpl := _ground_mat_cache[cache_key] as StandardMaterial3D
+		if cached_tpl != null:
+			return cached_tpl.duplicate() as StandardMaterial3D
+
 	var mat := StandardMaterial3D.new()
 	var tex := load_pixel_texture(tex_res_path)
 	if tex != null:
@@ -131,7 +178,7 @@ static func make_matte_ground_material(
 
 	var stem := tex_res_path.get_basename()
 	var norm_path := stem + "_normal.png"
-	if (not OS.has_feature("web")) and ResourceLoader.exists(norm_path):
+	if (not is_web) and _cached_exists(norm_path):
 		var ntex := load_pixel_texture(norm_path)
 		if ntex != null:
 			mat.normal_enabled = true
@@ -139,7 +186,7 @@ static func make_matte_ground_material(
 			mat.normal_scale = minf(normal_scale, 0.45)
 
 	var rough_path := stem + "_roughness.png"
-	if enable_wet_sheen and ResourceLoader.exists(rough_path):
+	if enable_wet_sheen and _cached_exists(rough_path):
 		var rtex := load_pixel_texture(rough_path)
 		if rtex != null:
 			mat.roughness_texture = rtex
@@ -157,7 +204,7 @@ static func make_matte_ground_material(
 		mat.metallic_specular = 0.04
 
 	var ao_path := stem + "_ao.png"
-	if ResourceLoader.exists(ao_path):
+	if _cached_exists(ao_path):
 		var aotex := load_pixel_texture(ao_path)
 		if aotex != null:
 			mat.ao_enabled = true
@@ -167,7 +214,8 @@ static func make_matte_ground_material(
 
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_scale = uv_repeat
-	return mat
+	_ground_mat_cache[cache_key] = mat
+	return mat.duplicate() as StandardMaterial3D
 
 
 static func make_morning_dawn_sky() -> Sky:
@@ -366,7 +414,7 @@ static func spawn_volumetric_beam(
 	mi.position = pos
 	mi.rotation_degrees = tilt_deg
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sh := ResourceLoader.load("res://shaders/volumetric_light_beam.gdshader") as Shader
+	var sh := load_cached_resource("res://shaders/volumetric_light_beam.gdshader") as Shader
 	if sh != null:
 		var sm := ShaderMaterial.new()
 		sm.shader = sh

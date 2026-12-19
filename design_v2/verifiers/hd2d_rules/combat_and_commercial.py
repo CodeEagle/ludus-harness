@@ -1,4 +1,4 @@
-"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign, spectacle & bond/choice rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39, 43, 44, 45)."""
+"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign, spectacle, seamless transitions & cast parity rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39, 43-45, 47-50)."""
 from __future__ import annotations
 
 import re
@@ -470,6 +470,112 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-CHAR-BONDS-CHOICES-01)."
         )
 
+    # 47. HD2D-TRANSITION-CACHE-01 (v8.20 — Persistent Resource Cache / Prewarm & Zero-Hitch Transitions)
+    has_transition_resource_cache = bool(
+        re.search(r"\b(load_cached_resource|_resource_cache|prewarm_resources)\b", ctx.all_gd_clean)
+        and re.search(
+            r"\b(prewarm_resources|_transition_with_fade|_prewarm_bgm_queue|debounced_autosave|load_cached_resource)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    if (
+        re.search(r"\bHD2DSceneHelpers\b", ctx.all_gd_clean)
+        and chapter_count >= 5
+        and not has_transition_resource_cache
+    ):
+        ctx.warnings.append(
+            "HD2D_TRANSITION_CACHE_MISSING: multi-chapter world lacks persistent resource caching / idle prewarm "
+            "(`load_cached_resource` / `prewarm_resources` + non-blocking transitions) (HD2D-TRANSITION-CACHE-01)."
+        )
+
+    # 48. HD2D-SEAMLESS-BATTLE-01 (v8.20 — Seamless In-World Battle Staging Without World Teardown)
+    has_seamless_battle_transition = bool(
+        (
+            re.search(r"\bsuspend_for_seamless_battle\b", ctx.all_gd_clean)
+            and re.search(r"\bresume_from_seamless_battle\b", ctx.all_gd_clean)
+        )
+        or re.search(r"\bconfigure_seamless_host\b", ctx.all_gd_clean)
+    )
+    if has_break_boost and has_3d_combat_juice and chapter_count >= 5 and not has_seamless_battle_transition:
+        ctx.warnings.append(
+            "HD2D_SEAMLESS_BATTLE_MISSING: multi-chapter JRPG lacks seamless in-world battle staging "
+            "(`suspend_for_seamless_battle` / `resume_from_seamless_battle` / `configure_seamless_host`) "
+            "(HD2D-SEAMLESS-BATTLE-01)."
+        )
+
+    # 49. HD2D-BATTLE-HUD-RICH-01 (v8.20 — Commercial Tactical Battle HUD: Portrait Timeline, Gauges, Weakness Pills & Command Deck)
+    has_portrait_timeline = bool(
+        re.search(r"\b(_?timeline\w*|turn_order\w*)\b", ctx.all_gd_clean, re.IGNORECASE)
+        and re.search(r"\bTextureRect\b", ctx.all_gd_clean)
+    )
+    has_styled_battle_gauges = bool(
+        re.search(r"\b(ProgressBar|StyleBoxFlat)\b", ctx.all_gd_clean)
+        and re.search(
+            r"\b_?(?:bp_orb|bp_pip|bp_seg|boost_gauge|hp_bar|sp_bar|enemy_hp|party_card|hero_card)\w*\b",
+            ctx.all_gd_clean,
+            re.IGNORECASE,
+        )
+    )
+    has_weakness_and_deck = bool(
+        re.search(r"\b(weakness|revealed_weaknesses)\b", ctx.all_gd_clean, re.IGNORECASE)
+        and re.search(r"\b(_cmd_panel|command_deck|skill_btn|skill_card)\b", ctx.all_gd_clean, re.IGNORECASE)
+    )
+    has_rich_tactical_battle_hud = has_portrait_timeline and has_styled_battle_gauges and has_weakness_and_deck
+    if has_break_boost and has_3d_combat_juice and chapter_count >= 5 and not has_rich_tactical_battle_hud:
+        ctx.warnings.append(
+            "HD2D_BATTLE_HUD_TOO_PLAIN: commercial JRPG battle HUD lacks portrait turn-order ribbon, "
+            "styled HP/SP/BP gauges, weakness chips, or caster command deck (HD2D-BATTLE-HUD-RICH-01)."
+        )
+
+    # 50. HD2D-CAST-PARITY-01 (v8.20 — Unified HD Portraits >= 180px & Bust-to-Sprite Asset Coverage)
+    has_bust_sprite_palette_parity = True
+    portraits_dir = ctx.godot_dir / "assets" / "portraits"
+    if portraits_dir.is_dir():
+        portrait_pngs = sorted(
+            p for p in portraits_dir.glob("*.png")
+            if p.is_file() and "portrait" in p.name.lower()
+        )
+        referenced_portraits = set(
+            re.findall(r'res://(assets/portraits/[A-Za-z0-9_.\-]+\.png)', ctx.all_gd_clean)
+        )
+        lowres_portraits: List[str] = []
+        missing_ref_portraits: List[str] = []
+        try:
+            from PIL import Image as _PILImage
+
+            for pp in portrait_pngs:
+                with _PILImage.open(pp) as pim:
+                    pw, ph = pim.size
+                if min(pw, ph) < 180:
+                    lowres_portraits.append(f"{pp.name}({pw}x{ph})")
+            for rel_p in sorted(referenced_portraits):
+                full_p = ctx.godot_dir / rel_p
+                if not full_p.is_file():
+                    missing_ref_portraits.append(rel_p)
+                else:
+                    with _PILImage.open(full_p) as rim:
+                        rw, rh = rim.size
+                    if "bust_" in full_p.name.lower():
+                        if rh < 420:
+                            lowres_portraits.append(f"{full_p.name}({rw}x{rh})")
+                    elif min(rw, rh) < 180:
+                        lowres_portraits.append(f"{full_p.name}({rw}x{rh})")
+        except Exception as exc:
+            lowres_portraits.append(f"portrait_read_error({exc})")
+
+        if lowres_portraits or missing_ref_portraits:
+            has_bust_sprite_palette_parity = False
+            p_reasons: List[str] = []
+            if lowres_portraits:
+                p_reasons.append("sub-HD/chibi portraits (<180px): " + ", ".join(lowres_portraits[:6]))
+            if missing_ref_portraits:
+                p_reasons.append("missing portrait/bust files: " + ", ".join(missing_ref_portraits[:6]))
+            ctx.warnings.append(
+                "HD2D_CAST_PORTRAIT_PARITY_FAIL: "
+                + "; ".join(p_reasons)
+                + "; unify all UI portraits to >= 180px HD illustrated avatars matching busts/sprites (HD2D-CAST-PARITY-01)."
+            )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -508,5 +614,9 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_magic_circle_vfx": has_magic_circle_vfx,
             "has_ultimate_cutin": has_ultimate_cutin,
             "has_character_bonds_and_choices": has_character_bonds_and_choices,
+            "has_transition_resource_cache": has_transition_resource_cache,
+            "has_seamless_battle_transition": has_seamless_battle_transition,
+            "has_rich_tactical_battle_hud": has_rich_tactical_battle_hud,
+            "has_bust_sprite_palette_parity": has_bust_sprite_palette_parity,
         }
     )

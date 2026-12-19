@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.19.0`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.20.0`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -42,7 +42,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.19.0`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.20.0`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -63,7 +63,7 @@ python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
   - HD illustrated bust-up dialogue theatre (`>= 420px` tall `assets/portraits/bust_*.png` with mipmap-generated linear filtering `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS` — never `TEXTURE_FILTER_NEAREST` on HD busts, `HD2D-DIALOGUE-BUST-HD-01` — rising above the dialogue box with active speaker spotlight/hop, inactive dim, multi-speaker script & skip button).
   - Crisp HiDPI & mobile thermal governor: cap `Engine.max_fps = 45` & `scaling_3d_scale = 0.82` on mobile, pre-boot DPR cap `<= 1.75x` mobile / `<= 2.0x` exact integer Retina desktop (`godot_web_and_import_prep.py`), auto-generate mipmaps for `portraits/` `>= 192px` while keeping 2D pixel `sprites/` crisp (`godot_headless_builder.py`), disable `PlanarReflectionViewport` (`UPDATE_DISABLED`) on mobile & dry scenes (30Hz `UPDATE_ONCE` on desktop), cull daytime `OmniLight3D` (`lt.visible = e > 0.04`) and cap night mobile focal lights to `<= 3`, skip dry `next_pass` ground overdraw, and enable 4-tap `mobile_fast_mode` in `tilt_shift_dof.gdshader`.
   - Keep logical portrait UI width `>= 375px` (`content_scale_factor = 1.0` when `min_dim <= 640`) with responsive `GridContainer` + `ScrollContainer` + `AUTOWRAP_WORD_SMART` across Title, World Map Codex, Party, Dialogue, and Battle HUD (`0px` horizontal overflow).
-  - Battle arena uses calm `px_sanctum_floor.png` (`HD2D-BATTLE-FLOOR-01`), pushes backdrop sanctum `.glb` to `z <= -12.4` for 1–4 hero clearance, wires 4-layer hurt VFX + rotating procedural magic circles (`vfx_magic_circle.gdshader`, `HD2D-VFX-MAGIC-CIRCLE-01`), MAX-Boost / Ultimate illustrated cut-in banners & shield-shatter / dual-bond assist VFX (`spawn_ultimate_cutin_vfx`, `spawn_shield_shatter_vfx`, `spawn_dual_bond_assist_vfx`, `HD2D-COMBAT-ULTIMATE-CUTIN-01`), and supports true `SpriteFrames` Phase-2 Boss morphing.
+  - Battle arena supports **Seamless In-World Staging (`HD2D-SEAMLESS-BATTLE-01`)** (`suspend_for_seamless_battle` / `resume_from_seamless_battle` / `configure_seamless_host` keeping exploration world alive with zero black-screen teardown), **Zero-Hitch Resource/Actor/Audio Pre-Warming (`HD2D-TRANSITION-CACHE-01`)** (`HD2DSceneHelpers.load_cached_resource` / `prewarm_resources`, lazy actor weather particles, incremental BGM prewarm), **Commercial Tactical Battle HUD (`HD2D-BATTLE-HUD-RICH-01`)** (portrait turn-order ribbon, styled HP/SP/BP geometric gauges, elemental weakness pills & caster command deck), **HD Cast Parity (`HD2D-CAST-PARITY-01`)** (100% `>= 180px` HD portraits & bust-aligned sprites), calm `px_sanctum_floor.png` (`HD2D-BATTLE-FLOOR-01`), 4-layer hurt VFX + rotating procedural magic circles (`vfx_magic_circle.gdshader`, `HD2D-VFX-MAGIC-CIRCLE-01`), MAX-Boost / Ultimate illustrated cut-in banners & shield-shatter / dual-bond assist VFX (`spawn_ultimate_cutin_vfx`, `spawn_shield_shatter_vfx`, `spawn_dual_bond_assist_vfx`, `HD2D-COMBAT-ULTIMATE-CUTIN-01`), and true `SpriteFrames` Phase-2 Boss morphing.
   - Pre-baked looping `AudioStreamWAV` BGM (never per-frame `AudioStreamGenerator` on WebAssembly), bundled CJK font (`theme/custom_font`), `HD2DMobileTouchOverlay` (2 clean buttons, zero dev cheats), and responsive `size_changed` HUD.
 - **Multi-Chapter Consolidation (`HD2D-MULTI-SCENE-DEDUP-01`)**:
   - Use ONE parameterized scene script per zone archetype driven by a declarative `ChapterRegistry` + namespaced `chapters_state[chapter_id]` save state — never clone `overworld_1.gd` / `overworld_2.gd`.

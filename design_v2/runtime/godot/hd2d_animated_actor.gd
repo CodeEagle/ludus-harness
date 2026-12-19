@@ -16,20 +16,37 @@ const PARTICLE_SHADER := "res://shaders/hd2d_vfx_particle.gdshader"
 signal footstep_triggered(surface: String, world_pos: Vector3)
 
 @export var footsteps_enabled: bool = true
+@export var weather_particles_enabled: bool = true
 @export var occlusion_rim_enabled: bool = true
 @export var oblique_height_compensation: float = 1.12
 @export var occlusion_rim_color: Color = Color(1.0, 0.86, 0.44, 0.96)
 @export var occlusion_fill_color: Color = Color(0.18, 0.34, 0.56, 0.36)
 
+# Static shared pools across all HD2DAnimatedActor instances (zero redundant GPU/shader allocations!)
+static var _shaders_loaded: bool = false
+static var _cached_occ_shader: Shader = null
+static var _cached_weather_shader: Shader = null
+static var _cached_particle_shader: Shader = null
+static var _shadow_disc_cache: Dictionary = {}
+static var _shared_shadow_mat: StandardMaterial3D = null
+static var _shared_fade_grad: Gradient = null
+static var _shared_steam_ramp: Gradient = null
+static var _shared_breath_curve: Curve = null
+static var _shared_splash_mesh: QuadMesh = null
+static var _shared_drip_mesh: QuadMesh = null
+static var _shared_steam_mesh: QuadMesh = null
+static var _shared_breath_mesh: QuadMesh = null
+
 var sprite := AnimatedSprite3D.new()
 var occlusion_sprite := AnimatedSprite3D.new()
 var shadow_caster_sprite := AnimatedSprite3D.new()
 var shadow_mesh := MeshInstance3D.new()
-var dust_particles := CPUParticles3D.new()
-var splash_particles := CPUParticles3D.new()
-var wet_drip_particles := CPUParticles3D.new()
-var drying_steam_particles := CPUParticles3D.new()
-var breath_particles := CPUParticles3D.new()
+var dust_particles: CPUParticles3D = null
+var splash_particles: CPUParticles3D = null
+var wet_drip_particles: CPUParticles3D = null
+var drying_steam_particles: CPUParticles3D = null
+var breath_particles: CPUParticles3D = null
+var _weather_particles_ready: bool = false
 
 # Physical Weather State (coupled live to HD2DWeatherController)
 var wetness: float = 0.0
@@ -62,10 +79,106 @@ var _action_return_to_idle: bool = false
 var _flash_tween: Tween = null
 
 
+static func _ensure_static_pools() -> void:
+	if not _shaders_loaded:
+		_shaders_loaded = true
+		_cached_occ_shader = HD2DSceneHelpers.load_cached_resource(OCCLUSION_RIM_SHADER) as Shader
+		_cached_weather_shader = HD2DSceneHelpers.load_cached_resource(ACTOR_WEATHER_SHADER) as Shader
+		_cached_particle_shader = HD2DSceneHelpers.load_cached_resource(PARTICLE_SHADER) as Shader
+	if _shared_shadow_mat == null:
+		_shared_shadow_mat = StandardMaterial3D.new()
+		_shared_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shared_shadow_mat.albedo_color = Color(0.01, 0.02, 0.04, 0.52)
+		_shared_shadow_mat.roughness = 0.98
+		_shared_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shared_shadow_mat.no_depth_test = false
+
+
+static func _get_pooled_shadow_disc(shadow_radius: float) -> CylinderMesh:
+	var key := int(round(clampf(shadow_radius, 0.10, 4.0) * 100.0))
+	if _shadow_disc_cache.has(key):
+		return _shadow_disc_cache[key] as CylinderMesh
+	var r := float(key) * 0.01
+	var disc := CylinderMesh.new()
+	disc.top_radius = r
+	disc.bottom_radius = r
+	disc.height = 0.01
+	disc.radial_segments = 16
+	_shadow_disc_cache[key] = disc
+	return disc
+
+
+static func _ensure_particle_templates() -> void:
+	_ensure_static_pools()
+	var psh := _cached_particle_shader
+	if _shared_fade_grad == null:
+		_shared_fade_grad = Gradient.new()
+		_shared_fade_grad.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+		_shared_fade_grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	if _shared_steam_ramp == null:
+		_shared_steam_ramp = Gradient.new()
+		_shared_steam_ramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+		_shared_steam_ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+	if _shared_breath_curve == null:
+		_shared_breath_curve = Curve.new()
+		_shared_breath_curve.add_point(Vector2(0.0, 0.35))
+		_shared_breath_curve.add_point(Vector2(0.45, 1.05))
+		_shared_breath_curve.add_point(Vector2(1.0, 1.55))
+	if _shared_splash_mesh == null:
+		_shared_splash_mesh = QuadMesh.new()
+		_shared_splash_mesh.size = Vector2(0.052, 0.095)
+		if psh != null:
+			var spm := ShaderMaterial.new()
+			spm.shader = psh
+			spm.set_shader_parameter("shape_mode", 4)
+			spm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, 0.82))
+			spm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.98))
+			spm.set_shader_parameter("emission_boost", 1.45)
+			spm.set_shader_parameter("billboard_mode_flag", 1.0)
+			_shared_splash_mesh.material = spm
+	if _shared_drip_mesh == null:
+		_shared_drip_mesh = QuadMesh.new()
+		_shared_drip_mesh.size = Vector2(0.036, 0.13)
+		if psh != null:
+			var drm := ShaderMaterial.new()
+			drm.shader = psh
+			drm.set_shader_parameter("shape_mode", 4)
+			drm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, 0.84))
+			drm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.98))
+			drm.set_shader_parameter("emission_boost", 1.55)
+			drm.set_shader_parameter("billboard_mode_flag", 2.0)
+			_shared_drip_mesh.material = drm
+	if _shared_steam_mesh == null:
+		_shared_steam_mesh = QuadMesh.new()
+		_shared_steam_mesh.size = Vector2(0.20, 0.20)
+		if psh != null:
+			var stm := ShaderMaterial.new()
+			stm.shader = psh
+			stm.set_shader_parameter("shape_mode", 3)
+			stm.set_shader_parameter("tint_color", Color(0.95, 0.94, 0.92, 0.28))
+			stm.set_shader_parameter("core_color", Color(1.0, 0.98, 0.94, 0.36))
+			stm.set_shader_parameter("emission_boost", 1.05)
+			stm.set_shader_parameter("billboard_mode_flag", 1.0)
+			_shared_steam_mesh.material = stm
+	if _shared_breath_mesh == null:
+		_shared_breath_mesh = QuadMesh.new()
+		_shared_breath_mesh.size = Vector2(0.24, 0.19)
+		if psh != null:
+			var brm := ShaderMaterial.new()
+			brm.shader = psh
+			brm.set_shader_parameter("shape_mode", 3)
+			brm.set_shader_parameter("tint_color", Color(0.95, 0.98, 1.0, 0.68))
+			brm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.85))
+			brm.set_shader_parameter("emission_boost", 1.32)
+			brm.set_shader_parameter("billboard_mode_flag", 1.0)
+			_shared_breath_mesh.material = brm
+
+
 func setup(frames_res_path: String, pixel_size: float = 0.0138, shadow_radius: float = 0.56, tint: Color = Color.WHITE) -> void:
 	_base_pixel_size = pixel_size
 	_base_tint = tint
-	var frames := ResourceLoader.load(frames_res_path) as SpriteFrames
+	_ensure_static_pools()
+	var frames := HD2DSceneHelpers.load_cached_resource(frames_res_path) as SpriteFrames
 	if frames == null:
 		push_error("HD2DAnimatedActor: failed to load SpriteFrames: " + frames_res_path)
 		return
@@ -92,8 +205,8 @@ func setup(frames_res_path: String, pixel_size: float = 0.0138, shadow_radius: f
 			base_offset = Vector2(-sz.x * 0.5, 0.0)
 			sprite.offset = base_offset
 
-	var occ_sh := ResourceLoader.load(OCCLUSION_RIM_SHADER) as Shader if occlusion_rim_enabled else null
-	var actor_w_sh := ResourceLoader.load(ACTOR_WEATHER_SHADER) as Shader
+	var occ_sh := _cached_occ_shader if occlusion_rim_enabled else null
+	var actor_w_sh := _cached_weather_shader
 	if actor_w_sh != null:
 		_actor_weather_mat = ShaderMaterial.new()
 		_actor_weather_mat.shader = actor_w_sh
@@ -165,35 +278,32 @@ func setup(frames_res_path: String, pixel_size: float = 0.0138, shadow_radius: f
 
 	_has_dir8_anims = frames.has_animation("walk_nw") and frames.has_animation("walk_se")
 
-	# Grounded dark contact occlusion shadow disc (HD2D-UI-01 / HD2D-GROUND-02)
-	var disc := CylinderMesh.new()
-	disc.top_radius = shadow_radius
-	disc.bottom_radius = shadow_radius
-	disc.height = 0.01
-	disc.radial_segments = 16
-	var smat := StandardMaterial3D.new()
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.albedo_color = Color(0.01, 0.02, 0.04, 0.52)
-	smat.roughness = 0.98
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.no_depth_test = false
+	# Grounded dark contact occlusion shadow disc (pooled CylinderMesh + shared StandardMaterial3D)
 	shadow_mesh.name = "ContactShadow"
-	shadow_mesh.mesh = disc
-	shadow_mesh.material_override = smat
+	shadow_mesh.mesh = _get_pooled_shadow_disc(shadow_radius)
+	shadow_mesh.material_override = _shared_shadow_mat
 	shadow_mesh.position = Vector3(0.0, 0.014, 0.0)
 	shadow_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if shadow_mesh.get_parent() != self:
 		add_child(shadow_mesh)
 
-	_setup_weather_particle_children()
+	if footsteps_enabled and weather_particles_enabled and _get_weather_controller() != null:
+		_ensure_weather_particles()
 	play_idle("s")
 	_sync_aux_sprites()
 
 
-func _setup_weather_particle_children() -> void:
-	var psh := ResourceLoader.load(PARTICLE_SHADER) as Shader
+func _ensure_weather_particles() -> void:
+	if _weather_particles_ready or (not footsteps_enabled) or (not weather_particles_enabled):
+		return
+	if _get_weather_controller() == null:
+		return
+	_weather_particles_ready = true
+	_ensure_particle_templates()
+	var psh := _cached_particle_shader
 
 	# 1. Adaptive StrideDust / SnowPowder emitter
+	dust_particles = CPUParticles3D.new()
 	var dmesh := QuadMesh.new()
 	dmesh.size = Vector2(0.18, 0.18)
 	if psh != null:
@@ -205,12 +315,9 @@ func _setup_weather_particle_children() -> void:
 		_dust_mat.set_shader_parameter("emission_boost", 0.85)
 		_dust_mat.set_shader_parameter("billboard_mode_flag", 1.0)
 		dmesh.material = _dust_mat
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
-	grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
 	dust_particles.name = "StrideDust"
 	dust_particles.mesh = dmesh
-	dust_particles.color_ramp = grad
+	dust_particles.color_ramp = _shared_fade_grad
 	dust_particles.emitting = false
 	dust_particles.amount = 6
 	dust_particles.lifetime = 0.38
@@ -223,24 +330,13 @@ func _setup_weather_particle_children() -> void:
 	dust_particles.scale_amount_max = 1.15
 	dust_particles.gravity = Vector3(0.0, -0.35, 0.0)
 	dust_particles.position = Vector3(0.0, 0.06, 0.0)
-	if dust_particles.get_parent() != self:
-		add_child(dust_particles)
+	add_child(dust_particles)
 
 	# 2. Puddle Footstep Water-Splash Droplet Crown (bursts on wet/puddle steps!)
-	var sp_mesh := QuadMesh.new()
-	sp_mesh.size = Vector2(0.052, 0.095)
-	if psh != null:
-		var spm := ShaderMaterial.new()
-		spm.shader = psh
-		spm.set_shader_parameter("shape_mode", 4)
-		spm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, 0.82))
-		spm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.98))
-		spm.set_shader_parameter("emission_boost", 1.45)
-		spm.set_shader_parameter("billboard_mode_flag", 1.0)
-		sp_mesh.material = spm
+	splash_particles = CPUParticles3D.new()
 	splash_particles.name = "StrideWaterSplash"
-	splash_particles.mesh = sp_mesh
-	splash_particles.color_ramp = grad
+	splash_particles.mesh = _shared_splash_mesh
+	splash_particles.color_ramp = _shared_fade_grad
 	splash_particles.one_shot = true
 	splash_particles.explosiveness = 0.85
 	splash_particles.emitting = false
@@ -252,24 +348,13 @@ func _setup_weather_particle_children() -> void:
 	splash_particles.initial_velocity_max = 2.15
 	splash_particles.gravity = Vector3(0.0, -9.8, 0.0)
 	splash_particles.position = Vector3(0.0, 0.06, 0.0)
-	if splash_particles.get_parent() != self:
-		add_child(splash_particles)
+	add_child(splash_particles)
 
 	# 3. Soaked Cloak Hem Dripping Water Droplets (drips downward when wetness > 0.30!)
-	var dr_mesh := QuadMesh.new()
-	dr_mesh.size = Vector2(0.036, 0.13)
-	if psh != null:
-		var drm := ShaderMaterial.new()
-		drm.shader = psh
-		drm.set_shader_parameter("shape_mode", 4)
-		drm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, 0.84))
-		drm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.98))
-		drm.set_shader_parameter("emission_boost", 1.55)
-		drm.set_shader_parameter("billboard_mode_flag", 2.0)
-		dr_mesh.material = drm
+	wet_drip_particles = CPUParticles3D.new()
 	wet_drip_particles.name = "WetCloakDrips"
-	wet_drip_particles.mesh = dr_mesh
-	wet_drip_particles.color_ramp = grad
+	wet_drip_particles.mesh = _shared_drip_mesh
+	wet_drip_particles.color_ramp = _shared_fade_grad
 	wet_drip_particles.emitting = false
 	wet_drip_particles.amount = 12
 	wet_drip_particles.lifetime = 0.36
@@ -281,27 +366,13 @@ func _setup_weather_particle_children() -> void:
 	wet_drip_particles.initial_velocity_min = 0.55
 	wet_drip_particles.initial_velocity_max = 1.15
 	wet_drip_particles.gravity = Vector3(0.0, -8.5, 0.0)
-	if wet_drip_particles.get_parent() != self:
-		add_child(wet_drip_particles)
+	add_child(wet_drip_particles)
 
 	# 4. Warm Shelter Drying Steam Wisps (rises gently off soaked cloak when stepping under roof shelter!)
-	var st_mesh := QuadMesh.new()
-	st_mesh.size = Vector2(0.20, 0.20)
-	if psh != null:
-		var stm := ShaderMaterial.new()
-		stm.shader = psh
-		stm.set_shader_parameter("shape_mode", 3)
-		stm.set_shader_parameter("tint_color", Color(0.95, 0.94, 0.92, 0.28))
-		stm.set_shader_parameter("core_color", Color(1.0, 0.98, 0.94, 0.36))
-		stm.set_shader_parameter("emission_boost", 1.05)
-		stm.set_shader_parameter("billboard_mode_flag", 1.0)
-		st_mesh.material = stm
+	drying_steam_particles = CPUParticles3D.new()
 	drying_steam_particles.name = "ShelterDryingSteam"
-	drying_steam_particles.mesh = st_mesh
-	var sramp := Gradient.new()
-	sramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
-	sramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
-	drying_steam_particles.color_ramp = sramp
+	drying_steam_particles.mesh = _shared_steam_mesh
+	drying_steam_particles.color_ramp = _shared_steam_ramp
 	drying_steam_particles.emitting = false
 	drying_steam_particles.amount = 5
 	drying_steam_particles.lifetime = 0.95
@@ -313,24 +384,13 @@ func _setup_weather_particle_children() -> void:
 	drying_steam_particles.initial_velocity_min = 0.28
 	drying_steam_particles.initial_velocity_max = 0.55
 	drying_steam_particles.gravity = Vector3(0.0, 0.15, 0.0)
-	if drying_steam_particles.get_parent() != self:
-		add_child(drying_steam_particles)
+	add_child(drying_steam_particles)
 
-	# 5. Rhythmic Cold Breath Vapor Puffs (`哈气` in snow weather!)
-	var br_mesh := QuadMesh.new()
-	br_mesh.size = Vector2(0.24, 0.19)
-	if psh != null:
-		var brm := ShaderMaterial.new()
-		brm.shader = psh
-		brm.set_shader_parameter("shape_mode", 3)
-		brm.set_shader_parameter("tint_color", Color(0.95, 0.98, 1.0, 0.68))
-		brm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.85))
-		brm.set_shader_parameter("emission_boost", 1.32)
-		brm.set_shader_parameter("billboard_mode_flag", 1.0)
-		br_mesh.material = brm
+	# 5. Rhythmic Cold Breath Vapor Puffs (in snow weather!)
+	breath_particles = CPUParticles3D.new()
 	breath_particles.name = "ColdBreathVapor"
-	breath_particles.mesh = br_mesh
-	breath_particles.color_ramp = sramp
+	breath_particles.mesh = _shared_breath_mesh
+	breath_particles.color_ramp = _shared_steam_ramp
 	breath_particles.one_shot = true
 	breath_particles.explosiveness = 0.58
 	breath_particles.emitting = false
@@ -342,13 +402,8 @@ func _setup_weather_particle_children() -> void:
 	breath_particles.initial_velocity_min = 0.26
 	breath_particles.initial_velocity_max = 0.54
 	breath_particles.gravity = Vector3(0.0, 0.28, 0.0)
-	var bsc := Curve.new()
-	bsc.add_point(Vector2(0.0, 0.35))
-	bsc.add_point(Vector2(0.45, 1.05))
-	bsc.add_point(Vector2(1.0, 1.55))
-	breath_particles.scale_amount_curve = bsc
-	if breath_particles.get_parent() != self:
-		add_child(breath_particles)
+	breath_particles.scale_amount_curve = _shared_breath_curve
+	add_child(breath_particles)
 
 
 func set_occlusion_rim_colors(rim_col: Color, fill_col: Color) -> void:
@@ -404,6 +459,9 @@ func _update_weather_interaction(delta: float) -> void:
 		_visual_lean_rad = lerpf(_visual_lean_rad, _stride_lean_rad, minf(1.0, delta * 12.0))
 		return
 
+	if footsteps_enabled and weather_particles_enabled and not _weather_particles_ready:
+		_ensure_weather_particles()
+
 	var wid := String(wc.get("current_weather"))
 	var w_str := float(wc.get("wind_strength"))
 	var l_flash := float(wc.get("lightning_flash_strength"))
@@ -434,8 +492,10 @@ func _update_weather_interaction(delta: float) -> void:
 		wetness = move_toward(wetness, 0.0, delta * dry_rate)
 	puddle_splash_wet = move_toward(puddle_splash_wet, 0.0, delta * 0.26)
 
-	wet_drip_particles.emitting = (wetness > 0.30 or puddle_splash_wet > 0.35)
-	drying_steam_particles.emitting = (is_sheltered and wetness > 0.22)
+	if wet_drip_particles != null:
+		wet_drip_particles.emitting = (wetness > 0.30 or puddle_splash_wet > 0.35)
+	if drying_steam_particles != null:
+		drying_steam_particles.emitting = (is_sheltered and wetness > 0.22)
 
 	# 2. Snow Hat/Shoulder Accumulation & Rhythmic Cold Breath Vapor (`哈气`)
 	if wid == "snow" and not is_sheltered:
@@ -444,7 +504,7 @@ func _update_weather_interaction(delta: float) -> void:
 	else:
 		snow_frost = move_toward(snow_frost, 0.0, delta * (0.50 if is_sheltered else 0.42))
 
-	if wid == "snow":
+	if wid == "snow" and breath_particles != null:
 		_breath_timer -= delta
 		if _breath_timer <= 0.0:
 			_breath_timer = 1.45 if _is_moving else 1.85
@@ -558,19 +618,22 @@ func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "st
 		sprite.position.y = absf(sin(_stride_phase)) * 0.032
 
 		# Adapt stride kick particles to live weather: water splashes in wet/puddles, white powder in snow, tan dust when dry!
+		if wc != null and footsteps_enabled and weather_particles_enabled and not _weather_particles_ready:
+			_ensure_weather_particles()
 		var is_wet_ground := (in_puddle > 0.12) or (w_wet > 0.45 and not is_sheltered)
 		var is_snow_ground := (w_snow > 0.38 and not is_sheltered)
-		if is_wet_ground:
-			dust_particles.emitting = false
-		else:
-			if _dust_mat != null:
-				if is_snow_ground:
-					_dust_mat.set_shader_parameter("tint_color", Color(0.90, 0.95, 1.0, 0.62))
-					_dust_mat.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.78))
-				else:
-					_dust_mat.set_shader_parameter("tint_color", Color(0.84, 0.80, 0.72, 0.36))
-					_dust_mat.set_shader_parameter("core_color", Color(0.95, 0.92, 0.86, 0.36))
-			dust_particles.emitting = true
+		if dust_particles != null:
+			if is_wet_ground:
+				dust_particles.emitting = false
+			else:
+				if _dust_mat != null:
+					if is_snow_ground:
+						_dust_mat.set_shader_parameter("tint_color", Color(0.90, 0.95, 1.0, 0.62))
+						_dust_mat.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.78))
+					else:
+						_dust_mat.set_shader_parameter("tint_color", Color(0.84, 0.80, 0.72, 0.36))
+						_dust_mat.set_shader_parameter("core_color", Color(0.95, 0.92, 0.86, 0.36))
+				dust_particles.emitting = true
 
 		_step_timer -= delta
 		if _step_timer <= 0.0:
@@ -582,8 +645,9 @@ func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "st
 					eff_surface = w_surf
 			if eff_surface == "water" or in_puddle > 0.12 or (w_wet > 0.55 and not is_sheltered):
 				puddle_splash_wet = minf(1.0, puddle_splash_wet + (0.36 if in_puddle > 0.12 else 0.14))
-				splash_particles.restart()
-				splash_particles.emitting = true
+				if splash_particles != null:
+					splash_particles.restart()
+					splash_particles.emitting = true
 			if footsteps_enabled:
 				footstep_triggered.emit(eff_surface, global_position)
 				var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
@@ -596,7 +660,8 @@ func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "st
 		_stride_lean_rad = lerpf(_stride_lean_rad, 0.0, minf(1.0, delta * 10.0))
 		sprite.rotation.z = 0.0
 		sprite.position.y = lerpf(sprite.position.y, 0.0, minf(1.0, delta * 10.0))
-		dust_particles.emitting = false
+		if dust_particles != null:
+			dust_particles.emitting = false
 
 
 func play_idle(dir8: String = "") -> void:

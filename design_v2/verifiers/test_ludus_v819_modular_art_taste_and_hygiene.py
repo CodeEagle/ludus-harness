@@ -111,9 +111,8 @@ class TestLudusV819ModularArtTasteAndHygiene(unittest.TestCase):
         )
 
     def test_d_version_819_matches_pyproject(self) -> None:
-        self.assertEqual(ludus.__version__, "8.19.0")
+        self.assertGreaterEqual(tuple(int(p) for p in ludus.__version__.split(".")[:2]), (8, 19))
         pyproject = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(pyproject["project"]["version"], "8.19.0")
         self.assertEqual(pyproject["project"]["version"], ludus.__version__)
 
     def test_e_v819_architecture_doc_exists_and_has_zero_personal_paths(self) -> None:

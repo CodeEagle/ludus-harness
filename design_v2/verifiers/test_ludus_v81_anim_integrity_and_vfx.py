@@ -1534,6 +1534,75 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_COMBAT_ULTIMATE_CUTIN_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_CHAR_BONDS_CHOICES_MISSING" in w for w in good["warnings"]))
 
+    def test_v820_seamless_battle_transition_rich_hud_and_cast_parity(self) -> None:
+        """Verifies v8.20 canonical prewarm/lazy-actor kits & 4 commercial checks: has_transition_resource_cache, has_seamless_battle_transition, has_rich_tactical_battle_hud & has_bust_sprite_palette_parity."""
+        helpers_src = (RUNTIME_GODOT_DIR / "hd2d_scene_helpers.gd").read_text(encoding="utf-8")
+        self.assertIn("static func load_cached_resource(", helpers_src)
+        self.assertIn("static func prewarm_resources(", helpers_src)
+        actor_src = (RUNTIME_GODOT_DIR / "hd2d_animated_actor.gd").read_text(encoding="utf-8")
+        self.assertIn("weather_particles_enabled", actor_src)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # 1. Negative case: 6-chapter JRPG missing resource cache, seamless battle, rich HUD, and shipping 128x128 chibi portrait
+            bad_root = tmp_dir / "bad_v820"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            (gp_bad / "assets" / "portraits").mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (128, 128), (180, 120, 90, 255)).save(gp_bad / "assets" / "portraits" / "portrait_hero.png")
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "rpg_plain.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                'const HERO_PORTRAIT := "res://assets/portraits/portrait_hero.png"\n'
+                "var boost_level := 0\n"
+                "var shield := 4\n"
+                "var revealed_weaknesses := []\n"
+                "func _ready():\n"
+                "\tvar _h := HD2DSceneHelpers\n"
+                "\tvar _l := Label3D.new()\n"
+                "\tvar _p := CPUParticles3D.new()\n"
+                "func spawn_damage_num(): pass\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_transition_resource_cache"])
+            self.assertFalse(bad["has_seamless_battle_transition"])
+            self.assertFalse(bad["has_rich_tactical_battle_hud"])
+            self.assertFalse(bad["has_bust_sprite_palette_parity"])
+            self.assertTrue(any("HD2D_TRANSITION_CACHE_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_SEAMLESS_BATTLE_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_BATTLE_HUD_TOO_PLAIN" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_CAST_PORTRAIT_PARITY_FAIL" in w for w in bad["warnings"]))
+
+            # 2. Positive case: add resource cache/prewarm, seamless world host, rich tactical HUD & 192x192 HD portrait
+            Image.new("RGBA", (192, 192), (180, 120, 90, 255)).save(gp_bad / "assets" / "portraits" / "portrait_hero.png")
+            (gp_bad / "scripts" / "rpg_v820.gd").write_text(
+                "extends Node3D\n"
+                "var _timeline_bar: HBoxContainer = null\n"
+                "var _cmd_panel: PanelContainer = null\n"
+                "var _enemy_hp_bar: ProgressBar = null\n"
+                "func _setup_ui():\n"
+                "\tvar _t := TextureRect.new()\n"
+                "\tvar _sb := StyleBoxFlat.new()\n"
+                "\tvar _bp_orb := Panel.new()\n"
+                "func load_cached_resource(p: String) -> Resource: return null\n"
+                "func prewarm_resources(_arr: Array) -> int: return 0\n"
+                "func suspend_for_seamless_battle() -> Dictionary: return {}\n"
+                "func resume_from_seamless_battle(_v: bool, _t: String) -> void: pass\n"
+                "func configure_seamless_host(_ctx: Dictionary) -> void: pass\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_transition_resource_cache"])
+            self.assertTrue(good["has_seamless_battle_transition"])
+            self.assertTrue(good["has_rich_tactical_battle_hud"])
+            self.assertTrue(good["has_bust_sprite_palette_parity"])
+            self.assertFalse(any("HD2D_TRANSITION_CACHE_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_SEAMLESS_BATTLE_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_BATTLE_HUD_TOO_PLAIN" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_CAST_PORTRAIT_PARITY_FAIL" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

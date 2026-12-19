@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.19 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V819-01`)
+LUDUS-HARNESS v8.20 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V820-01`)
 
 Modular orchestrator over the 5 domain rule modules in `design_v2/verifiers/hd2d_rules/`:
   - `materials_and_pbr`: Rules 1, 2, 13 (nearest/mipmaps/anisotropy, foliage, PBR & atmosphere)
   - `camera_and_cutaway`: Rules 3, 4, 26, 31, 34, 37, 40 (pitch/FOV, DoF, occlusion rim, roof & front-wall cutaway, crisp tilt-shift)
-  - `combat_and_commercial`: Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39, 43, 44, 45 (JRPG combat, long-form campaign, spectacle VFX, bonds & choices)
+  - `combat_and_commercial`: Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39, 43-45, 47-50 (JRPG combat, seamless battle, rich HUD, cast parity)
   - `actors_and_animation`: Rules 7, 12, 17, 19, 20, 23, 36, 41, 42 (texels, 8-dir, stride, integrity, actor height, HD busts)
   - `world_weather_and_safety`: Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38, 46 (boundaries, mobile, weather, safety, kit drift)
 """
@@ -58,6 +58,8 @@ _RESULT_METRIC_KEYS = (
     "has_magic_circle_vfx", "has_ultimate_cutin", "has_character_bonds_and_choices",
     "drifted_ludus_kits", "has_synced_ludus_kits",
     "has_stevens_audio_buses", "has_reduced_motion_camera", "has_gilland_erosion_vfx",
+    "has_transition_resource_cache", "has_seamless_battle_transition",
+    "has_rich_tactical_battle_hud", "has_bust_sprite_palette_parity",
 )
 
 
@@ -107,7 +109,7 @@ def audit_hd2d_godot_project(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v8.19 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
+        description="LUDUS-HARNESS v8.20 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
     )
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")
