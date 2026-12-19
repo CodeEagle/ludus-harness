@@ -125,7 +125,7 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, f"ludus doctor failed: {proc.stderr}\n{proc.stdout}")
         data = json.loads(proc.stdout)
         self.assertTrue(data["ok"])
-        self.assertEqual(data["godot_kits"]["scripts_count"], 10)
+        self.assertEqual(data["godot_kits"]["scripts_count"], 11)
         self.assertEqual(data["godot_kits"]["shaders_count"], 17)
         self.assertGreaterEqual(data["tests"]["design_v2_verifiers_count"], 10)
 
@@ -133,7 +133,7 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             target = Path(td) / "godot_project"
 
-            # 1. Initial sync copies all 10 .gd + 17 .gdshader files and writes manifest
+            # 1. Initial sync copies all 11 .gd + 17 .gdshader files and writes manifest
             sync1 = subprocess.run(
                 [sys.executable, "-m", "ludus", "sync-godot-kits", "--godot-dir", str(target)],
                 cwd=str(REPO_ROOT),
@@ -143,21 +143,21 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
             )
             self.assertEqual(sync1.returncode, 0, sync1.stderr)
             sync1_data = json.loads(sync1.stdout)
-            self.assertEqual(sync1_data["scripts_count"], 10)
+            self.assertEqual(sync1_data["scripts_count"], 11)
             self.assertEqual(sync1_data["shaders_count"], 17)
 
             gd_copied = sorted((target / "scripts").glob("*.gd"))
             sh_copied = sorted((target / "shaders").glob("*.gdshader"))
-            self.assertEqual(len(gd_copied), 10)
+            self.assertEqual(len(gd_copied), 11)
             self.assertEqual(len(sh_copied), 17)
 
             manifest_p = target / ".ludus_kits_manifest.json"
             self.assertTrue(manifest_p.is_file())
             manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
             self.assertEqual(manifest["harness_version"], ludus.__version__)
-            self.assertEqual(manifest["scripts_count"], 10)
+            self.assertEqual(manifest["scripts_count"], 11)
             self.assertEqual(manifest["shaders_count"], 17)
-            self.assertEqual(len(manifest["files"]), 27)
+            self.assertEqual(len(manifest["files"]), 28)
 
             # 2. --check passes immediately after sync
             chk1 = subprocess.run(
@@ -217,6 +217,7 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--project-root", proc.stdout)
+        self.assertIn("--long-form", proc.stdout)
 
 
 if __name__ == "__main__":

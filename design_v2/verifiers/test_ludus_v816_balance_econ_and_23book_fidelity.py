@@ -312,7 +312,7 @@ class TestLudusV816EconomyKitNodeRuntime(unittest.TestCase):
 class TestLudusV816Triangulation23BookScorecard(unittest.TestCase):
     def test_triangulation_audit_emits_23_book_summary_and_wires_pillar6(self) -> None:
         self.assertEqual(len(CANONICAL_23_BOOKS_REGISTRY), 23)
-        self.assertEqual(ludus.__version__, "8.16.0")
+        self.assertGreaterEqual(tuple(int(p) for p in ludus.__version__.split(".")[:2]), (8, 16))
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.16`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.17`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -41,7 +41,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.16`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.17`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -49,7 +49,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 - **8-Direction SpriteFrames**: `hd2d_spriteframes_foundry.py` — builds WebGL2-safe (`<= 4096px`) atlases with 4-phase alternating side-walk strides (`HD2D-LOCO-STRIDE-01`), 1px transparent frame borders, `0` OOB/empty frames, and unified height ratio (`<= 1.85x` across all 8-dir party actors per `HD2D-TEXEL-UNIFY-01`).
 
 ### B. Universal Godot Runtime Kits & Shaders (`design_v2/runtime/godot/`)
-Sync and verify all 10 `hd2d_*.gd` kits and 17 `shaders/*.gdshader` files into `godot_project/scripts/` and `godot_project/shaders/` using the unified CLI (preferred over manual copying):
+Sync and verify all 11 `hd2d_*.gd` kits (including `hd2d_jrpg_campaign_kit.gd`) and 17 `shaders/*.gdshader` files into `godot_project/scripts/` and `godot_project/shaders/` using the unified CLI (preferred over manual copying):
 ```bash
 python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
 ```
@@ -66,6 +66,9 @@ python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
   - Pre-baked looping `AudioStreamWAV` BGM (never per-frame `AudioStreamGenerator` on WebAssembly), bundled CJK font (`theme/custom_font`), `HD2DMobileTouchOverlay` (2 clean buttons, zero dev cheats), and responsive `size_changed` HUD.
 - **Multi-Chapter Consolidation (`HD2D-MULTI-SCENE-DEDUP-01`)**:
   - Use ONE parameterized scene script per zone archetype driven by a declarative `ChapterRegistry` + namespaced `chapters_state[chapter_id]` save state — never clone `overworld_1.gd` / `overworld_2.gd`.
+- **Long-Form JRPG Campaign Kit & `--long-form` Gate (`HD2D-LONGFORM-PROGRESSION-01`, `HD2D-LONGFORM-EXPLORATION-01`)**:
+  - Wire `hd2d_jrpg_campaign_kit.gd` (`HD2DJRPGCampaignKit`) for Lv.1–75 quadratic EXP curves, 3-slot equipment (`weapon`, `armor`, `accessory`) + shop economy, active+bench (75%) EXP sharing, level-gated skill unlocks, HH:MM:SS playtime formatting, and deterministic campaign-hour estimation.
+  - Enable `--long-form` on `hd2d_godot_gate.py` for full commercial campaigns (`>= 10` chapters, roaming packs + persistent treasure chests, side quests + bestiary + endgame tower/gauntlet, multi-slot playtime saves, local `battle_speed_mult` + `battle_auto_mode` without mutating global `Engine.time_scale`, and `>= 12.0h` estimated campaign length).
 - **Godot 4 GDScript Safety (`HD2D-GDSCRIPT-TYPED-ARR-01`)**:
   - Never write `var x: Array[T] = [...] if cond else [...]` (runtime crash in Godot 4); use an `if/else` block.
 
@@ -77,9 +80,9 @@ python3 design_v2/foundry/godot_headless_builder.py \
   --export-web <project>/dist/web \
   --title "<Game Title>"
 
-# 2. Strict Commercial Gate (must pass with hd2d_godot_ok: true, 0 issues, 0 warnings)
+# 2. Strict Commercial Gate (must pass with hd2d_godot_ok: true, 0 issues, 0 warnings; add --long-form for 12h+ campaigns)
 python3 design_v2/verifiers/hd2d_godot_gate.py \
-  --project-root <project> --strict --commercial
+  --project-root <project> --strict --commercial [--long-form]
 
 # 3. Headless Godot E2E + 8-Direction Perimeter Seal Probe
 godot --headless --path <project>/godot_project --script res://../scripts/test_e2e.gd

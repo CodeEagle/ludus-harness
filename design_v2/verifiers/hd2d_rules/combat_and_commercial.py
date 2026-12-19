@@ -1,4 +1,4 @@
-"""Combat, VFX craft, audio, UI readability & commercial release rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33)."""
+"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign & commercial release rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39)."""
 from __future__ import annotations
 
 import re
@@ -8,7 +8,7 @@ from .context import HD2DAuditContext, strip_gd_comments
 
 
 def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
-    """Evaluate HD2D-JRPG-01, STEAM-REL-01, HD2D-AUDIO-01, HD2D-JUICE-01, HD2D-EXPORT-IO-01, HD2D-WEB-FONT-01, HD2D-STORY-01, HD2D-TRAVERSAL-01, HD2D-VFX-SHADER-01, HD2D-PARTICLE-CRAFT-01, HD2D-UI-READABILITY-01, HD2D-NO-DEV-CHEAT-HUD-01, HD2D-BATTLE-FLOOR-01."""
+    """Evaluate HD2D-JRPG-01, STEAM-REL-01, HD2D-AUDIO-01, HD2D-JUICE-01, HD2D-EXPORT-IO-01, HD2D-WEB-FONT-01, HD2D-STORY-01, HD2D-TRAVERSAL-01, HD2D-VFX-SHADER-01, HD2D-PARTICLE-CRAFT-01, HD2D-UI-READABILITY-01, HD2D-NO-DEV-CHEAT-HUD-01, HD2D-BATTLE-FLOOR-01, HD2D-LONGFORM-PROGRESSION-01, HD2D-LONGFORM-EXPLORATION-01."""
     # 5. HD2D-JRPG-01: Break & Boost combat + multi-surface footsteps + audio ducking
     has_break_boost = bool(
         re.search(r"\b(boost_level|bp|boost_points)\b", ctx.all_gd, re.IGNORECASE)
@@ -244,6 +244,142 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             + "); use `px_sanctum_floor.png` or `px_cavern_floor.png` so fighters & shadows read cleanly (HD2D-BATTLE-FLOOR-01)."
         )
 
+    # 39. HD2D-LONGFORM-PROGRESSION-01 & HD2D-LONGFORM-EXPLORATION-01 (v8.17 — Long-Form JRPG Campaign Gate)
+    ch_order_ids = set()
+    for ch_match in re.finditer(r"\bCHAPTER_ORDER\b[^=\n]*=\s*\[([\s\S]*?)\]", ctx.all_gd_clean):
+        for cid in re.findall(r'["\'](ch\d+_[a-z0-9_]+)["\']', ch_match.group(1), re.IGNORECASE):
+            ch_order_ids.add(cid.lower())
+    if ch_order_ids:
+        chapter_count = len(ch_order_ids)
+    else:
+        fallback_ch_ids = {
+            cid.lower()
+            for cid in re.findall(r'["\'](ch\d+_[a-z0-9_]+)["\']', ctx.all_gd_clean, re.IGNORECASE)
+        }
+        chapter_count = max(1, len(fallback_ch_ids))
+
+    has_exp_level_curve = bool(
+        re.search(r"\bHD2DJRPGCampaignKit\b", ctx.all_gd_clean)
+        or (
+            re.search(r"\bexp_for_next_level\b", ctx.all_gd_clean)
+            and re.search(r"\b(award_party_exp|unlock_lv)\b", ctx.all_gd_clean)
+        )
+    )
+    has_equipment_and_shop = bool(
+        re.search(r'["\']weapon["\']', ctx.all_gd_clean)
+        and re.search(r'["\']armor["\']', ctx.all_gd_clean)
+        and re.search(r'["\']accessory["\']', ctx.all_gd_clean)
+        and re.search(r"\b(buy_shop_item|get_shop_stock)\b", ctx.all_gd_clean)
+    )
+    has_roaming_and_chest_loop = bool(
+        (
+            re.search(r"\bget_roaming_pack\b", ctx.all_gd_clean)
+            or (
+                re.search(r"\broaming\b", ctx.all_gd_clean, re.IGNORECASE)
+                and re.search(r'["\'][^"\']*roam[^"\']*["\']', ctx.all_gd_clean, re.IGNORECASE)
+            )
+        )
+        and re.search(r"\bopened_chests\b", ctx.all_gd_clean)
+        and re.search(r"\b(get_chest_loot|claim_chest_loot)\b", ctx.all_gd_clean)
+    )
+    has_sidequests_and_compendium = bool(
+        re.search(r"\b(get_all_side_quests|quests_state)\b", ctx.all_gd_clean)
+        and re.search(r"\bbestiary_seen\b", ctx.all_gd_clean)
+        and re.search(r"\b(get_abyss_floor_cfg|abyss_highest_cleared|tower_floor)\b", ctx.all_gd_clean)
+    )
+    has_playtime_multisave = bool(
+        re.search(r"\bplaytime_sec\b", ctx.all_gd_clean)
+        and re.search(r"\bformat_playtime\b", ctx.all_gd_clean)
+        and re.search(r"\b(save_game_slot|SAVE_SLOT_FMT)\b", ctx.all_gd_clean)
+    )
+    has_battle_speed_qol = bool(
+        re.search(r"\bbattle_speed_mult\b", ctx.all_gd_clean)
+        and re.search(r"\bbattle_auto_mode\b", ctx.all_gd_clean)
+    )
+
+    battle_timescale_mutations: List[str] = []
+    timescale_assign_re = re.compile(r"\bEngine\.time_scale\s*(?:[+\-*/])?=(?!=)")
+    func_def_re = re.compile(r"^\s*(?:static\s+)?func\s+([A-Za-z_]\w*)")
+    for gd_path, gd_src in ctx.gd_files:
+        lname = gd_path.name.lower()
+        if any(tok in lname for tok in ("test", "smoke", "vfx", "particle", "hitstop")):
+            continue
+        clean_src = strip_gd_comments(gd_src)
+        is_battle_script = (
+            ("battle" in lname or "combat" in lname)
+            or bool(re.search(r"\b(battle_speed_mult|battle_auto_mode|revealed_weaknesses|boost_level)\b", clean_src))
+        )
+        if not is_battle_script:
+            continue
+        cur_func = ""
+        for line_no, line in enumerate(clean_src.splitlines(), 1):
+            fm = func_def_re.match(line)
+            if fm:
+                cur_func = fm.group(1).lower()
+            if timescale_assign_re.search(line):
+                if "hitstop" not in cur_func and "hitstop" not in line.lower():
+                    battle_timescale_mutations.append(f"{gd_path.name}:{line_no}")
+    if battle_timescale_mutations:
+        ctx.warnings.append(
+            "HD2D_GLOBAL_TIMESCALE_MUTATION: battle script mutates global `Engine.time_scale` outside hitstop ("
+            + ", ".join(battle_timescale_mutations[:6])
+            + "); scale local battle tweens and animations via `battle_speed_mult` instead (HD2D-LONGFORM-PROGRESSION-01)."
+        )
+
+    side_quest_ids = {
+        sq.lower()
+        for sq in re.findall(r'["\'](sq_[a-z0-9_]+)["\']', ctx.all_gd_clean, re.IGNORECASE)
+    }
+    side_quest_count = len(side_quest_ids)
+    tower_floor_count = 0
+    if re.search(r"\b(get_abyss_floor_cfg|abyss_highest_cleared)\b", ctx.all_gd_clean) or re.search(
+        r"\brange\s*\(\s*1\s*,\s*37\s*\)", ctx.all_gd_clean
+    ):
+        tower_floor_count = 36
+    else:
+        m_floors = re.search(
+            r"\b(?:MAX_TOWER_FLOORS|TOWER_FLOORS|ABYSS_FLOORS|GAUNTLET_FLOORS)\b[^=\n]*=\s*(\d+)",
+            ctx.all_gd_clean,
+            re.IGNORECASE,
+        )
+        if m_floors:
+            tower_floor_count = max(0, int(m_floors.group(1)))
+        elif re.search(r"\btower_floor\b", ctx.all_gd_clean):
+            m_range = re.search(r"\brange\s*\(\s*1\s*,\s*(\d+)\s*\)", ctx.all_gd_clean)
+            if m_range:
+                tower_floor_count = max(0, int(m_range.group(1)) - 1)
+
+    estimated_campaign_hours = round(
+        chapter_count * 0.65 + side_quest_count * 0.14 + tower_floor_count * 0.11, 2
+    )
+
+    if ctx.enforce_long_form:
+        missing_longform: List[str] = []
+        if chapter_count < 10:
+            missing_longform.append(f"chapter_count={chapter_count}<10")
+        if not has_exp_level_curve:
+            missing_longform.append("exp_level_curve")
+        if not has_equipment_and_shop:
+            missing_longform.append("equipment_and_shop")
+        if not has_roaming_and_chest_loop:
+            missing_longform.append("roaming_and_chest_loop")
+        if not has_sidequests_and_compendium:
+            missing_longform.append("sidequests_and_compendium")
+        if not has_playtime_multisave:
+            missing_longform.append("playtime_multisave")
+        if not has_battle_speed_qol:
+            missing_longform.append("battle_speed_qol")
+        if missing_longform:
+            ctx.issues.append(
+                "HD2D_LONGFORM_SYSTEMS_INCOMPLETE: missing long-form JRPG campaign pillars ["
+                + ", ".join(missing_longform)
+                + "] (HD2D-LONGFORM-PROGRESSION-01)."
+            )
+        if estimated_campaign_hours < 12.0:
+            ctx.issues.append(
+                f"HD2D_LONGFORM_CAMPAIGN_TOO_SHORT: estimated {estimated_campaign_hours}h < 12.0h target (HD2D-LONGFORM-EXPLORATION-01)."
+            )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -270,5 +406,13 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "emoji_glyph_locations": emoji_glyph_locations,
             "dev_cheat_hud_locations": dev_cheat_hud_locations,
             "battle_brick_floor_files": battle_brick_floor_files,
+            "chapter_count": chapter_count,
+            "has_exp_level_curve": has_exp_level_curve,
+            "has_equipment_and_shop": has_equipment_and_shop,
+            "has_roaming_and_chest_loop": has_roaming_and_chest_loop,
+            "has_sidequests_and_compendium": has_sidequests_and_compendium,
+            "has_playtime_multisave": has_playtime_multisave,
+            "has_battle_speed_qol": has_battle_speed_qol,
+            "estimated_campaign_hours": estimated_campaign_hours,
         }
     )

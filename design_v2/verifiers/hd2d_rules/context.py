@@ -130,6 +130,7 @@ class HD2DAuditContext:
     has_weather_ground_puddles: bool
     enforce_strict: bool = False
     enforce_commercial: bool = False
+    enforce_long_form: bool = False
     issues: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     metrics: Dict[str, Any] = field(default_factory=dict)
@@ -139,6 +140,7 @@ def build_context(
     project_root: Path,
     enforce_strict: bool = False,
     enforce_commercial: bool = False,
+    enforce_long_form: bool = False,
 ) -> HD2DAuditContext:
     """Scan a Godot 4 project directory once and build a populated `HD2DAuditContext`."""
     godot_dir = (
@@ -284,4 +286,5 @@ def build_context(
         has_weather_ground_puddles=has_weather_ground_puddles,
         enforce_strict=enforce_strict,
         enforce_commercial=enforce_commercial,
+        enforce_long_form=enforce_long_form,
     )

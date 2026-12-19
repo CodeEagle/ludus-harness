@@ -1258,6 +1258,101 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_ROOM_FRONT_WALL_OPAQUE" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_MOBILE_THERMAL_OR_FRUSTUM_MISSING" in w for w in good["warnings"]))
 
+    def test_v817_longform_jrpg_campaign_kit_and_gate(self) -> None:
+        """Verifies v8.17 hd2d_jrpg_campaign_kit.gd & --long-form gate (HD2D-LONGFORM-PROGRESSION-01 / EXPLORATION-01)."""
+        kit_path = RUNTIME_GODOT_DIR / "hd2d_jrpg_campaign_kit.gd"
+        self.assertTrue(kit_path.is_file(), f"Missing canonical kit: {kit_path}")
+        kit_src = kit_path.read_text(encoding="utf-8")
+        self.assertIn("class_name HD2DJRPGCampaignKit", kit_src)
+        self.assertIn("static func exp_for_next_level", kit_src)
+        self.assertIn("static func award_party_exp", kit_src)
+        self.assertIn("static func format_playtime", kit_src)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # 1. Short 1-chapter project: default enforce_long_form=False passes with 0 long-form errors
+            short_root = tmp_dir / "short_demo"
+            gp_short = _build_minimal_godot_project(short_root)
+            (gp_short / "scripts" / "demo.gd").write_text("extends Node3D\n", encoding="utf-8")
+
+            short_default = gate.audit_hd2d_godot_project(short_root, enforce_long_form=False)
+            self.assertEqual(short_default["chapter_count"], 1)
+            self.assertFalse(
+                any(
+                    "HD2D_LONGFORM_SYSTEMS_INCOMPLETE" in e or "HD2D_LONGFORM_CAMPAIGN_TOO_SHORT" in e
+                    for e in short_default["issues"]
+                )
+            )
+
+            # 2. Same 1-chapter short project fails with enforce_long_form=True
+            short_lf = gate.audit_hd2d_godot_project(short_root, enforce_long_form=True)
+            self.assertFalse(short_lf["hd2d_godot_ok"])
+            self.assertTrue(any("HD2D_LONGFORM_SYSTEMS_INCOMPLETE" in e for e in short_lf["issues"]))
+            self.assertTrue(any("HD2D_LONGFORM_CAMPAIGN_TOO_SHORT" in e for e in short_lf["issues"]))
+            self.assertLess(short_lf["estimated_campaign_hours"], 12.0)
+
+            # 3. Battle script mutating Engine.time_scale outside hitstop emits HD2D_GLOBAL_TIMESCALE_MUTATION
+            (gp_short / "scripts" / "battle_scene.gd").write_text(
+                "extends Node3D\n"
+                "var battle_speed_mult := 2.0\n"
+                "func _on_toggle_speed() -> void:\n"
+                "\tEngine.time_scale = 2.0\n"
+                "func trigger_hitstop() -> void:\n"
+                "\tEngine.time_scale = 0.08\n",
+                encoding="utf-8",
+            )
+            ts_rep = gate.audit_hd2d_godot_project(short_root, enforce_long_form=False)
+            self.assertTrue(any("HD2D_GLOBAL_TIMESCALE_MUTATION" in w for w in ts_rep["warnings"]))
+            self.assertTrue(any("battle_scene.gd:4" in w for w in ts_rep["warnings"]))
+            self.assertFalse(any("battle_scene.gd:6" in w for w in ts_rep["warnings"]))
+
+            # 4. 12-chapter synthetic long-form fixture passes enforce_long_form=True cleanly
+            lf_root = tmp_dir / "longform_jrpg"
+            gp_lf = _build_minimal_godot_project(lf_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 13))
+            quests_lit = ", ".join(f'"sq_quest_{i}"' for i in range(1, 16))
+            (gp_lf / "scripts" / "campaign_registry.gd").write_text(
+                "extends Node\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                f"const SIDE_QUEST_IDS: Array[String] = [{quests_lit}]\n"
+                "const SAVE_SLOT_FMT := 'user://save_slot_%d.json'\n"
+                "var opened_chests := {}\n"
+                "var quests_state := {}\n"
+                "var bestiary_seen := {}\n"
+                "var abyss_highest_cleared := 0\n"
+                "var playtime_sec := 0.0\n"
+                "var battle_speed_mult := 1.0\n"
+                "var battle_auto_mode := false\n"
+                "func _setup() -> void:\n"
+                '\tvar slots := ["weapon", "armor", "accessory"]\n'
+                "\tvar _next := HD2DJRPGCampaignKit.exp_for_next_level(1)\n"
+                "\tvar _t := HD2DJRPGCampaignKit.format_playtime(playtime_sec)\n"
+                "func buy_shop_item(_id: String) -> bool: return true\n"
+                "func get_roaming_pack(_ch: String) -> Dictionary: return {}\n"
+                "func claim_chest_loot(_id: String) -> Dictionary: return {}\n"
+                "func get_all_side_quests() -> Array: return SIDE_QUEST_IDS\n"
+                "func get_abyss_floor_cfg(fl: int) -> Dictionary: return {'floor': fl}\n"
+                "func save_game_slot(slot: int) -> bool: return slot > 0\n",
+                encoding="utf-8",
+            )
+            lf_rep = gate.audit_hd2d_godot_project(lf_root, enforce_long_form=True)
+            self.assertEqual(lf_rep["chapter_count"], 12)
+            self.assertTrue(lf_rep["has_exp_level_curve"])
+            self.assertTrue(lf_rep["has_equipment_and_shop"])
+            self.assertTrue(lf_rep["has_roaming_and_chest_loop"])
+            self.assertTrue(lf_rep["has_sidequests_and_compendium"])
+            self.assertTrue(lf_rep["has_playtime_multisave"])
+            self.assertTrue(lf_rep["has_battle_speed_qol"])
+            self.assertGreaterEqual(lf_rep["estimated_campaign_hours"], 12.0)
+            self.assertFalse(
+                any(
+                    "HD2D_LONGFORM_SYSTEMS_INCOMPLETE" in e or "HD2D_LONGFORM_CAMPAIGN_TOO_SHORT" in e
+                    for e in lf_rep["issues"]
+                )
+            )
+            self.assertTrue(lf_rep["hd2d_godot_ok"], f"Unexpected issues: {lf_rep['issues']}")
+
 
 if __name__ == "__main__":
     unittest.main()

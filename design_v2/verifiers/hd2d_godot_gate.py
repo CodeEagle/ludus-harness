@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.15 — Universal Godot 4 HD-2D, Zero-Invisible-Walls & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V815-01`)
+LUDUS-HARNESS v8.17 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V817-01`)
 
 Modular orchestrator over the 5 domain rule modules in `design_v2/verifiers/hd2d_rules/`:
   - `materials_and_pbr`: Rules 1, 2, 13 (nearest/mipmaps/anisotropy, foliage, PBR & atmosphere)
   - `camera_and_cutaway`: Rules 3, 4, 26, 31, 34, 37 (pitch/FOV, DoF, occlusion rim, roof & front-wall cutaway)
-  - `combat_and_commercial`: Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33 (JRPG combat, Steam, audio, VFX, UI)
+  - `combat_and_commercial`: Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39 (JRPG combat, long-form campaign, Steam, audio, VFX, UI)
   - `actors_and_animation`: Rules 7, 12, 17, 19, 20, 23, 36 (texels, 8-dir, stride, integrity, distinctiveness)
   - `world_weather_and_safety`: Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38 (boundaries, mobile, weather, safety)
 """
@@ -103,6 +103,14 @@ _RESULT_METRIC_KEYS = (
     "missing_docs",
     "has_save_load",
     "has_gamepad",
+    "chapter_count",
+    "has_exp_level_curve",
+    "has_equipment_and_shop",
+    "has_roaming_and_chest_loop",
+    "has_sidequests_and_compendium",
+    "has_playtime_multisave",
+    "has_battle_speed_qol",
+    "estimated_campaign_hours",
 )
 
 
@@ -110,6 +118,7 @@ def audit_hd2d_godot_project(
     project_root: Path,
     enforce_strict: bool = False,
     enforce_commercial: bool = False,
+    enforce_long_form: bool = False,
 ) -> Dict[str, Any]:
     godot_dir = (
         project_root / "godot_project"
@@ -130,6 +139,7 @@ def audit_hd2d_godot_project(
         project_root,
         enforce_strict=enforce_strict,
         enforce_commercial=enforce_commercial,
+        enforce_long_form=enforce_long_form,
     )
     for runner in RULE_RUNNERS:
         runner(ctx)
@@ -150,20 +160,18 @@ def audit_hd2d_godot_project(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v8.15 Godot 4 HD-2D, Zero-Invisible-Walls, Anti-Aliasing, Particle Craft & Steam Readiness Gate"
+        description="LUDUS-HARNESS v8.17 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
     )
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")
-    ap.add_argument(
-        "--commercial",
-        action="store_true",
-        help="Enforce commercial & Zero-Invisible-Walls physics checks as hard errors.",
-    )
+    ap.add_argument("--commercial", action="store_true", help="Enforce commercial & Zero-Invisible-Walls physics checks as hard errors.")
+    ap.add_argument("--long-form", action="store_true", help="Enforce long-form JRPG campaign progression & exploration checks as hard errors.")
     args = ap.parse_args()
     res = audit_hd2d_godot_project(
         Path(args.project_root),
         enforce_strict=args.strict,
         enforce_commercial=args.commercial,
+        enforce_long_form=args.long_form,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["hd2d_godot_ok"] else 1
