@@ -445,12 +445,12 @@ func _apply_atmosphere_grade(weather_id: String) -> void:
 			target_kcol = Color(1.0, 0.82, 0.54)
 			target_keng = 1.18
 		"snow":
-			target_bg = Color(0.12, 0.18, 0.30)
-			target_amb = Color(0.42, 0.56, 0.78)
-			target_fog = Color(0.34, 0.46, 0.66)
-			target_dens = 0.0175
-			target_kcol = Color(0.84, 0.92, 1.0)
-			target_keng = 1.12
+			target_bg = Color(0.085, 0.135, 0.24)
+			target_amb = Color(0.30, 0.42, 0.64)
+			target_fog = Color(0.24, 0.35, 0.54)
+			target_dens = 0.0155
+			target_kcol = Color(0.78, 0.88, 1.0)
+			target_keng = 0.86
 		"clear":
 			target_bg = Color(0.32, 0.44, 0.64)
 			target_amb = Color(0.72, 0.70, 0.72)

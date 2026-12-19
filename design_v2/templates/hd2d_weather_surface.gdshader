@@ -61,15 +61,15 @@ void fragment() {
 		// Subtle cool-indigo thickness rim right along the melted edge of the snow blanket
 		float rim_mask = smoothstep(threshold - 0.07, threshold, snow_val) * (1.0 - snow_mask) * smoothstep(0.42, 0.64, ny);
 
-		vec3 snow_col = mix(vec3(0.76, 0.85, 0.96), vec3(0.94, 0.97, 1.0), 0.45 + 0.55 * n_micro);
-		vec3 rim_col = vec3(0.28, 0.38, 0.56);
-		float s_alpha = clamp(snow_mask * 0.86 * weather_snow + rim_mask * 0.34 * weather_snow, 0.0, 0.88);
+		vec3 snow_col = mix(vec3(0.52, 0.62, 0.78), vec3(0.76, 0.84, 0.94), 0.35 + 0.65 * n_micro);
+		vec3 rim_col = vec3(0.22, 0.32, 0.48);
+		float s_alpha = clamp(snow_mask * 0.62 * weather_snow + rim_mask * 0.28 * weather_snow, 0.0, 0.66);
 		out_albedo = mix(rim_col, snow_col, snow_mask / max(snow_mask + rim_mask, 0.001));
-		// Crisp frost sparkle under moonlight
-		float sparkle = pow(n_micro, 6.0) * snow_mask * weather_snow * 0.38;
-		out_emission += vec3(0.76, 0.88, 1.0) * (snow_mask * 0.14 * weather_snow + sparkle);
+		// Subtle moonlit frost glint without blowing out roof tile & cobblestone micro-relief!
+		float sparkle = pow(n_micro, 7.0) * snow_mask * weather_snow * 0.26;
+		out_emission += vec3(0.56, 0.70, 0.88) * (snow_mask * 0.03 * weather_snow + sparkle);
 		out_alpha = max(out_alpha, s_alpha);
-		out_rough = 0.78;
+		out_rough = 0.84;
 	}
 
 	// 2. Rain Wetness: damp surface darkening + reflective rain puddle patches + Fresnel glare!
