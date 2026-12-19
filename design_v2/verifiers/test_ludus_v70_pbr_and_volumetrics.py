@@ -51,8 +51,8 @@ class TestLudusV70OctopathPBR(unittest.TestCase):
             for key in ("albedo", "normal", "roughness", "ao"):
                 p = Path(res[key])
                 self.assertTrue(p.is_file(), f"missing {key}")
-                im = Image.open(p)
-                self.assertEqual(im.size, (128, 128))
+                with Image.open(p) as im:
+                    self.assertEqual(im.size, (128, 128))
 
             # Selective puddle wetness must produce glossy puddle pockets (<0.50) AND dry matte stone (>0.78)
             r_min, r_max = res["roughness_range"]
@@ -60,7 +60,8 @@ class TestLudusV70OctopathPBR(unittest.TestCase):
             self.assertGreater(r_max, 0.78)
 
             # Normal map must have real non-flat X/Y slope variation around 128
-            narr = np.asarray(Image.open(res["normal"]), dtype=np.int32)
+            with Image.open(res["normal"]) as normal_im:
+                narr = np.asarray(normal_im, dtype=np.int32)
             self.assertGreater(int(narr[..., 0].max() - narr[..., 0].min()), 40)
             self.assertGreater(int(narr[..., 1].max() - narr[..., 1].min()), 40)
 

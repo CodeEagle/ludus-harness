@@ -332,18 +332,18 @@ func spawn_ultimate_cutin_vfx(caster_pos: Vector3, target_pos: Vector3, style: S
 	var core_c: Color = cols[1]
 
 	# Layer 1: Multi-layered counter-rotating magic circles beneath caster
-	_spawn_magic_circle_array(caster_pos, tint_c, core_c, 2.15, 1.25, 0.92, 0.46, 0.042, 1.50)
-	_spawn_magic_circle_array(caster_pos, core_c, tint_c, 1.35, 1.15, -1.55, 0.42, 0.42, 1.42)
+	_spawn_magic_circle_array(caster_pos, tint_c, core_c, 2.20, 2.25, 0.92, 0.46, 0.042, 1.50)
+	_spawn_magic_circle_array(caster_pos, core_c, tint_c, 1.40, 2.05, -1.55, 0.42, 0.42, 1.42)
 
 	# Layer 2: Ascending luminous energy pillar + spiral convergence stream
-	_spawn_ascending_energy_pillar(caster_pos, tint_c, core_c, 0.95)
+	_spawn_ascending_energy_pillar(caster_pos, tint_c, core_c, 1.85)
 	_particle_kit.spawn_ultimate_convergence(caster_pos, target_pos, kit_style)
 
 	# Layer 3: Staggered impact shockwave at target_pos
 	var run_impact := func() -> void:
 		if not is_instance_valid(self) or not is_inside_tree():
 			return
-		_spawn_magic_circle_array(target_pos, tint_c, core_c, 1.85, 0.88, -1.25, 0.46, 0.045, 1.52)
+		_spawn_magic_circle_array(target_pos, tint_c, core_c, 1.90, 1.85, -1.25, 0.46, 0.045, 1.52)
 		_spawn_shader_ring_quad(target_pos, tint_c, core_c, 1.42, 0.50, 12.0, 0.48, 0.42, -0.16)
 		_spawn_shader_ring_quad(target_pos, core_c, tint_c, 1.05, 0.36, 8.0, 0.36, 0.38, -0.12)
 		_spawn_shader_slash_quad(target_pos, core_c, tint_c, 1.22, 0.32, -24.0, 0.50)
