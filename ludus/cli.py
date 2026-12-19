@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LUDUS-HARNESS v8.30 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
+"""LUDUS-HARNESS v8.31 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
 from __future__ import annotations
 
 import argparse

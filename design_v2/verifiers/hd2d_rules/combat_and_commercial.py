@@ -926,6 +926,41 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01)."
         )
 
+    # 68. HD2D-STARCHART-EXPEDITION-01 (v8.31 — Celestial Star-Chart Divination & Secret Grotto Expeditions)
+    star_icon_files = [
+        p
+        for p in icon_png_files
+        if ("star" in p.name.lower() or "compass" in p.name.lower() or "crystal" in p.name.lower())
+    ]
+    grotto_cg_files = (
+        [p for p in assets_dir.rglob("cg_grotto_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    has_celestial_divination = len(star_icon_files) >= 4 and bool(
+        re.search(r"\b(STAR_CHART_DIVINATIONS|divine_star_chart)\b", ctx.all_gd_clean)
+        and re.search(r"\bactive_star_omen\b", ctx.all_gd_clean)
+    )
+    has_expedition_realms = len(grotto_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(SECRET_GROTTO_EXPEDITIONS|dispatch_grotto_expedition|completed_grotto_expeditions)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_celestial_divination_and_expedition_realms = has_celestial_divination and has_expedition_realms
+    if (
+        has_curio_appraisal_and_tea_ceremony_system
+        and has_boss_awakening_cutin_and_rematch_mirror
+        and chapter_count >= 5
+        and not has_celestial_divination_and_expedition_realms
+    ):
+        ctx.warnings.append(
+            "HD2D_STARCHART_OR_EXPEDITION_MISSING: celestial-observatory JRPG lacks star-chart omen divination "
+            "(`STAR_CHART_DIVINATIONS`/`divine_star_chart` + `active_star_omen` + `icon_star_*` >= 4) or secret "
+            "grotto expedition realms (`SECRET_GROTTO_EXPEDITIONS`/`dispatch_grotto_expedition` + `cg_grotto_*.png` >= 4) "
+            "(HD2D-STARCHART-EXPEDITION-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -985,5 +1020,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_bond_cgs_and_fishing_alchemy_loop": has_bond_cgs_and_fishing_alchemy_loop,
             "has_boss_awakening_cutin_and_rematch_mirror": has_boss_awakening_cutin_and_rematch_mirror,
             "has_curio_appraisal_and_tea_ceremony_system": has_curio_appraisal_and_tea_ceremony_system,
+            "has_celestial_divination_and_expedition_realms": has_celestial_divination_and_expedition_realms,
         }
     )
