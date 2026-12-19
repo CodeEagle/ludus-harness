@@ -1085,8 +1085,10 @@ def evaluate_ludus_gates(
             "reason": f"CARBON_BLIND_REVIEW_BLOCKED: {carbon_review_audit['issues'][:4]}",
         })
 
-    from vfx_and_style_gate import audit_vfx_and_style_craft
+    from vfx_and_style_gate import audit_gilland_vfx_stagecraft, audit_vfx_and_style_craft
     from craft_and_alignment_gate import audit_craft_and_alignment
+    from oklch_palette_engine import audit_block_color_value_hierarchy, audit_colorblind_palette_and_frame
+    from ux_audio_a11y_gate import audit_dark_patterns, audit_wav_mastering_dsp
 
     vfx_style_audit = audit_vfx_and_style_craft(
         source_files=source_files,
@@ -1111,6 +1113,49 @@ def evaluate_ludus_gates(
             "target": "entity_alignment_and_hit_feel_craft",
             "reason": f"CRAFT_OR_ALIGNMENT_DEFECT: {craft_alignment_audit['issues'][:4]}",
         })
+
+    # LUDUS-HARNESS v8.19 Non-Breaking Book-Fidelity Sub-Audits (P1-1)
+    cvd_frame_audit: Optional[Dict[str, Any]] = None
+    block_cv_audit: Optional[Dict[str, Any]] = None
+    if effective_shots:
+        cvd_frame_audit = audit_colorblind_palette_and_frame(screenshot_path=effective_shots[0])
+        block_cv_audit = audit_block_color_value_hierarchy(effective_shots[0])
+
+    gilland_vfx_audit: Optional[Dict[str, Any]] = None
+    dark_pattern_audit: Optional[Dict[str, Any]] = None
+    if source_files:
+        gilland_vfx_audit = audit_gilland_vfx_stagecraft(source_files, enforce_strict=False)
+        dark_pattern_audit = audit_dark_patterns(source_files, enforce_strict=False)
+
+    wav_dsp_audit: Optional[Dict[str, Any]] = None
+    if resolved_root and resolved_root.exists():
+        wav_dsp_audit = audit_wav_mastering_dsp(resolved_root, enforce_strict=False)
+
+    book_fidelity_v819: Dict[str, Any] = {
+        "colorblind_frame_audit": cvd_frame_audit,
+        "block_color_value_hierarchy": block_cv_audit,
+        "gilland_vfx_stagecraft": gilland_vfx_audit,
+        "dark_pattern_audit": dark_pattern_audit,
+        "wav_mastering_dsp": wav_dsp_audit,
+    }
+
+    if dark_pattern_audit:
+        dp_issues = [iss for iss in dark_pattern_audit.get("issues", []) if "DARK_PATTERN_DETECTED" in iss]
+        if dp_issues:
+            blocks.append({
+                "gate": "ETHICS-UX-V819-01",
+                "target": "hodent_dark_patterns",
+                "reason": f"PREDATORY_DARK_PATTERN_VETO: {dp_issues[:4]}",
+            })
+
+    if wav_dsp_audit:
+        clip_issues = [iss for iss in wav_dsp_audit.get("issues", []) if "WAV_BRICKWALL_CLIPPING_DETECTED" in iss]
+        if clip_issues:
+            blocks.append({
+                "gate": "AUDIO-DSP-V819-01",
+                "target": "wav_mastering_dsp",
+                "reason": f"AUDIO_MASTERING_BRICKWALL_CLIPPING: {clip_issues[:4]}",
+            })
 
     vlm_actually_verified = bool(
         (art_taste_audit.get("vlm_taste_critic") or {}).get("mode") not in (None, "", "local_cv_taste_rubric")
@@ -1187,6 +1232,7 @@ def evaluate_ludus_gates(
         "vfx_and_style_craft": vfx_style_audit,
         "craft_and_alignment": craft_alignment_audit,
         "art_direction_v5": taste_v5_audit,
+        "book_fidelity_v819": book_fidelity_v819,
         "visual_taste_status": taste_v5_audit["visual_taste_status"],
         "carbon_blind_review_audit": carbon_review_audit,
         "pixel_metrics": pixel_metrics,
@@ -1211,7 +1257,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--genre",
         default="auto",
-        choices=["auto", "rhythm", "platformer_action", "shmup_survivors", "ccg_strategy_avg", "tower_defense"],
+        choices=[
+            "auto",
+            "rhythm",
+            "platformer_action",
+            "shmup_survivors",
+            "ccg_strategy_avg",
+            "tower_defense",
+            "fighting_2d",
+            "jrpg_hd2d",
+        ],
         help="Genre cartridge ID (auto-detected if 'auto')",
     )
     parser.add_argument("--v4", action="store_true", help="Enable all LUDUS-HARNESS v4.2 strict gates")

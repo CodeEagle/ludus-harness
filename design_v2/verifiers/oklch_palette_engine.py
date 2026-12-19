@@ -1038,3 +1038,211 @@ def audit_block_intensity_and_eye_trace(screenshots: Sequence[Path]) -> Dict[str
         "premature_climax_detected": premature_climax,
         "warnings": warnings,
     }
+
+
+# ---------------------------------------------------------------------------
+# LUDUS-HARNESS v8.19 — Bruce Block 26-D Visual Structure Lock (`VIS-GATE-01`)
+# ---------------------------------------------------------------------------
+
+BLOCK_26_VISUAL_VARIABLES: Tuple[str, ...] = (
+    # 0. STORY (1)
+    "story.conflict_intensity",
+    # 1. SPACE (4)
+    "space.depth_type",
+    "space.recognizability",
+    "space.frame_openness",
+    "space.surface_divisions",
+    # 2. LINE (3)
+    "line.orientation_static",
+    "line.direction_motion",
+    "line.quality_curvature",
+    # 3. SHAPE (1)
+    "shape.basic_silhouette",
+    # 4. COLOR (4)
+    "color.hue_8basic",
+    "color.brightness",
+    "color.saturation",
+    "color.warm_cool",
+    # 5. TONE (2)
+    "tone.control_method",
+    "tone.subject_coincidence",
+    # 6. MOVEMENT (4)
+    "movement.object_track_bg",
+    "movement.object_speed",
+    "movement.eye_trace_q1_q9",
+    "movement.camera_stability",
+    # 7. RHYTHM (7)
+    "rhythm.stationary_tempo",
+    "rhythm.stationary_regularity",
+    "rhythm.moving_tempo",
+    "rhythm.moving_regularity",
+    "rhythm.editorial_tempo",
+    "rhythm.editorial_regularity",
+    "rhythm.event_continuity",
+)
+
+
+def _extract_axis_names(raw: Any) -> List[str]:
+    if isinstance(raw, dict):
+        return [str(k).strip() for k in raw.keys() if str(k).strip()]
+    if isinstance(raw, (list, tuple, set)):
+        out: List[str] = []
+        seen: set[str] = set()
+        for item in raw:
+            name = str(item).strip()
+            if name and name not in seen:
+                seen.add(name)
+                out.append(name)
+        return out
+    return []
+
+
+def audit_block_26d_visual_manifest(manifest: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Bruce Block (*The Visual Story* Appendix A) 26-D Visual Structure Lock (`VIS-GATE-01`):
+      1. Enforces "Don't Go Crazy" Rule: `constants_lock` must hold `21..23` locked variables,
+         `dynamic_axes` must hold `2..4` dynamic visual axes, with ZERO overlap between them
+         (`BLOCK_DONT_GO_CRAZY_VIOLATION`).
+      2. Audits optional `color_script` entries (hex strings, `{"hex": ...}` dicts, or explicit
+         OKLCH dicts `{"L", "C", "h_deg"}`) for Bruce Block's Yellow-Lightness / Blue-Darkness
+         physical law (`BLOCK_YELLOW_BLUE_VALUE_PARADOX`).
+    """
+    src: Dict[str, Any] = manifest if isinstance(manifest, dict) else {}
+    if "constants_lock" not in src and "dynamic_axes" not in src:
+        for nested_key in ("visual_structure_manifest", "block_visual_constants"):
+            if isinstance(src.get(nested_key), dict):
+                src = src[nested_key]
+                break
+
+    constants_lock = _extract_axis_names(src.get("constants_lock"))
+    dynamic_raw = src.get("dynamic_axes")
+    if dynamic_raw is None:
+        dynamic_raw = src.get("dynamic_visual_axes")
+    dynamic_axes = _extract_axis_names(dynamic_raw)
+
+    issues: List[str] = []
+    warnings: List[str] = []
+
+    const_count = len(constants_lock)
+    dyn_count = len(dynamic_axes)
+    overlap = sorted(set(constants_lock) & set(dynamic_axes))
+
+    if not (21 <= const_count <= 23):
+        issues.append(
+            f"BLOCK_DONT_GO_CRAZY_VIOLATION: constants_lock count={const_count} "
+            f"(must lock 21-23 of the 26 Bruce Block visual variables)."
+        )
+    if not (2 <= dyn_count <= 4):
+        issues.append(
+            f"BLOCK_DONT_GO_CRAZY_VIOLATION: dynamic_axes count={dyn_count} "
+            f"(must vary only 2-4 primary visual axes)."
+        )
+    if overlap:
+        issues.append(
+            f"BLOCK_DONT_GO_CRAZY_VIOLATION: variables cannot be both constant and dynamic: {overlap}."
+        )
+
+    canonical_set = set(BLOCK_26_VISUAL_VARIABLES)
+    unknown_keys = sorted((set(constants_lock) | set(dynamic_axes)) - canonical_set)
+    if unknown_keys:
+        warnings.append(
+            f"BLOCK_26D_NON_CANONICAL_KEYS: unrecognized keys outside BLOCK_26_VISUAL_VARIABLES: {unknown_keys[:6]}"
+        )
+
+    # Optional color_script yellow-dark / blue-bright paradox audit
+    color_script_raw = src.get("color_script")
+    if color_script_raw is None:
+        color_script_raw = src.get("color_script_8hue")
+    color_entries = color_script_raw if isinstance(color_script_raw, (list, tuple)) else []
+
+    color_audits: List[Dict[str, Any]] = []
+    paradox_violations: List[Dict[str, Any]] = []
+    for idx, entry in enumerate(color_entries):
+        hx: Optional[str] = None
+        L: Optional[float] = None
+        C: Optional[float] = None
+        h_deg: Optional[float] = None
+        rgb_tuple: Optional[Tuple[int, int, int]] = None
+
+        if isinstance(entry, str):
+            hx = entry
+        elif isinstance(entry, dict):
+            hx_cand = entry.get("hex") or entry.get("color") or entry.get("primary_hex")
+            if isinstance(hx_cand, str):
+                hx = hx_cand
+            oklch_arr = entry.get("oklch")
+            if isinstance(oklch_arr, (list, tuple)) and len(oklch_arr) == 3:
+                L, C, h_deg = float(oklch_arr[0]), float(oklch_arr[1]), float(oklch_arr[2]) % 360.0
+            else:
+                if "L" in entry and "C" in entry and ("h_deg" in entry or "h" in entry):
+                    L = float(entry["L"])
+                    C = float(entry["C"])
+                    h_deg = float(entry.get("h_deg", entry.get("h"))) % 360.0
+
+        if hx is not None:
+            rgb_tuple = parse_hex_rgb(hx)
+            if L is None or C is None or h_deg is None:
+                info = hex_to_oklab_and_oklch(hx)
+                if info is not None:
+                    L = info["L"]
+                    C = info["C"]
+                    h_deg = info["h_deg"]
+
+        if L is None or C is None or h_deg is None:
+            continue
+
+        # Evaluate both exact OKLCH high-chroma paradox and sRGB gamut-ceiling dark-yellow / bright-blue paradox
+        hsv_sat = 0.0
+        rgb_span = 0
+        if rgb_tuple is not None:
+            mx = max(rgb_tuple)
+            mn = min(rgb_tuple)
+            rgb_span = mx - mn
+            hsv_sat = (rgb_span / float(mx)) if mx > 0 else 0.0
+
+        yellow_paradox = bool(
+            75.0 <= h_deg <= 115.0
+            and L < 0.55
+            and (C >= 0.14 or (rgb_tuple is not None and C >= 0.095 and hsv_sat >= 0.80))
+        )
+        blue_paradox = bool(
+            240.0 <= h_deg <= 285.0
+            and L > 0.82
+            and (C >= 0.14 or (rgb_tuple is not None and C >= 0.085 and rgb_span >= 95))
+        )
+
+        rec = {
+            "index": idx,
+            "hex": hx,
+            "L": round(L, 4),
+            "C": round(C, 4),
+            "h_deg": round(h_deg, 1),
+            "paradox": "dark_yellow" if yellow_paradox else ("bright_blue" if blue_paradox else None),
+        }
+        color_audits.append(rec)
+        if yellow_paradox:
+            paradox_violations.append(rec)
+            issues.append(
+                f"BLOCK_YELLOW_BLUE_VALUE_PARADOX: color_script[{idx}] ({hx or 'oklch'}) attempts dark "
+                f"high-chroma yellow (L={L:.3f} < 0.55, C={C:.3f}, h={h_deg:.1f} deg); pure yellow is inherently bright."
+            )
+        elif blue_paradox:
+            paradox_violations.append(rec)
+            issues.append(
+                f"BLOCK_YELLOW_BLUE_VALUE_PARADOX: color_script[{idx}] ({hx or 'oklch'}) attempts ultra-bright "
+                f"high-chroma blue (L={L:.3f} > 0.82, C={C:.3f}, h={h_deg:.1f} deg); pure blue is inherently dark."
+            )
+
+    return {
+        "block_26d_ok": len(issues) == 0,
+        "total_canonical_variables": len(BLOCK_26_VISUAL_VARIABLES),
+        "constants_count": const_count,
+        "dynamic_axes_count": dyn_count,
+        "overlap": overlap,
+        "unknown_keys": unknown_keys,
+        "color_script_audited": len(color_audits),
+        "color_script_audits": color_audits,
+        "paradox_violations": paradox_violations,
+        "issues": issues,
+        "warnings": warnings,
+    }
