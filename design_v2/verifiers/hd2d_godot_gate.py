@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.26 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V826-01`)
+LUDUS-HARNESS v8.27 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V827-01`)
 
 Modular orchestrator over the 5 domain rule modules in `design_v2/verifiers/hd2d_rules/`:
   - `materials_and_pbr`: Rules 1, 2, 13 (nearest/mipmaps/anisotropy, foliage, PBR & atmosphere)
   - `camera_and_cutaway`: Rules 3, 4, 26, 31, 34, 37, 40 (pitch/FOV, DoF, occlusion rim, roof & front-wall cutaway, crisp tilt-shift)
-  - `combat_and_commercial`: Rules 5, 6, 8-11, 14, 18, 21, 25, 33, 39, 43-45, 47-63 (JRPG combat, seamless battle, rich HUD, cast parity, attack choreo, 8-stat/JP depth, audio/icons, world map & minimap, chapter/epilogue CGs, culinary buffs, weapon arsenal)
+  - `combat_and_commercial`: Rules 5, 6, 8-11, 14, 18, 21, 25, 33, 39, 43-45, 47-64 (JRPG combat, seamless battle, rich HUD, cast parity, attack choreo, 8-stat/JP depth, audio/icons, world map & minimap, chapter/epilogue CGs, culinary buffs, achievement seals & dual-techs, weapon arsenal)
   - `actors_and_animation`: Rules 7, 12, 17, 19, 20, 23, 36, 41, 42 (texels, 8-dir, stride, integrity, actor height, HD busts)
   - `world_weather_and_safety`: Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38, 46 (boundaries, mobile, weather, safety, kit drift)
 """
@@ -67,6 +67,7 @@ _RESULT_METRIC_KEYS = (
     "has_interactive_world_map_and_continent", "has_live_exploration_minimap_radar",
     "has_illustrated_story_cg_and_lore_gallery", "has_regional_bgm_and_endgame_overlords",
     "has_weapon_glb_arsenal_manifest", "has_epilogue_cgs_and_culinary_buff_system",
+    "has_achievement_seals_and_named_dual_techs",
 )
 
 
@@ -116,7 +117,7 @@ def audit_hd2d_godot_project(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v8.26 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
+        description="LUDUS-HARNESS v8.27 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
     )
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")

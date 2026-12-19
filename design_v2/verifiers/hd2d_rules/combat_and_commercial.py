@@ -807,6 +807,33 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-EPILOGUE-CG-BANQUET-01)."
         )
 
+    # 64. HD2D-ACHIEVEMENT-SEALS-DUAL-TECHS-01 (v8.27 — Chronicle Achievement Seals & Named Bond Dual-Strike Techs)
+    trophy_icon_files = [
+        p for p in icon_png_files if ("trophy" in p.name.lower() or "seal" in p.name.lower())
+    ]
+    has_achievement_seals = len(trophy_icon_files) >= 4 and bool(
+        re.search(
+            r"\b(ACHIEVEMENT_SEALS|get_unlocked_achievement_seals|ACHIEVEMENT_SEAL_INSCRIPTIONS)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_named_dual_techs = bool(
+        re.search(r"\b(BOND_DUAL_TECHS|get_dual_tech_for_pair|DUAL_TECH_LORE)\b", ctx.all_gd_clean)
+    )
+    has_achievement_seals_and_named_dual_techs = has_achievement_seals and has_named_dual_techs
+    if (
+        has_epilogue_cgs_and_culinary_buff_system
+        and has_character_bonds_and_choices
+        and chapter_count >= 5
+        and not has_achievement_seals_and_named_dual_techs
+    ):
+        ctx.warnings.append(
+            "HD2D_ACHIEVEMENT_SEALS_OR_DUAL_TECHS_MISSING: full-campaign bond JRPG lacks chronicle achievement seals "
+            "(`ACHIEVEMENT_SEALS`/`get_unlocked_achievement_seals` + `icon_trophy_*.png` >= 4) or named bond "
+            "dual-strike combo techs (`BOND_DUAL_TECHS`/`get_dual_tech_for_pair`) "
+            "(HD2D-ACHIEVEMENT-SEALS-DUAL-TECHS-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -862,5 +889,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_regional_bgm_and_endgame_overlords": has_regional_bgm_and_endgame_overlords,
             "has_weapon_glb_arsenal_manifest": has_weapon_glb_arsenal_manifest,
             "has_epilogue_cgs_and_culinary_buff_system": has_epilogue_cgs_and_culinary_buff_system,
+            "has_achievement_seals_and_named_dual_techs": has_achievement_seals_and_named_dual_techs,
         }
     )
