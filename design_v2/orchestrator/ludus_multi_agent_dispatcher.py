@@ -81,6 +81,10 @@ def resolve_backend(requested: str) -> str:
 
 def infer_genre_from_prompt(prompt: str) -> str:
     low = prompt.lower()
+    if re.search(r"(hd-?2d|octopath|八方旅人|歧路旅人|jrpg|回合制\s*rpg|像素\s*3d|godot.*rpg|break\s*&\s*boost)", low):
+        return "jrpg_hd2d"
+    if re.search(r"(格斗|街霸|拳皇|搓招|立回|fighting|street\s*fighter|\bkof\b|guilty\s*gear|1v1\s*duel)", low):
+        return "fighting_2d"
     if re.search(r"(音游|节奏|谱面|rhythm|beatmap|bpm|音乐游戏)", low):
         return "rhythm"
     if re.search(r"(卡牌|牌组|奇点|策略|肉鸽卡|战棋|avg|视觉小说|deck|ccg|card)", low):
@@ -147,6 +151,53 @@ def get_v4_tracks(genre_id: str, include_carbon_audit: bool = True) -> List[Dict
                 "ready_artifact": "audit/v4_gate_final_report.json",
             },
         ]
+    elif genre_id == "jrpg_hd2d":
+        tracks = [
+            {
+                "slug": "wave1_toy_mechanics",
+                "wave": 1,
+                "stage": "1",
+                "model_tier": "executor",
+                "role": "Wave-1 Track-D HD-2D SPACE_TIME_LOCK, Persistent docs/ 4-Pack & Balance/Topology Architect (jrpg_hd2d)",
+                "title_suffix": "W1-HD2D时空契约四文档与平衡拓扑锁",
+                "priority": 40,
+                "depends_on_slugs": [],
+                "ready_artifact": "SPACE_TIME_LOCK.json",
+            },
+            {
+                "slug": "wave1_audio_clock",
+                "wave": 1,
+                "stage": "1",
+                "model_tier": "executor",
+                "role": "Wave-1 Track-D Pre-Baked Looping WAV Adaptive BGM & 4-Surface Footsteps Audio Architect",
+                "title_suffix": "W1-HD2D预烘焙WAV自适应配乐与四材质脚步声核",
+                "priority": 35,
+                "depends_on_slugs": [],
+                "ready_artifact": "tracks/wave1_audio_clock/AUDIO_READY.json",
+            },
+            {
+                "slug": "wave2_art_foundry",
+                "wave": 2,
+                "stage": "2a",
+                "model_tier": "executor",
+                "role": "Wave-2 Track-D Blender .glb Diorama, Pixel PBR Normal/Roughness & 8-Dir SpriteFrames Foundry Agent",
+                "title_suffix": "W2-Blender建筑模型PBR法线与八向像素精灵铸造",
+                "priority": 25,
+                "depends_on_slugs": ["wave1_toy_mechanics"],
+                "ready_artifact": "tracks/wave2_art_foundry/ART_GENERATION_READY.json",
+            },
+            {
+                "slug": "wave2_stage_integrator",
+                "wave": 2,
+                "stage": "2b",
+                "model_tier": "executor",
+                "role": "Wave-2 Track-D Godot 4 HD-2D Scene Integrator, Commercial Gate & Visual Parity Loop Agent",
+                "title_suffix": "W2-Godot4场景总装商业门禁与视觉对齐闭环",
+                "priority": 10,
+                "depends_on_slugs": ["wave1_toy_mechanics", "wave1_audio_clock", "wave2_art_foundry"],
+                "ready_artifact": "audit/v6_triangulation_audit.json",
+            },
+        ]
     else:
         tracks = [
             {
@@ -196,17 +247,30 @@ def get_v4_tracks(genre_id: str, include_carbon_audit: bool = True) -> List[Dict
         ]
 
     if include_carbon_audit:
-        tracks.append({
-            "slug": "wave2_carbon_audit",
-            "wave": 3,
-            "stage": "3",
-            "model_tier": "reviewer",
-            "role": "Wave-3 Independent Carbon Cinema Look-Dev & Live Feel Blind Reviewer",
-            "title_suffix": "W3独立电影审美与手感盲审收口",
-            "priority": 5,
-            "depends_on_slugs": ["wave2_stage_integrator"],
-            "ready_artifact": "audit/carbon_blind_review.json",
-        })
+        if genre_id == "jrpg_hd2d":
+            tracks.append({
+                "slug": "wave2_carbon_audit",
+                "wave": 3,
+                "stage": "3",
+                "model_tier": "reviewer",
+                "role": "Wave-3 Independent Carbon Live WebGL2 Playwright HD-2D Screenshot & Visual Parity Blind Reviewer",
+                "title_suffix": "W3独立WebGL2实机截图与HD2D视觉盲审收口",
+                "priority": 5,
+                "depends_on_slugs": ["wave2_stage_integrator"],
+                "ready_artifact": "audit/carbon_blind_review.json",
+            })
+        else:
+            tracks.append({
+                "slug": "wave2_carbon_audit",
+                "wave": 3,
+                "stage": "3",
+                "model_tier": "reviewer",
+                "role": "Wave-3 Independent Carbon Cinema Look-Dev & Live Feel Blind Reviewer",
+                "title_suffix": "W3独立电影审美与手感盲审收口",
+                "priority": 5,
+                "depends_on_slugs": ["wave2_stage_integrator"],
+                "ready_artifact": "audit/carbon_blind_review.json",
+            })
     return tracks
 
 
@@ -259,6 +323,45 @@ def _build_genre_specific_wave1_toy_body(
             f"3. **签发 `SIM_READY.json` 前的强制自测命令**：\n"
             f"   `{py_bin} {VERIFIERS_DIR / 'game_feel_live_probe.py'} --project-root {project_root} --genre tower_defense`\n"
             f"   全部探针 PASS 后写入 `{project_root / 'tracks' / 'wave1_toy_mechanics' / 'SIM_READY.json'}`。"
+        )
+
+    if genre_id == "fighting_2d":
+        required_moves = cartridge.get("sim_core_contract", {}).get(
+            "required_move_keys",
+            ["LP", "HP", "CR_K", "JUMP_K", "THROW", "SPECIAL_WAVE", "SPECIAL_UPPER", "SUPER_ART"],
+        )
+        return (
+            f"你的职责（`fighting_2d` 2D 格斗专属 Wave-1 帧数据契约、四向立回 RPS 与确定性仿真核 — 严禁任何平台跳跃/塔防/弹幕僵尸码！）：\n"
+            f"1. **优先落盘 `{lock_path}`**：声明格斗舞台尺寸（`STAGE_W`/`STAGE_H`/`GROUND_Y`）、角色站立与受击盒比例（`entity_anatomy`）、必杀帧数据表与立回平衡矩阵（`payoff_matrix`）。\n"
+            f"2. 在 `{sim_js_path}` 构建浏览器与 Node 双端运行的 60fps 确定性 1v1 格斗仿真核，**严格导出 `MOVES`、`STAGE_W`、`STAGE_H`、`GROUND_Y`、`createMatch`、`getHurtbox`、`getActiveHitbox`**：\n"
+            f"   - `MOVES` 必须完整定义 `{required_moves}` 的 `startup` / `active` / `recovery` / `hitstun` / `blockstun` / `damage` / `pushback` 帧数据，且轻攻击 `LP.startup <= 4f`、空挥零 `hit_confirm` 与零 `hitstop`；\n"
+            f"   - **四向 RPS 三角制衡与上下段择（`FG2`）**：站防格挡中段/重击（`hit_blocked`）、投技破防（`hit_confirm` 且 `isThrow: true`）、下段攻破站防、蹲防格挡下段；\n"
+            f"   - **必杀取消真实连段（`FG3`）**：轻攻击 `LP` 仅在命中或被防时可取消派生必杀技（如 `SPECIAL_UPPER`）形成 `>= 2` 连段；\n"
+            f"   - **版边推力反传（`FG4`）**：防守方被压至版边时，推力必须反向传导至进攻方且双方永不越界穿出舞台；\n"
+            f"   - **读心博弈反制与输入（`FG5`）**：实现精准防御弹反（`hit_parried`）、拆投（`throw_tech`）、经典 `236` 搓招发射波动（`projectile_spawn`）与现代一键必杀双轨、第 1 帧后撤无敌（`invulnFrames >= 4`）；\n"
+            f"   - **非退化可通关性（`FG6`）**：`createMatch({{ seed, aiEnabled: true, aiDifficulty: 'normal', skipIntro: true }})` 下 P1 挂机必须在 `< 2500f` 内战败（`phase === 'match_over' && winnerId === 'p2'`）。\n"
+            f"3. **签发 `SIM_READY.json` 前的强制自测命令**：\n"
+            f"   - 2D 格斗 6 项实机帧数据与 RPS 探针：`{py_bin} {VERIFIERS_DIR / 'fighting_2d_feel_probe.py'} --sim-js {sim_js_path}`\n"
+            f"   全部 6 项格斗探针 PASS 后写入 `{project_root / 'tracks' / 'wave1_toy_mechanics' / 'SIM_READY.json'}`。"
+        )
+
+    if genre_id == "jrpg_hd2d":
+        req_keys = cartridge.get("wave1_lock_contract", {}).get("required_keys", [])
+        req_docs = cartridge.get("steam_release_contract", {}).get(
+            "required_docs",
+            ["docs/PROJECT_SPEC.md", "docs/ASSET_MANIFEST.md", "docs/MILESTONES.md", "docs/PROGRESS_LOG.md"],
+        )
+        return (
+            f"你的职责（`jrpg_hd2d` Track-D Godot 4 + Blender HD-2D 专属 Wave-1 时空契约、长程四文档与数值/关卡拓扑锁 — 严禁任何 Canvas2D 单页或平台跳跃僵尸码！）：\n"
+            f"1. **优先落盘 `{lock_path}`**：严格声明 `genre: \"jrpg_hd2d\"` 与全部必填字段 `{req_keys}`：\n"
+            f"   - `party_roster`（主角团与职业/武器覆盖）、`weakness_taxonomy`（物理/元素弱点体系）、`bp_boost_multipliers`（0~3 档 BP 增幅倍率与破防 2x 眩晕规则）；\n"
+            f"   - `cost_curve`（道具/技能/敌人强度传递性费用曲线）、`payoff_matrix`（战术流派/弱点博弈非传递矩阵）、`level_topology`（城镇广场 Weenie 地标 -> 野外通道 -> 圣殿 Prospect-Refuge 空间拓扑与循环连通度）；\n"
+            f"   - `scene_manifest`（各 Godot 4 场景节点、相机 `-29°` 俯角与长焦 FOV、出生点与进门/室内剖切清单）。\n"
+            f"2. **落盘 Steam 商业化长程记忆四文档 + 分镜脚本**：\n"
+            f"   - 完整创建 `{req_docs}` 以及 `docs/STORYBOARD.md`（写明开篇序章、关键运镜与结局演职员表节拍）。\n"
+            f"3. **签发 Wave-1 锁前的强制自测命令**：\n"
+            f"   - 验证 `SPACE_TIME_LOCK.json` 中的 `cost_curve` / `payoff_matrix` / `level_topology` 通过 `{VERIFIERS_DIR / 'balance_and_level_gate.py'}` 平衡与空间拓扑门禁；\n"
+            f"   - 执行 `{py_bin} {HARNESS_ROOT / 'orchestrator' / 'ludus_multi_agent_dispatcher.py'} --project-root {project_root} --project-tag HD2DCheck --game-prompt \"HD-2D JRPG\" --genre jrpg_hd2d --verify-wave1 --wave 1` 确认 Wave-1 门禁全部 PASS。"
         )
 
     if genre_id == "shmup_survivors":
@@ -314,20 +417,92 @@ def build_v4_track_prompt(
     slug = track["slug"]
     genre_id = cartridge["genre_id"]
     py_bin = sys.executable or "python3"
-    forbidden = ", ".join(f"`{m}`" for m in cartridge.get("forbidden_cross_genre_markers", []))
-    anchors = "\n".join(f"  - {a}" for a in cartridge.get("book_anchors", []))
+    forbidden_list = cartridge.get("forbidden_cross_genre_markers") or cartridge.get("forbidden_words_in_prompts") or []
+    forbidden = ", ".join(f"`{m}`" for m in forbidden_list)
+    if cartridge.get("book_anchors"):
+        anchors = "\n".join(f"  - {a}" for a in cartridge.get("book_anchors", []))
+    elif isinstance(cartridge.get("book_axioms"), dict):
+        anchors = "\n".join(f"  - {k}: {v}" for k, v in cartridge["book_axioms"].items())
+    else:
+        anchors = ""
     GENRE_ART_BENCHMARKS = {
         "shmup_survivors": "以《Sky Force Reloaded》《雷电 V》《斑鸠》《Danmaku Unlimited 3》级写实高精 PBR 金属航拍 / 商业街机光效美学为核心（同源 PBR 材质、局部 `lighter` 能量辉光、纯黑体积火焰爆炸、一体化金属飞翼标题铭牌、工业无衬线 HUD + 微缩战机命数）",
         "platformer_action": "以《空洞骑士》《奥日》《渎神》《九日》级电影摄影与手绘厚涂 Look-Dev 美学为核心（Notan 三值素描、Pixar Color Script 跨房演进、9-Slice 跳台、2D 法线 Rim Light、深色 Contact AO 接地）",
         "rhythm": "以《Cytus II》《Muse Dash》《DJMAX》级动态舞台视觉与节拍同步光效美学为核心（高可读音符轨道、节拍脉冲反馈、零遮挡判定区）",
         "ccg_strategy_avg": "以《杀戮尖塔》《Balatro》《邪恶冥刻》级实体牌桌材质与清晰数值层级美学为核心（高反差牌面/意图标注、清晰悬停预览与出牌反馈）",
         "tower_defense": "以《Kingdom Rush》《Bad North》《Thronefall》《浮世绘手绘微缩沙盘》级高风格化手绘水粉/木刻版画微缩沙盘美学为核心（单一英文风格前缀、冷深谷地衬托暖灯石路与高反差敌群、清晰炮台剪影与挂点对齐、环形建造轮盘、纯黑体积爆炸/雷光 VFX）",
+        "fighting_2d": "以《Street Fighter III: 3rd Strike》《KOF XIII》《Guilty Gear -Strive-》级 Graphic Cel Editorial 商业格斗美学为核心（60-30-10 暮光沉静舞台背景、非对称多姿态格斗精灵图集、渲染在双角色之上的大尺度十字星火/火焰打击特效、剪影地面投射影、顶部双斜角 Ghost-HP 血条+中央 99 计时器+底角必杀槽）",
+        "jrpg_hd2d": "以《Octopath Traveler（歧路旅人）》级真 3D 哑光像素微缩沙盘（HD-2D Diorama）美学为核心（环境粗糙度 >= 0.95 零塑料反光、最近邻锐利像素角色+Mipmap各向异性3D环境贴图、移轴浅景深焦外散景 Bokeh、暖色提灯主光 vs 冷靛蓝阴影、飞檐翘角建筑与体积光束/水洼镜面反射）",
     }
     style_note = (
         art_direction.strip()
         or GENRE_ART_BENCHMARKS.get(genre_id, GENRE_ART_BENCHMARKS["platformer_action"])
     )
     assigned_model = reviewer_model if track.get("model_tier") == "reviewer" else executor_model
+
+    if genre_id == "jrpg_hd2d":
+        hd2d_header = (
+            f"你是 LUDUS-HARNESS v8.15 Track-D（Godot 4 + Blender HD-2D 真 3D 像素微缩沙盘）拓扑三波架构的专业子会话【{track['role']}】"
+            f"（轨道：`tracks/{slug}`，Wave {track['wave']}，指定模型：`{assigned_model}`）。\n"
+            f"用户游戏命题：「{game_prompt}」\n"
+            f"项目根目录：`{project_root}`\n"
+            f"绑定品类插件包：`{genre_id}`（{cartridge['display_name']}） -> `{GENRES_DIR / (genre_id + '.json')}`\n"
+            f"HD-2D Look-Dev 方向：{style_note}\n"
+            f"必读规范：`{HARNESS_ROOT.parent / 'AGENTS.md'}`、`{GENRES_DIR / 'jrpg_hd2d.json'}` 与 `{GENRES_DIR / 'anti_slop_taste_constitution.json'}`\n\n"
+            f"【本品类必须落地的原典工程准则】\n{anchors}\n\n"
+            f"【Track-D Godot 4 + Blender HD-2D 商业级铁律】\n"
+            f"1. **零塑料感哑光真 3D 像素微缩沙盘**：3D 场景材料 `roughness >= 0.95`，角色 `Sprite3D`/`AnimatedSprite3D` 保持 `TEXTURE_FILTER_NEAREST`，3D 环境材质开启 `*_WITH_MIPMAPS_ANISOTROPIC` + `anisotropic_filtering_level=3` 防止斜角闪烁；禁止低模球树（`SphereMesh` 树冠）；\n"
+            f"2. **零空气墙与出口安全**：严禁在非相机脚本中手写 `clampf(pos.x/z)` 空气墙，必须使用 `CharacterBody3D.move_and_slide()` + `StaticBody3D`/`-col` 物理阻挡；严禁对 `res://` 资产调用 `Image.load_from_file`，统一走 `ResourceLoader.load` 与内置 CJK 字体；\n"
+            f"3. **严禁跨品类污染 (`GENRE-V4-02`)**：禁止出现以下跨品类僵尸标识：{forbidden or '无'}；严禁退回单页 HTML Canvas2D 模板。\n\n"
+        )
+        if slug == "wave1_audio_clock":
+            return hd2d_header + (
+                f"你的职责（Track-D Godot 4 预烘焙循环 WAV 自适应配乐与四材质脚步声核）：\n"
+                f"1. 在 `{project_root / 'tracks' / 'wave1_audio_clock'}` 与 `godot_project/assets/audio/` 生成预烘焙循环 `.wav`（`AudioStreamWAV` WebGL2 零爆音快路径），覆盖城镇/探索/战斗/Boss 情绪切换（`set_mood`/`crossfade_bgm`）与受击/破防瞬态压低（`duck_bgm`）；\n"
+                f"2. 覆盖 `stone` / `wood` / `grass` / `water` 四材质差异化脚步声、菜单轻点、BP 3 档递增音高音效与 Shield Break 水晶碎裂重音；\n"
+                f"3. 完成后写入 `{project_root / 'tracks' / 'wave1_audio_clock' / 'AUDIO_READY.json'}`。"
+            )
+        if slug == "wave1_toy_mechanics":
+            return hd2d_header + _build_genre_specific_wave1_toy_body(genre_id, cartridge, project_root, py_bin)
+        if slug == "wave2_art_foundry":
+            return hd2d_header + (
+                f"你的职责（Track-D Blender `.glb` 微缩建筑 + 像素 PBR 法线/粗糙度 + 8 向 SpriteFrames 铸造）：\n"
+                f"1. 先读取 `{project_root / 'SPACE_TIME_LOCK.json'}` 与 `docs/ASSET_MANIFEST.md`，产出基准定调图 `{project_root / 'audit' / 'north_star_style_frame.png'}`；\n"
+                f"2. 使用 `{FOUNDRY_DIR / 'blender_hd2d_asset_foundry.py'}` 批量铸造飞檐翘角建筑、桥梁、灯笼与弧形碗状像素叶卡树木 `.glb`（带 `-col`/`-colonly` 碰撞体与可剖切屋顶/前墙节点）；\n"
+                f"3. 使用 `{FOUNDRY_DIR / 'hd2d_pbr_pixel_foundry.py'}` 烘焙像素对齐的 `_normal.png` / `_roughness.png` 材质贴图（严禁低粗糙度塑料反光，开启 Mipmap）；\n"
+                f"4. 使用 `{FOUNDRY_DIR / 'hd2d_spriteframes_foundry.py'}` 打包全员 8 向行走与战斗动作 `SpriteFrames` 与 `*_anim_meta.json`，确保每张图集 `<= 4096x4096` WebGL2 上限且全队像素单元格高度比 `<= 1.85x`；\n"
+                f"5. 完成后签发 `{project_root / 'tracks' / 'wave2_art_foundry' / 'ART_GENERATION_READY.json'}`。"
+            )
+        if slug == "wave2_stage_integrator":
+            return hd2d_header + (
+                f"你的职责（Track-D Godot 4 场景总装、商业级门禁与视觉对齐闭环）：\n"
+                f"1. **优先同步官方 Godot 4 HD-2D 运行时套件**：\n"
+                f"   `{py_bin} -m ludus sync-godot-kits --project-root {project_root}`\n"
+                f"   复用 `HD2DCameraRig`（`-29°` 俯角 + 移轴 DoF + 移动端防出画跟随）、`HD2DRoofCutawayController`（`register_building_cutaway` 屋顶+前墙娃娃屋剖切）、`HD2DWeatherController`、`HD2DMobileTouchOverlay` 与自定义 `.gdshader` 斩击/破防光环特效；\n"
+                f"2. 使用 `{FOUNDRY_DIR / 'godot_headless_builder.py'}` 无头构建/装配 Godot 4 场景与 WebGL2 导出包，完整接入 Break & Boost 战斗（`Label3D` 伤害跳字 + `GPUParticles3D`）、标题/续档流程、`user://` 多槽位存档与手柄+触屏双轨输入；\n"
+                f"3. **强制运行商业级 Godot 门禁、视觉对齐闭环与 23 本原典三方审计直至零 `HARD_BLOCK`**：\n"
+                f"   ```bash\n"
+                f"   {py_bin} {VERIFIERS_DIR / 'hd2d_godot_gate.py'} --project-root {project_root} --strict --commercial\n"
+                f"   {py_bin} {VERIFIERS_DIR / 'hd2d_visual_parity_loop.py'} \\\n"
+                f"     --ref {project_root / 'audit' / 'north_star_style_frame.png'} \\\n"
+                f"     --live {project_root / 'audit' / 'live_overworld.png'} \\\n"
+                f"     --out-sheet {project_root / 'audit' / 'hd2d_parity_comparison.jpg'}\n"
+                f"   PYTHONPATH={VERIFIERS_DIR} {py_bin} {VERIFIERS_DIR / 'ludus_v6_triangulation_audit.py'} \\\n"
+                f"     --project-root {project_root} --genre jrpg_hd2d --round 1 --strict --commercial \\\n"
+                f"     --json-out {project_root / 'audit' / 'v6_triangulation_audit.json'} \\\n"
+                f"     --md-out {project_root / 'audit' / 'V6_TRIANGULATION_REPORT.md'}\n"
+                f"   ```"
+            )
+        # Wave 3 Carbon Blind Reviewer for Track-D jrpg_hd2d
+        return hd2d_header + (
+            f"你的职责（Wave 3 Track-D 独立实机 WebGL2 Playwright 截图与 HD-2D 美术盲审收口 — 由 `{reviewer_model}` 主审）：\n"
+            f"1. **必须逐张调用 `read_file` 亲眼核验全部实机 WebGL2 Playwright 截图**（`audit/north_star_style_frame.png`、`audit/live_overworld.png`、`audit/live_battle.png`、`audit/live_mobile.png`、`audit/hd2d_parity_comparison.jpg`）以及 `audit/v6_triangulation_audit.json`；\n"
+            f"2. **HD-2D 商业级一票否决核查**：\n"
+            f"   - 3D 地形/屋檐是否为哑光质感且斜角无颗粒闪烁？树冠是否为 Blender 叶卡而非塑料球？\n"
+            f"   - 移轴 DoF 景深、暖提灯 vs 冷靛蓝阴影、体积光束与水面/水洼反射是否与 `north_star_style_frame.png` 视觉对齐（`hd2d_visual_parity_loop.py` 达标）？\n"
+            f"   - 8 向像素主角与 NPC 像素密度是否统一、室内屋顶+前墙剖切是否通透、战斗 Break & Boost `Label3D` 与 Shader VFX 是否清晰可读、CJK 字体在 WebGL2 与移动端是否零豆腐块且无裁切？\n"
+            f"3. 落盘 `{project_root / 'audit' / 'carbon_blind_review.json'}`：仅当 `overall_score >= 8.0`、单项 `>= 6.5` 且零 `fatal/major` 缺陷时签发 `\"final_verdict\": \"APPROVE\"`，否则输出带截图坐标与脚本/资产路径的 `targeted_rebake_tickets[]` 并签发 `\"REJECT\"`。"
+        )
 
     header = (
         f"你是 LUDUS-HARNESS v6.1（23 本游戏工程与艺术原典内核）拓扑分层同心圆架构的专业子会话【{track['role']}】"
@@ -444,7 +619,6 @@ def build_v4_track_prompt(
 
 
 def verify_wave1_completion(project_root: Path, genre_id: str) -> Dict[str, Any]:
-    from game_feel_live_probe import run_game_feel_live_probe
     from genre_cartridge_verifier import audit_genre_cartridge_and_wave1_lock
 
     res = audit_genre_cartridge_and_wave1_lock(
@@ -454,6 +628,63 @@ def verify_wave1_completion(project_root: Path, genre_id: str) -> Dict[str, Any]
         require_wave1_lock=True,
         block_cargo_cult=True,
     )
+
+    if genre_id == "fighting_2d":
+        from fighting_2d_feel_probe import run_fighting_2d_feel_probe
+
+        fg_res = run_fighting_2d_feel_probe(project_root / "tracks" / "wave1_toy_mechanics" / "sim_core.js")
+        ok = res["wave1_lock_ok"] and res["cargo_cult_gate_ok"] and bool(fg_res.get("fighting_feel_ok"))
+        return {"wave1_verified": ok, "details": res, "live_feel_probe": fg_res}
+
+    if genre_id == "jrpg_hd2d":
+        from balance_and_level_gate import (
+            audit_intransitive_payoff_matrix,
+            audit_level_architecture,
+            audit_transitive_cost_curve,
+        )
+
+        req_docs = ["PROJECT_SPEC.md", "ASSET_MANIFEST.md", "MILESTONES.md", "PROGRESS_LOG.md"]
+        missing_docs = [d for d in req_docs if not (project_root / "docs" / d).is_file()]
+        docs_ok = len(missing_docs) == 0
+
+        balance_report: Dict[str, Any] = {}
+        balance_ok = True
+        lock_file = project_root / "SPACE_TIME_LOCK.json"
+        if lock_file.is_file():
+            try:
+                lock_data = json.loads(lock_file.read_text(encoding="utf-8"))
+                if isinstance(lock_data.get("cost_curve"), dict):
+                    cc = lock_data["cost_curve"]
+                    bt = audit_transitive_cost_curve(
+                        cc.get("items", []),
+                        cc.get("anchor_weights", {}),
+                        mode=cc.get("mode", "pvp_identity"),
+                    )
+                    balance_report["cost_curve"] = bt
+                    balance_ok = balance_ok and bool(bt.get("transitive_ok", True))
+                if isinstance(lock_data.get("payoff_matrix"), dict):
+                    pm = lock_data["payoff_matrix"]
+                    bi = audit_intransitive_payoff_matrix(pm.get("labels", []), pm.get("matrix", []))
+                    balance_report["payoff_matrix"] = bi
+                    balance_ok = balance_ok and bool(bi.get("intransitive_ok", True))
+                if isinstance(lock_data.get("level_topology"), dict):
+                    la = audit_level_architecture(lock_data["level_topology"])
+                    balance_report["level_topology"] = la
+                    balance_ok = balance_ok and bool(la.get("level_arch_ok", True))
+            except Exception as exc:
+                balance_report["parse_error"] = str(exc)
+                balance_ok = False
+
+        ok = res["wave1_lock_ok"] and res["cargo_cult_gate_ok"] and docs_ok and balance_ok
+        return {
+            "wave1_verified": ok,
+            "details": res,
+            "docs_check": {"docs_ok": docs_ok, "missing_docs": missing_docs},
+            "balance_and_level": balance_report,
+        }
+
+    from game_feel_live_probe import run_game_feel_live_probe
+
     feel_res = run_game_feel_live_probe(project_root=project_root, genre=genre_id)
     ok = (
         res["wave1_lock_ok"]
@@ -549,7 +780,16 @@ def main() -> int:
     ap.add_argument(
         "--genre",
         default="auto",
-        choices=["auto", "rhythm", "platformer_action", "shmup_survivors", "ccg_strategy_avg", "tower_defense"],
+        choices=[
+            "auto",
+            "rhythm",
+            "platformer_action",
+            "shmup_survivors",
+            "ccg_strategy_avg",
+            "tower_defense",
+            "fighting_2d",
+            "jrpg_hd2d",
+        ],
         help="Genre cartridge ID (auto-inferred from prompt if 'auto')",
     )
     ap.add_argument(
@@ -819,7 +1059,7 @@ def main() -> int:
 
     manifest = {
         "schema": "ludus.multi_agent_orchestration.v4.5",
-        "harness_version": "4.5",
+        "harness_version": "8.15",
         "created_at": time.time(),
         "project_tag": args.project_tag,
         "genre": genre_id,
@@ -844,7 +1084,7 @@ def main() -> int:
         json.dumps(
             {
                 "status": "LUDUS_V43_DISPATCHED",
-                "harness_version": "4.5",
+                "harness_version": "8.15",
                 "pipeline_track": args.track,
                 "max_polish_passes": int(args.max_polish_passes),
                 "backend": backend,
