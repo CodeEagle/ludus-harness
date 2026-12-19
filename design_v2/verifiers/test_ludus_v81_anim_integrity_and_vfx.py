@@ -1757,6 +1757,57 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_FOLLOWER_FACING_UNALIGNED" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_RPG_STAT_CMD_DEPTH_MISSING" in w for w in good["warnings"]))
 
+    def test_v823_audio_treasury_icons_and_boss_phase2_morph(self) -> None:
+        """Verifies v8.23 Rules 56-57: HD2D-AUDIO-TREASURY-01 (pre-baked audio + jukebox) and HD2D-ICONS-BOSS-P2-01 (item icons + boss P2 morph)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bad_root = tmp_dir / "bad_v823"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "campaign_plain.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "var boost_level := 0\n"
+                "var shield := 4\n"
+                "var revealed_weaknesses := []\n"
+                'var slots := ["weapon", "armor", "accessory"]\n'
+                "func buy_shop_item(_id: String) -> bool: return true\n"
+                "func set_mood(_m: String) -> void: var _a := AudioStreamPlayer.new()\n"
+                "func duck_bgm() -> void: pass\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_prebaked_audio_treasury_and_jukebox"])
+            self.assertFalse(bad["has_rpg_item_icons_and_boss_phase2_morph"])
+            self.assertTrue(any("HD2D_AUDIO_TREASURY_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_ICONS_OR_BOSS_P2_MISSING" in w for w in bad["warnings"]))
+
+            audio_dir = gp_bad / "assets" / "audio"
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(6):
+                (audio_dir / f"bgm_track_{idx}.wav").write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+            icons_dir = gp_bad / "assets" / "icons"
+            icons_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(16):
+                Image.new("RGBA", (64, 64), (180, 140, 80, 255)).save(icons_dir / f"icon_wpn_{idx + 1:02d}.png")
+            (gp_bad / "scripts" / "v823_treasury.gd").write_text(
+                "extends Node\n"
+                'const ICON_DEMO := "res://assets/icons/icon_wpn_01.png"\n'
+                "func get_jukebox_tracks() -> Array: return []\n"
+                "func play_jukebox_track(_i: int) -> Dictionary: return {}\n"
+                "func play_bgm(_k: String) -> void:\n"
+                "\tvar _m := AudioStreamWAV.LOOP_FORWARD\n"
+                "func trigger_phase2(boss: Dictionary) -> void:\n"
+                '\tvar _mf := String(boss.get("morph_frames", ""))\n'
+                '\tvar _pp := String(boss.get("phase2_portrait", ""))\n',
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_prebaked_audio_treasury_and_jukebox"])
+            self.assertTrue(good["has_rpg_item_icons_and_boss_phase2_morph"])
+            self.assertFalse(any("HD2D_AUDIO_TREASURY_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_ICONS_OR_BOSS_P2_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

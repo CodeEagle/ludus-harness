@@ -663,6 +663,43 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-RPG-STAT-CMD-DEPTH-01)."
         )
 
+    # 56. HD2D-AUDIO-TREASURY-01 (v8.23 — Pre-Baked Audio Treasury & In-World Jukebox)
+    audio_dir = ctx.godot_dir / "assets" / "audio"
+    audio_asset_files = (
+        [p for p in audio_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".wav", ".ogg", ".mp3")]
+        if audio_dir.is_dir()
+        else []
+    )
+    has_prebaked_audio_treasury_and_jukebox = (
+        len(audio_asset_files) >= 4
+        and bool(re.search(r"\b(get_jukebox_tracks|play_jukebox_track)\b", ctx.all_gd_clean))
+        and bool(re.search(r"\b(play_bgm|play_sfx|LOOP_FORWARD)\b", ctx.all_gd_clean))
+    )
+    if has_adaptive_bgm and chapter_count >= 5 and not has_prebaked_audio_treasury_and_jukebox:
+        ctx.warnings.append(
+            "HD2D_AUDIO_TREASURY_MISSING: multi-chapter JRPG lacks pre-baked WAV/OGG audio treasury "
+            "(`assets/audio/*.wav`) and jukebox playback API (`get_jukebox_tracks` / `play_jukebox_track`) "
+            "(HD2D-AUDIO-TREASURY-01)."
+        )
+
+    # 57. HD2D-ICONS-BOSS-P2-01 (v8.23 — Pixel RPG Item Icons & Boss Phase-2 Visual Morph)
+    icons_dir = ctx.godot_dir / "assets" / "icons"
+    icon_png_files = [p for p in icons_dir.rglob("*.png") if p.is_file()] if icons_dir.is_dir() else []
+    has_rpg_item_icons = len(icon_png_files) >= 16 and bool(
+        re.search(r'res://assets/icons/|\bicon\b', ctx.all_gd_clean)
+    )
+    has_boss_phase2_morph = bool(
+        re.search(r"\bmorph_frames\b", ctx.all_gd_clean)
+        and re.search(r"\b(phase2_portrait|phase2_morphed)\b", ctx.all_gd_clean)
+    )
+    has_rpg_item_icons_and_boss_phase2_morph = has_rpg_item_icons and has_boss_phase2_morph
+    if has_equipment_and_shop and has_break_boost and chapter_count >= 5 and not has_rpg_item_icons_and_boss_phase2_morph:
+        ctx.warnings.append(
+            "HD2D_ICONS_OR_BOSS_P2_MISSING: multi-chapter JRPG lacks pixel-art equipment/item icons "
+            "(`assets/icons/*.png`) or Boss Phase-2 visual morph swap (`morph_frames` + `phase2_portrait`) "
+            "(HD2D-ICONS-BOSS-P2-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -710,5 +747,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_suspended_battle_signal_guard": has_suspended_battle_signal_guard,
             "has_directional_follower_alignment": has_directional_follower_alignment,
             "has_tactical_rpg_stat_and_command_depth": has_tactical_rpg_stat_and_command_depth,
+            "has_prebaked_audio_treasury_and_jukebox": has_prebaked_audio_treasury_and_jukebox,
+            "has_rpg_item_icons_and_boss_phase2_morph": has_rpg_item_icons_and_boss_phase2_morph,
         }
     )
