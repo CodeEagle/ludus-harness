@@ -961,6 +961,44 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-STARCHART-EXPEDITION-01)."
         )
 
+    # 69. HD2D-WOODBLOCK-RIDDLE-01 (v8.32 — Woodblock Book-Printing Folios & Lantern Riddle Poetry Society)
+    woodblock_cg_files = (
+        [p for p in assets_dir.rglob("cg_woodblock_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    book_riddle_icon_files = [
+        p
+        for p in icon_png_files
+        if ("book" in p.name.lower() or "riddle" in p.name.lower() or "brush" in p.name.lower())
+    ]
+    has_woodblock_printing = len(woodblock_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(WOODBLOCK_FOLIO_CATALOG|print_woodblock_folio|printed_woodblock_folios)\b",
+            ctx.all_gd_clean,
+        )
+        and re.search(r"\bactive_literary_inspiration\b", ctx.all_gd_clean)
+    )
+    has_lantern_riddles = len(book_riddle_icon_files) >= 4 and bool(
+        re.search(
+            r"\b(LANTERN_RIDDLE_CATALOG|solve_lantern_riddle|solved_lantern_riddles)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_woodblock_folio_and_lantern_riddle_system = has_woodblock_printing and has_lantern_riddles
+    if (
+        has_celestial_divination_and_expedition_realms
+        and has_curio_appraisal_and_tea_ceremony_system
+        and chapter_count >= 5
+        and not has_woodblock_folio_and_lantern_riddle_system
+    ):
+        ctx.warnings.append(
+            "HD2D_WOODBLOCK_OR_RIDDLE_MISSING: literary-chronicle JRPG lacks woodblock book-printing folios "
+            "(`WOODBLOCK_FOLIO_CATALOG`/`print_woodblock_folio` + `active_literary_inspiration` + `cg_woodblock_*.png` >= 4) "
+            "or lantern riddle poetry society (`LANTERN_RIDDLE_CATALOG`/`solve_lantern_riddle` + `icon_book_*`/`icon_riddle_*` >= 4) "
+            "(HD2D-WOODBLOCK-RIDDLE-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -1021,5 +1059,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_boss_awakening_cutin_and_rematch_mirror": has_boss_awakening_cutin_and_rematch_mirror,
             "has_curio_appraisal_and_tea_ceremony_system": has_curio_appraisal_and_tea_ceremony_system,
             "has_celestial_divination_and_expedition_realms": has_celestial_divination_and_expedition_realms,
+            "has_woodblock_folio_and_lantern_riddle_system": has_woodblock_folio_and_lantern_riddle_system,
         }
     )
