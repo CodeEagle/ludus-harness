@@ -60,24 +60,28 @@ var _base_fog_density: float = 0.012
 var _base_key_col := Color(1.0, 0.78, 0.52)
 var _base_key_energy: float = 1.08
 
-# 3-Depth Rain + Ground Splashes + Eave Drips
+# 3-Depth Wind-Slanted Rain + Flat Ground Ripple Rings + Crown Mist + Eave Drips
 var _rain_far: CPUParticles3D = null
 var _rain_mid: CPUParticles3D = null
 var _rain_near: CPUParticles3D = null
-var _splash_particles: CPUParticles3D = null
+var _rain_ripples: CPUParticles3D = null
+var _splash_crowns: CPUParticles3D = null
 var _eave_drip_nodes: Array[CPUParticles3D] = []
 
-# Calligraphic Wind Ribbons + Tumbling Swirling Foliage
+# Calligraphic Wind Ribbons + Tumbling Swirling Foliage + Low Spindrift/Dust Eddies
 var _wind_ribbons: CPUParticles3D = null
 var _leaf_particles: CPUParticles3D = null
+var _spindrift_mist: CPUParticles3D = null
 
-# 3-Depth Parallax Snowfall
+# 3-Depth Parallax Crystalline + Bokeh Snowfall
 var _snow_far: CPUParticles3D = null
 var _snow_mid: CPUParticles3D = null
 var _snow_near: CPUParticles3D = null
 
-# Clear Dawn Golden Motes
+# Storm Sky Electric Ion Sparks + Clear Dawn Pollen & Blossom Petals
+var _storm_sparks: CPUParticles3D = null
 var _clear_motes: CPUParticles3D = null
+var _clear_petals: CPUParticles3D = null
 
 # Storm Cloud Bank + Dual-Layer Plasma Forked Lightning + Weather Lens Overlay
 var _cloud_mesh := MeshInstance3D.new()
@@ -265,49 +269,63 @@ func set_weather(weather_id: String, immediate_showcase: bool = true) -> void:
 			_target_rain_lens = 0.0
 			_target_sun_lens = 0.85
 
-	# 3-Depth Parallax Rain
-	var rain_angle := Vector3(-0.46 if is_storm else -0.18, -1.0, 0.08).normalized()
-	if _rain_far != null:
-		_rain_far.emitting = is_rain
-		_rain_far.amount = (115 if _is_mobile else 190) if is_storm else (85 if _is_mobile else 140)
-		_rain_far.direction = rain_angle
-	if _rain_mid != null:
-		_rain_mid.emitting = is_rain
-		_rain_mid.amount = (110 if _is_mobile else 185) if is_storm else (75 if _is_mobile else 125)
-		_rain_mid.direction = rain_angle
-		_rain_mid.initial_velocity_min = 14.8 if is_storm else 11.8
-		_rain_mid.initial_velocity_max = 18.2 if is_storm else 14.4
-	if _rain_near != null:
-		_rain_near.emitting = is_rain
-		_rain_near.amount = (38 if _is_mobile else 64) if is_storm else (24 if _is_mobile else 42)
-		_rain_near.direction = rain_angle
-	if _splash_particles != null:
-		_splash_particles.emitting = is_rain
-		_splash_particles.amount = (48 if _is_mobile else 86) if is_storm else (34 if _is_mobile else 62)
+	# 3-Depth Wind-Slanted Parallax Rain (`slant_rad` physically tilts every rain streak with live wind!)
+	var slant := -0.40 if is_storm else -0.17
+	var rain_angle := Vector3(sin(slant), -cos(slant), 0.05).normalized()
+	for r_spec in [
+		[_rain_far, (140 if _is_mobile else 230) if is_storm else (95 if _is_mobile else 160), 11.2 if is_storm else 9.6],
+		[_rain_mid, (145 if _is_mobile else 240) if is_storm else (90 if _is_mobile else 155), 15.2 if is_storm else 12.2],
+		[_rain_near, (48 if _is_mobile else 82) if is_storm else (30 if _is_mobile else 52), 18.5 if is_storm else 15.2],
+	]:
+		var rp: CPUParticles3D = r_spec[0]
+		if rp != null:
+			rp.emitting = is_rain
+			rp.amount = int(r_spec[1])
+			rp.direction = rain_angle
+			rp.initial_velocity_min = float(r_spec[2]) * 0.88
+			rp.initial_velocity_max = float(r_spec[2]) * 1.15
+			if rp.mesh != null and rp.mesh.material is ShaderMaterial:
+				(rp.mesh.material as ShaderMaterial).set_shader_parameter("slant_rad", slant)
+
+	if _rain_ripples != null:
+		_rain_ripples.emitting = is_rain
+		_rain_ripples.amount = (52 if _is_mobile else 92) if is_storm else (34 if _is_mobile else 62)
+	if _splash_crowns != null:
+		_splash_crowns.emitting = is_rain
+		_splash_crowns.amount = (38 if _is_mobile else 68) if is_storm else (22 if _is_mobile else 42)
 	for dp in _eave_drip_nodes:
 		if is_instance_valid(dp):
 			dp.emitting = is_rain
 
-	# Calligraphic Wind Ribbons + Tumbling Leaves
+	# Calligraphic Wind Ribbons + Dense Tumbling Leaves + Ground Spindrift/Dust Eddies
 	if _wind_ribbons != null:
 		_wind_ribbons.emitting = is_wind
-		_wind_ribbons.amount = (14 if _is_mobile else 24) if weather_id == "wind" else (10 if _is_mobile else 16)
+		_wind_ribbons.amount = (16 if _is_mobile else 26) if weather_id == "wind" else (11 if _is_mobile else 18)
 	if _leaf_particles != null:
 		_leaf_particles.emitting = (weather_id == "rain" or weather_id == "wind" or weather_id == "storm")
-		_leaf_particles.amount = (46 if _is_mobile else 84) if weather_id == "wind" else (20 if _is_mobile else 34)
-		_leaf_particles.direction = Vector3(-1.0, -0.18 if is_wind else -0.52, 0.14).normalized()
-		_leaf_particles.initial_velocity_min = 3.8 if weather_id == "wind" else (2.8 if is_storm else 0.85)
-		_leaf_particles.initial_velocity_max = 7.4 if weather_id == "wind" else (5.2 if is_storm else 1.65)
+		_leaf_particles.amount = (64 if _is_mobile else 115) if weather_id == "wind" else ((34 if _is_mobile else 58) if is_storm else (24 if _is_mobile else 42))
+		_leaf_particles.direction = Vector3(-0.96, -0.22 if is_wind else -0.52, 0.12).normalized()
+		_leaf_particles.initial_velocity_min = 3.2 if weather_id == "wind" else (2.4 if is_storm else 0.90)
+		_leaf_particles.initial_velocity_max = 6.2 if weather_id == "wind" else (4.6 if is_storm else 1.85)
+	if _spindrift_mist != null:
+		_spindrift_mist.emitting = (weather_id == "wind" or weather_id == "storm" or weather_id == "snow")
+		if _spindrift_mist.mesh != null and _spindrift_mist.mesh.material is ShaderMaterial:
+			var mc := Color(0.84, 0.92, 1.0, 0.28) if is_snow else (Color(0.68, 0.80, 0.96, 0.24) if is_storm else Color(0.86, 0.80, 0.72, 0.20))
+			(_spindrift_mist.mesh.material as ShaderMaterial).set_shader_parameter("tint_color", mc)
 
-	# 3-Depth Parallax Snowfall
+	# 3-Depth Parallax Crystalline + Bokeh Snowfall
 	if _snow_far != null:
 		_snow_far.emitting = is_snow
 	if _snow_mid != null:
 		_snow_mid.emitting = is_snow
 	if _snow_near != null:
 		_snow_near.emitting = is_snow
+
+	# Clear Dawn Pollen + Blossom Petals
 	if _clear_motes != null:
 		_clear_motes.emitting = is_clear or weather_id == "rain"
+	if _clear_petals != null:
+		_clear_petals.emitting = is_clear
 
 	_apply_atmosphere_grade(weather_id)
 
@@ -337,6 +355,10 @@ func trigger_lightning_strike(play_sound: bool = true) -> void:
 	_bolt_fade_timer = 0.46
 	lightning_flash_strength = 1.0
 	_lightning_light.light_energy = 4.2
+	if _storm_sparks != null:
+		_storm_sparks.position = Vector3(bolt_x, 5.2, bolt_z + 0.8)
+		_storm_sparks.restart()
+		_storm_sparks.emitting = true
 
 	if _camera_rig != null and _camera_rig.has_method("add_shake"):
 		_camera_rig.call("add_shake", 0.16)
@@ -481,159 +503,202 @@ func _apply_atmosphere_grade(weather_id: String) -> void:
 func _build_particle_layers() -> void:
 	var psh := ResourceLoader.load(PARTICLE_SHADER) as Shader
 
-	# 1. 3-Depth Parallax Rain (Far cool mist streaks + Mid crisp world streaks + Near bright lens-close streaks!)
+	# 1. 3-Depth Wind-Slanted Parallax Rain (Far cool mist + Mid crisp world streaks + Near bright close-lens streaks)
 	_rain_far = HD2DParticleVFXKit.make_weather_precipitation(
-		PARTICLE_SHADER, Vector3(14.5, 4.2, 4.0), Color(0.68, 0.82, 0.98, 0.42),
-		85 if _is_mobile else 140, 10.2, Vector2(0.036, 0.62)
+		PARTICLE_SHADER, Vector3(12.5, 3.8, 3.6), Color(0.68, 0.84, 1.0, 0.48),
+		95 if _is_mobile else 160, 9.6, Vector2(0.038, 0.64), -0.17
 	)
 	_rain_far.name = "WeatherRainFar"
-	_rain_far.position = Vector3(1.4, 7.6, -5.8)
+	_rain_far.position = Vector3(1.2, 6.8, -5.2)
 	add_child(_rain_far)
 
 	_rain_mid = HD2DParticleVFXKit.make_weather_precipitation(
-		PARTICLE_SHADER, Vector3(12.2, 4.2, 5.2), Color(0.84, 0.92, 1.0, 0.64),
-		75 if _is_mobile else 125, 12.6, Vector2(0.052, 0.76)
+		PARTICLE_SHADER, Vector3(10.8, 3.6, 4.8), Color(0.86, 0.94, 1.0, 0.70),
+		90 if _is_mobile else 155, 12.2, Vector2(0.056, 0.82), -0.17
 	)
 	_rain_mid.name = "WeatherRainMid"
-	_rain_mid.position = Vector3(1.2, 7.8, 0.0)
+	_rain_mid.position = Vector3(1.0, 6.8, 0.0)
 	add_child(_rain_mid)
 
 	_rain_near = HD2DParticleVFXKit.make_weather_precipitation(
-		PARTICLE_SHADER, Vector3(10.5, 3.6, 2.8), Color(0.94, 0.97, 1.0, 0.76),
-		24 if _is_mobile else 42, 16.5, Vector2(0.068, 1.05)
+		PARTICLE_SHADER, Vector3(9.5, 3.2, 2.6), Color(0.95, 0.98, 1.0, 0.80),
+		30 if _is_mobile else 52, 15.2, Vector2(0.074, 1.12), -0.17
 	)
 	_rain_near.name = "WeatherRainNear"
-	_rain_near.position = Vector3(1.0, 7.2, 5.2)
+	_rain_near.position = Vector3(0.8, 6.4, 4.8)
 	add_child(_rain_near)
 
-	# 2. Ground Rain Splash Crowns (bright mist pops on wet flagstones & bridge!)
-	_splash_particles = CPUParticles3D.new()
-	_splash_particles.name = "WeatherRainSplashes"
+	# 2a. Flat Expanding Ground Rain-Ripple Rings (zero floating white dots!)
+	_rain_ripples = HD2DParticleVFXKit.make_ground_rain_ripples(
+		PARTICLE_SHADER, Vector3(9.8, 0.02, 4.2), Color(0.84, 0.94, 1.0, 0.72),
+		34 if _is_mobile else 62
+	)
+	_rain_ripples.position = Vector3(0.0, 0.055, 0.2)
+	add_child(_rain_ripples)
+
+	# 2b. Micro Upward Rain Splash Crowns (tiny translucent bounce droplets)
+	_splash_crowns = CPUParticles3D.new()
+	_splash_crowns.name = "WeatherRainSplashCrowns"
 	var sq := QuadMesh.new()
-	sq.size = Vector2(0.18, 0.09)
+	sq.size = Vector2(0.055, 0.095)
 	if psh != null:
 		var sm := ShaderMaterial.new()
 		sm.shader = psh
-		sm.set_shader_parameter("shape_mode", 0)
-		sm.set_shader_parameter("tint_color", Color(0.86, 0.94, 1.0, 0.68))
-		sm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 1.0))
-		sm.set_shader_parameter("emission_boost", 1.55)
+		sm.set_shader_parameter("shape_mode", 4)
+		sm.set_shader_parameter("tint_color", Color(0.88, 0.96, 1.0, 0.62))
+		sm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.95))
+		sm.set_shader_parameter("emission_boost", 1.35)
 		sm.set_shader_parameter("billboard_mode_flag", 1.0)
 		sq.material = sm
-	_splash_particles.mesh = sq
-	_splash_particles.amount = 34 if _is_mobile else 62
-	_splash_particles.lifetime = 0.26
-	_splash_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_splash_particles.emission_box_extents = Vector3(10.8, 0.02, 4.8)
-	_splash_particles.position = Vector3(0.0, 0.08, 0.0)
-	_splash_particles.direction = Vector3(0.0, 1.0, 0.0)
-	_splash_particles.spread = 52.0
-	_splash_particles.initial_velocity_min = 0.62
-	_splash_particles.initial_velocity_max = 1.25
-	_splash_particles.gravity = Vector3(0.0, -7.8, 0.0)
-	add_child(_splash_particles)
+	_splash_crowns.mesh = sq
+	_splash_crowns.amount = 22 if _is_mobile else 42
+	_splash_crowns.lifetime = 0.22
+	_splash_crowns.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_splash_crowns.emission_box_extents = Vector3(9.6, 0.02, 4.2)
+	_splash_crowns.position = Vector3(0.0, 0.06, 0.2)
+	_splash_crowns.direction = Vector3(0.0, 1.0, 0.0)
+	_splash_crowns.spread = 48.0
+	_splash_crowns.initial_velocity_min = 0.75
+	_splash_crowns.initial_velocity_max = 1.45
+	_splash_crowns.gravity = Vector3(0.0, -9.8, 0.0)
+	var cramp := Gradient.new()
+	cramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	cramp.colors = PackedColorArray([Color(1, 1, 1, 0.85), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.0)])
+	_splash_crowns.color_ramp = cramp
+	add_child(_splash_crowns)
 
-	# 3. Calligraphic Flowing S-Curved Wind-Gust Ribbons (`hd2d_wind_ribbon.gdshader`)!
+	# 3. Calligraphic Flowing S-Curved Wind-Gust Ribbons (`hd2d_wind_ribbon.gdshader`)
 	_wind_ribbons = CPUParticles3D.new()
 	_wind_ribbons.name = "WeatherWindGustRibbons"
 	var wq := QuadMesh.new()
-	wq.size = Vector2(5.2, 0.56)
+	wq.size = Vector2(5.4, 0.62)
 	var wsh := ResourceLoader.load(WIND_RIBBON_SHADER) as Shader
 	if wsh != null:
 		var wm := ShaderMaterial.new()
 		wm.shader = wsh
-		wm.set_shader_parameter("ribbon_color", Color(0.84, 0.94, 1.0, 0.62))
-		wm.set_shader_parameter("core_color", Color(1.0, 0.98, 0.92, 0.92))
-		wm.set_shader_parameter("wave_speed", 9.5)
-		wm.set_shader_parameter("wave_amp", 0.28)
+		wm.set_shader_parameter("ribbon_color", Color(0.84, 0.94, 1.0, 0.54))
+		wm.set_shader_parameter("core_color", Color(1.0, 0.98, 0.92, 0.88))
+		wm.set_shader_parameter("wave_speed", 9.8)
+		wm.set_shader_parameter("wave_amp", 0.34)
 		wq.material = wm
 	_wind_ribbons.mesh = wq
-	_wind_ribbons.amount = 14 if _is_mobile else 24
+	_wind_ribbons.amount = 16 if _is_mobile else 26
 	_wind_ribbons.lifetime = 1.35
-	_wind_ribbons.preprocess = 0.8
+	_wind_ribbons.preprocess = 0.9
 	_wind_ribbons.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_wind_ribbons.emission_box_extents = Vector3(2.8, 2.5, 5.2)
-	_wind_ribbons.position = Vector3(11.8, 2.3, 0.0)
-	_wind_ribbons.direction = Vector3(-1.0, -0.06, 0.05).normalized()
-	_wind_ribbons.spread = 7.0
-	_wind_ribbons.initial_velocity_min = 12.2
-	_wind_ribbons.initial_velocity_max = 17.5
+	_wind_ribbons.emission_box_extents = Vector3(3.2, 2.4, 4.8)
+	_wind_ribbons.position = Vector3(11.2, 2.2, 0.0)
+	_wind_ribbons.direction = Vector3(-1.0, -0.05, 0.05).normalized()
+	_wind_ribbons.spread = 9.0
+	_wind_ribbons.initial_velocity_min = 11.5
+	_wind_ribbons.initial_velocity_max = 16.8
 	_wind_ribbons.gravity = Vector3.ZERO
+	_wind_ribbons.scale_amount_min = 0.65
+	_wind_ribbons.scale_amount_max = 1.35
 	var wramp := Gradient.new()
 	wramp.offsets = PackedFloat32Array([0.0, 0.22, 0.78, 1.0])
-	wramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.88), Color(1, 1, 1, 0.78), Color(1, 1, 1, 0)])
+	wramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
 	_wind_ribbons.color_ramp = wramp
 	_wind_ribbons.emitting = false
 	add_child(_wind_ribbons)
 
-	# 4. Spiraling Tumbling Autumn / Bamboo Leaves
+	# 4a. Dense Tumbling & Spiraling Foliage Flock (emitted across visible right-to-center canopy volume!)
 	_leaf_particles = HD2DParticleVFXKit.make_drifting_foliage_motes(
-		PARTICLE_SHADER, Vector3(11.8, 3.2, 6.2),
+		PARTICLE_SHADER, Vector3(9.5, 2.8, 5.2),
 		_foliage_color_a, _foliage_color_b,
-		22 if _is_mobile else 36, Vector2(0.22, 0.26)
+		24 if _is_mobile else 42, Vector2(0.24, 0.28)
 	)
 	_leaf_particles.name = "WeatherSwirlingFoliage"
-	_leaf_particles.position = Vector3(2.4, 3.4, 0.0)
-	_leaf_particles.tangential_accel_min = -1.2
-	_leaf_particles.tangential_accel_max = 1.2
+	_leaf_particles.position = Vector3(3.6, 2.9, 0.0)
 	add_child(_leaf_particles)
 
-	# 5. 3-Depth Parallax Snowfall (Far fine spindrift + Mid flakes + Near defocused bokeh snow orbs!)
-	_snow_far = _make_snow_layer("WeatherSnowFar", 70 if _is_mobile else 125, 0.09, 1.15, 1.85, Vector3(14.0, 3.8, 4.5), Vector3(1.8, 7.2, -5.2), 0.58)
-	_snow_mid = _make_snow_layer("WeatherSnowMid", 55 if _is_mobile else 98, 0.16, 1.55, 2.45, Vector3(12.0, 3.2, 5.2), Vector3(1.5, 6.8, 0.2), 0.84)
-	_snow_near = _make_snow_layer("WeatherSnowNear", 22 if _is_mobile else 42, 0.30, 2.05, 3.15, Vector3(10.0, 2.4, 2.8), Vector3(1.2, 6.0, 4.8), 0.94)
+	# 4b. Low Ground-Skimming Wind Dust / Snow Spindrift Mist (`shape_mode=3`)
+	_spindrift_mist = HD2DParticleVFXKit.make_ground_spindrift_mist(
+		PARTICLE_SHADER, Vector3(8.5, 0.55, 3.8), Color(0.84, 0.92, 1.0, 0.24),
+		16 if _is_mobile else 28, 1.45
+	)
+	_spindrift_mist.position = Vector3(4.5, 0.55, 0.2)
+	_spindrift_mist.emitting = false
+	add_child(_spindrift_mist)
+
+	# 5. 3-Depth Parallax Crystalline + Bokeh Snowfall (tightened right onto diorama frustum for lush density!)
+	_snow_far = HD2DParticleVFXKit.make_crystalline_snow(
+		PARTICLE_SHADER, Vector3(11.5, 3.2, 3.8), 0.13,
+		110 if _is_mobile else 185, 1.25, true, 0.68
+	)
+	_snow_far.name = "WeatherSnowFar"
+	_snow_far.position = Vector3(1.4, 5.8, -4.6)
+	_snow_far.emitting = false
 	add_child(_snow_far)
+
+	_snow_mid = HD2DParticleVFXKit.make_crystalline_snow(
+		PARTICLE_SHADER, Vector3(9.8, 2.8, 4.4), 0.24,
+		95 if _is_mobile else 160, 1.75, true, 0.94
+	)
+	_snow_mid.name = "WeatherSnowMid"
+	_snow_mid.position = Vector3(1.2, 5.4, 0.0)
+	_snow_mid.emitting = false
 	add_child(_snow_mid)
+
+	_snow_near = HD2DParticleVFXKit.make_crystalline_snow(
+		PARTICLE_SHADER, Vector3(8.6, 2.2, 2.4), 0.36,
+		34 if _is_mobile else 58, 2.25, false, 0.86
+	)
+	_snow_near.name = "WeatherSnowNear"
+	_snow_near.position = Vector3(1.0, 4.8, 4.2)
+	_snow_near.emitting = false
 	add_child(_snow_near)
 
-	# 6. Clear Dawn Warm Golden Pollen / Lantern Motes
+	# 6a. Storm Sky Electric Ion Starbursts (bursts on every lightning strike!)
+	_storm_sparks = CPUParticles3D.new()
+	_storm_sparks.name = "WeatherStormIonSparks"
+	var stq := QuadMesh.new()
+	stq.size = Vector2(0.42, 0.42)
+	if psh != null:
+		var stm := ShaderMaterial.new()
+		stm.shader = psh
+		stm.set_shader_parameter("shape_mode", 1)
+		stm.set_shader_parameter("tint_color", Color(0.68, 0.92, 1.0, 0.92))
+		stm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 1.0))
+		stm.set_shader_parameter("emission_boost", 2.4)
+		stm.set_shader_parameter("billboard_mode_flag", 1.0)
+		stq.material = stm
+	_storm_sparks.mesh = stq
+	_storm_sparks.one_shot = true
+	_storm_sparks.explosiveness = 0.88
+	_storm_sparks.amount = 14
+	_storm_sparks.lifetime = 0.42
+	_storm_sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_storm_sparks.emission_box_extents = Vector3(2.2, 2.4, 0.5)
+	_storm_sparks.direction = Vector3(0.0, -0.4, 0.0)
+	_storm_sparks.spread = 180.0
+	_storm_sparks.initial_velocity_min = 1.5
+	_storm_sparks.initial_velocity_max = 4.2
+	_storm_sparks.gravity = Vector3(0.0, -2.0, 0.0)
+	_storm_sparks.emitting = false
+	add_child(_storm_sparks)
+
+	# 6b. Clear Dawn Warm Golden Pollen Bokeh + Gentle Drifting Blossom Petals
 	_clear_motes = HD2DParticleVFXKit.make_ambient_bokeh_motes(
-		PARTICLE_SHADER, Vector3(10.5, 2.5, 5.5),
-		Color(1.0, 0.90, 0.52, 0.85), Color(1.0, 0.62, 0.22, 0.0),
-		22 if _is_mobile else 34
+		PARTICLE_SHADER, Vector3(9.5, 2.4, 4.8),
+		Color(1.0, 0.90, 0.52, 0.86), Color(1.0, 0.62, 0.22, 0.0),
+		28 if _is_mobile else 44
 	)
 	_clear_motes.name = "WeatherLanternBokehMotes"
-	_clear_motes.position = Vector3(0.0, 1.9, -0.5)
+	_clear_motes.position = Vector3(0.0, 1.9, -0.3)
 	add_child(_clear_motes)
 
-
-func _make_snow_layer(lname: String, amt: int, flake_sz: float, vmin: float, vmax: float, extents: Vector3, pos: Vector3, alpha_peak: float) -> CPUParticles3D:
-	var sp := CPUParticles3D.new()
-	sp.name = lname
-	var q := QuadMesh.new()
-	q.size = Vector2(flake_sz, flake_sz)
-	var psh := ResourceLoader.load(PARTICLE_SHADER) as Shader
-	if psh != null:
-		var sm := ShaderMaterial.new()
-		sm.shader = psh
-		sm.set_shader_parameter("shape_mode", 0)
-		sm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, alpha_peak))
-		sm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 1.0))
-		sm.set_shader_parameter("emission_boost", 1.45)
-		sm.set_shader_parameter("billboard_mode_flag", 1.0)
-		q.material = sm
-	sp.mesh = q
-	sp.amount = amt
-	sp.lifetime = 4.8
-	sp.preprocess = 2.2
-	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	sp.emission_box_extents = extents
-	sp.position = pos
-	sp.direction = Vector3(-0.36, -1.0, 0.08).normalized()
-	sp.spread = 26.0
-	sp.initial_velocity_min = vmin
-	sp.initial_velocity_max = vmax
-	sp.gravity = Vector3(-0.28, -0.32, 0.0)
-	sp.tangential_accel_min = -0.45
-	sp.tangential_accel_max = 0.45
-	sp.scale_amount_min = 0.62
-	sp.scale_amount_max = 1.32
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.16, 0.80, 1.0])
-	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.90), Color(1, 1, 1, 0)])
-	sp.color_ramp = ramp
-	sp.emitting = false
-	return sp
+	_clear_petals = HD2DParticleVFXKit.make_drifting_foliage_motes(
+		PARTICLE_SHADER, Vector3(9.2, 2.6, 4.6),
+		Color(1.0, 0.86, 0.78, 0.86), Color(1.0, 0.94, 0.86, 0.0),
+		18 if _is_mobile else 30, Vector2(0.16, 0.19)
+	)
+	_clear_petals.name = "WeatherClearDawnPetals"
+	_clear_petals.position = Vector3(1.5, 3.0, 0.0)
+	_clear_petals.initial_velocity_min = 0.45
+	_clear_petals.initial_velocity_max = 0.95
+	_clear_petals.emitting = false
+	add_child(_clear_petals)
 
 
 func _build_storm_clouds_and_lightning() -> void:

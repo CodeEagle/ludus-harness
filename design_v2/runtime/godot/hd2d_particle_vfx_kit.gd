@@ -631,10 +631,11 @@ static func make_weather_precipitation(
 	streak_color: Color = Color(0.74, 0.86, 1.0, 0.68),
 	count: int = 160,
 	fall_speed: float = 11.5,
-	streak_size: Vector2 = Vector2(0.068, 0.72)
+	streak_size: Vector2 = Vector2(0.068, 0.72),
+	slant_rad: float = -0.18
 ) -> CPUParticles3D:
-	## Tapered precipitation streak emitter (`shape_mode=4`, Y-cylindrical `billboard_mode_flag=2.0`)
-	## so vertical rain/sleet streaks remain razor-crisp under -24 deg telephoto camera pitch.
+	## Wind-slanted tapered precipitation streak emitter (`shape_mode=4`, tilted Y-cylindrical `billboard_mode_flag=2.0`)
+	## so rain/sleet streaks physically lean with live wind under -24 deg telephoto camera pitch.
 	var rain := CPUParticles3D.new()
 	rain.name = "HD2DWeatherPrecipitation"
 	var rq := QuadMesh.new()
@@ -645,45 +646,205 @@ static func make_weather_precipitation(
 		sm.shader = sh
 		sm.set_shader_parameter("shape_mode", 4)
 		sm.set_shader_parameter("tint_color", streak_color)
-		sm.set_shader_parameter("core_color", Color(0.94, 0.98, 1.0, 1.0))
-		sm.set_shader_parameter("emission_boost", 1.45)
+		sm.set_shader_parameter("core_color", Color(0.95, 0.99, 1.0, 1.0))
+		sm.set_shader_parameter("emission_boost", 1.55)
 		sm.set_shader_parameter("pixel_steps", 24.0)
 		sm.set_shader_parameter("billboard_mode_flag", 2.0)
+		sm.set_shader_parameter("slant_rad", slant_rad)
 		rq.material = sm
 	rain.mesh = rq
 	rain.amount = count
-	rain.lifetime = 1.15
-	rain.preprocess = 0.8
+	rain.lifetime = 0.92
+	rain.preprocess = 0.9
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	rain.emission_box_extents = bounds_extents
-	rain.direction = Vector3(-0.16, -1.0, 0.05)
-	rain.spread = 4.5
-	rain.initial_velocity_min = fall_speed * 0.85
+	rain.direction = Vector3(sin(slant_rad), -cos(slant_rad), 0.04).normalized()
+	rain.spread = 3.5
+	rain.initial_velocity_min = fall_speed * 0.88
 	rain.initial_velocity_max = fall_speed * 1.15
-	rain.gravity = Vector3(0.0, -4.0, 0.0)
-	rain.scale_amount_min = 0.85
-	rain.scale_amount_max = 1.35
+	rain.gravity = Vector3(sin(slant_rad) * 2.5, -4.5, 0.0)
+	rain.scale_amount_min = 0.82
+	rain.scale_amount_max = 1.38
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.14, 0.84, 1.0])
 	ramp.colors = PackedColorArray([
 		Color(streak_color.r, streak_color.g, streak_color.b, 0.0),
 		streak_color,
-		Color(streak_color.r, streak_color.g, streak_color.b, streak_color.a * 0.9),
+		Color(streak_color.r, streak_color.g, streak_color.b, streak_color.a * 0.92),
 		Color(streak_color.r, streak_color.g, streak_color.b, 0.0),
 	])
 	rain.color_ramp = ramp
 	return rain
 
 
+static func make_ground_rain_ripples(
+	shader_path: String = "res://shaders/hd2d_vfx_particle.gdshader",
+	bounds_extents: Vector3 = Vector3(10.0, 0.02, 4.4),
+	ring_color: Color = Color(0.84, 0.94, 1.0, 0.72),
+	count: int = 56
+) -> CPUParticles3D:
+	## Flat horizontal expanding stone/puddle rain-ripple rings (`shape_mode=6`, `PlaneMesh`, `scale_amount_curve`).
+	var rip := CPUParticles3D.new()
+	rip.name = "HD2DGroundRainRipples"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.38, 0.38)
+	var sh := ResourceLoader.load(shader_path) as Shader if ResourceLoader.exists(shader_path) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("shape_mode", 6)
+		sm.set_shader_parameter("tint_color", ring_color)
+		sm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.96))
+		sm.set_shader_parameter("emission_boost", 1.45)
+		sm.set_shader_parameter("billboard_mode_flag", 0.0)
+		pm.material = sm
+	rip.mesh = pm
+	rip.amount = count
+	rip.lifetime = 0.44
+	rip.preprocess = 0.5
+	rip.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rip.emission_box_extents = bounds_extents
+	rip.direction = Vector3(0.0, 1.0, 0.0)
+	rip.spread = 0.0
+	rip.initial_velocity_min = 0.0
+	rip.initial_velocity_max = 0.0
+	rip.gravity = Vector3.ZERO
+	rip.scale_amount_min = 0.75
+	rip.scale_amount_max = 1.35
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 0.18))
+	sc.add_point(Vector2(0.55, 0.92))
+	sc.add_point(Vector2(1.0, 1.42))
+	rip.scale_amount_curve = sc
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.16, 0.70, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(ring_color.r, ring_color.g, ring_color.b, 0.0),
+		ring_color,
+		Color(ring_color.r, ring_color.g, ring_color.b, ring_color.a * 0.45),
+		Color(ring_color.r, ring_color.g, ring_color.b, 0.0),
+	])
+	rip.color_ramp = ramp
+	return rip
+
+
+static func make_crystalline_snow(
+	shader_path: String = "res://shaders/hd2d_vfx_particle.gdshader",
+	bounds_extents: Vector3 = Vector3(10.5, 3.2, 4.8),
+	flake_size: float = 0.22,
+	count: int = 140,
+	fall_speed: float = 1.85,
+	crystalline_shape: bool = true,
+	alpha_peak: float = 0.90
+) -> CPUParticles3D:
+	## Rotating 6-point crystalline snowflake (`shape_mode=7`) or near soft bokeh snow orb (`shape_mode=0`)
+	## with organic scale breathing curve, per-particle spin, and lateral turbulent air flutter.
+	var sp := CPUParticles3D.new()
+	sp.name = "HD2DCrystallineSnow" if crystalline_shape else "HD2DBokehSnow"
+	var q := QuadMesh.new()
+	q.size = Vector2(flake_size, flake_size)
+	var sh := ResourceLoader.load(shader_path) as Shader if ResourceLoader.exists(shader_path) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("shape_mode", 7 if crystalline_shape else 0)
+		sm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, alpha_peak))
+		sm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 1.0))
+		sm.set_shader_parameter("emission_boost", 1.55 if crystalline_shape else 1.35)
+		sm.set_shader_parameter("billboard_mode_flag", 1.0)
+		q.material = sm
+	sp.mesh = q
+	sp.amount = count
+	sp.lifetime = 3.8
+	sp.preprocess = 2.6
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sp.emission_box_extents = bounds_extents
+	sp.direction = Vector3(-0.32, -1.0, 0.06).normalized()
+	sp.spread = 24.0
+	sp.initial_velocity_min = fall_speed * 0.72
+	sp.initial_velocity_max = fall_speed * 1.28
+	sp.gravity = Vector3(-0.30, -0.25, 0.0)
+	sp.tangential_accel_min = -0.65
+	sp.tangential_accel_max = 0.65
+	sp.angle_min = -180.0
+	sp.angle_max = 180.0
+	sp.angular_velocity_min = -110.0 if crystalline_shape else -35.0
+	sp.angular_velocity_max = 110.0 if crystalline_shape else 35.0
+	sp.scale_amount_min = 0.58
+	sp.scale_amount_max = 1.42
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 0.25))
+	sc.add_point(Vector2(0.18, 1.0))
+	sc.add_point(Vector2(0.82, 0.95))
+	sc.add_point(Vector2(1.0, 0.15))
+	sp.scale_amount_curve = sc
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.14, 0.80, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.92), Color(1, 1, 1, 0)])
+	sp.color_ramp = ramp
+	return sp
+
+
+static func make_ground_spindrift_mist(
+	shader_path: String = "res://shaders/hd2d_vfx_particle.gdshader",
+	bounds_extents: Vector3 = Vector3(8.5, 0.55, 3.8),
+	mist_color: Color = Color(0.76, 0.88, 1.0, 0.24),
+	count: int = 24,
+	puff_size: float = 1.35
+) -> CPUParticles3D:
+	## Low ground-skimming wispy spindrift / wind dust / storm spray (`shape_mode=3`, expanding scale curve).
+	var m := CPUParticles3D.new()
+	m.name = "HD2DWeatherSpindrift"
+	var q := QuadMesh.new()
+	q.size = Vector2(puff_size, puff_size * 0.62)
+	var sh := ResourceLoader.load(shader_path) as Shader if ResourceLoader.exists(shader_path) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("shape_mode", 3)
+		sm.set_shader_parameter("tint_color", mist_color)
+		sm.set_shader_parameter("core_color", Color(0.95, 0.98, 1.0, mist_color.a * 1.25))
+		sm.set_shader_parameter("emission_boost", 1.15)
+		sm.set_shader_parameter("billboard_mode_flag", 1.0)
+		q.material = sm
+	m.mesh = q
+	m.amount = count
+	m.lifetime = 2.4
+	m.preprocess = 1.6
+	m.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	m.emission_box_extents = bounds_extents
+	m.direction = Vector3(-1.0, 0.08, 0.06).normalized()
+	m.spread = 14.0
+	m.initial_velocity_min = 2.8
+	m.initial_velocity_max = 5.2
+	m.gravity = Vector3(0.0, 0.12, 0.0)
+	m.damping_min = 0.35
+	m.damping_max = 0.75
+	m.angle_min = -180.0
+	m.angle_max = 180.0
+	m.angular_velocity_min = -35.0
+	m.angular_velocity_max = 35.0
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 0.45))
+	sc.add_point(Vector2(0.50, 1.05))
+	sc.add_point(Vector2(1.0, 1.55))
+	m.scale_amount_curve = sc
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.72, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)])
+	m.color_ramp = ramp
+	return m
+
+
 static func make_drifting_foliage_motes(
 	shader_path: String,
 	bounds_extents: Vector3 = Vector3(9.5, 3.0, 6.5),
-	color_primary: Color = Color(0.88, 0.36, 0.20, 0.86),
-	color_secondary: Color = Color(0.94, 0.62, 0.24, 0.0),
-	count: int = 32,
-	mote_size: Vector2 = Vector2(0.18, 0.22)
+	color_primary: Color = Color(0.88, 0.36, 0.20, 0.90),
+	color_secondary: Color = Color(0.96, 0.68, 0.24, 0.0),
+	count: int = 44,
+	mote_size: Vector2 = Vector2(0.22, 0.26)
 ) -> CPUParticles3D:
-	## Organic drifting leaf/petal/spore SDF emitter (`shape_mode=5`, `billboard_mode_flag=1.0`).
+	## Organic tumbling leaf/petal SDF emitter (`shape_mode=5`) with per-particle 3D spin, scale curve & rich ramp.
 	var leaves := CPUParticles3D.new()
 	leaves.name = "HD2DDriftingFoliageMotes"
 	var lq := QuadMesh.new()
@@ -694,31 +855,44 @@ static func make_drifting_foliage_motes(
 		sm.shader = sh
 		sm.set_shader_parameter("shape_mode", 5)
 		sm.set_shader_parameter("tint_color", color_primary)
-		sm.set_shader_parameter("core_color", Color(1.0, 0.84, 0.56, 1.0))
-		sm.set_shader_parameter("emission_boost", 1.15)
+		sm.set_shader_parameter("core_color", Color(1.0, 0.86, 0.56, 1.0))
+		sm.set_shader_parameter("emission_boost", 1.25)
 		sm.set_shader_parameter("pixel_steps", 20.0)
 		sm.set_shader_parameter("billboard_mode_flag", 1.0)
 		sm.set_shader_parameter("roll_rad", 0.35)
 		lq.material = sm
 	leaves.mesh = lq
 	leaves.amount = count
-	leaves.lifetime = 5.2
-	leaves.preprocess = 2.0
+	leaves.lifetime = 3.2
+	leaves.preprocess = 2.2
 	leaves.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	leaves.emission_box_extents = bounds_extents
-	leaves.direction = Vector3(0.65, -0.45, 0.18)
-	leaves.spread = 38.0
-	leaves.initial_velocity_min = 0.45
-	leaves.initial_velocity_max = 1.15
-	leaves.gravity = Vector3(0.12, -0.18, 0.04)
+	leaves.direction = Vector3(-0.92, -0.35, 0.14).normalized()
+	leaves.spread = 34.0
+	leaves.initial_velocity_min = 0.95
+	leaves.initial_velocity_max = 2.15
+	leaves.gravity = Vector3(-0.35, -0.22, 0.04)
+	leaves.tangential_accel_min = -1.1
+	leaves.tangential_accel_max = 1.1
+	leaves.angle_min = -180.0
+	leaves.angle_max = 180.0
+	leaves.angular_velocity_min = -220.0
+	leaves.angular_velocity_max = 220.0
 	leaves.scale_amount_min = 0.65
-	leaves.scale_amount_max = 1.45
+	leaves.scale_amount_max = 1.48
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 0.30))
+	sc.add_point(Vector2(0.16, 1.0))
+	sc.add_point(Vector2(0.84, 0.95))
+	sc.add_point(Vector2(1.0, 0.20))
+	leaves.scale_amount_curve = sc
 	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.16, 0.76, 1.0])
+	ramp.offsets = PackedFloat32Array([0.0, 0.14, 0.55, 0.82, 1.0])
 	ramp.colors = PackedColorArray([
 		Color(color_primary.r, color_primary.g, color_primary.b, 0.0),
 		color_primary,
-		Color(color_primary.r, color_primary.g, color_primary.b, color_primary.a * 0.85),
+		Color(minf(1.0, color_primary.r + 0.12), minf(1.0, color_primary.g + 0.24), color_primary.b, color_primary.a),
+		Color(color_primary.r, color_primary.g, color_primary.b, color_primary.a * 0.78),
 		color_secondary,
 	])
 	leaves.color_ramp = ramp
