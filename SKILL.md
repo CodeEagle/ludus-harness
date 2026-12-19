@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.18`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.19.0`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -24,7 +24,7 @@ Never mix mismatched visual mediums (e.g., painted backdrops with crude geometri
 | **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](./design_v2/verifiers/north_star_fidelity_gate.py) |
 | **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](./design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](./design_v2/foundry/godot_headless_builder.py) |
 
-Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), and [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md).
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md), and [`design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md`](./design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md).
 
 ---
 
@@ -37,11 +37,12 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
    - **Living 2D Characters**: `ludus_living_character_kit.js` + `ludus_skeletal_2d_kit.js` + `design_v2/foundry/opensprite_autorig_foundry.py`.
    - **Fair AI, Economy & Onboarding**: `ludus_ai_steering_kit.js`, `ludus_economy_balance_kit.js` (Machinations graph + `simulateLanchesterAttrition` + runaway singularity telemetry), `ludus_onboarding_kit.js`, `ludus_one_hand_input.js`.
 2. **Non-Bypassable Gates (`design_v2/verifiers/`)**:
-   - `art_direction_v5_gate.py`, `north_star_fidelity_gate.py`, `craft_and_alignment_gate.py`, `vfx_and_style_gate.py`, `ux_audio_a11y_gate.py`, `composition_and_silhouette_gate.py`, `balance_and_level_gate.py` (cost curve, Nash RPS, Lanchester attrition, verb-object elegance, Morrowind singularity/Flow-Cup, cascading certainty DAG & Lemarchand temp-file hygiene), `ai_and_arch_gate.py`, `game_feel_live_probe.py`, `fighting_2d_feel_probe.py`, `deterministic_replay_fuzzer.py`, `ludus_v6_triangulation_audit.py` (23-Book Fidelity Scorecard).
+   - `art_taste_and_bible_verifier.py` (thin facade backed by modular [`design_v2/verifiers/art_taste_rules/`](./design_v2/verifiers/art_taste_rules/) — constants/color, Art Bible OKLCH contract, screenshot forensics, multi-frame animation forensics, and hardened `agy` VLM critic).
+   - `art_direction_v5_gate.py`, `north_star_fidelity_gate.py`, `craft_and_alignment_gate.py`, `vfx_and_style_gate.py`, `ux_audio_a11y_gate.py` (including Aaron Marks `.wav` DSP mastering gate & Celia Hodent 8 predatory dark patterns gate), `composition_and_silhouette_gate.py` (including Bruce Block 26-D visual structure lock), `balance_and_level_gate.py` (cost curve, Nash RPS, Lanchester attrition, Kramarzewski 5-tier MBT formula stat pyramid, verb-object elegance, Morrowind singularity/Flow-Cup, cascading certainty DAG & Lemarchand temp-file hygiene), `ai_and_arch_gate.py`, `game_feel_live_probe.py`, `fighting_2d_feel_probe.py`, `deterministic_replay_fuzzer.py`, `ludus_v6_triangulation_audit.py` (dynamic empirical 23-Book Fidelity Scorecard + anti-vacuous-pass empty-dir guard).
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.18`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.19.0`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -49,7 +50,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 - **8-Direction SpriteFrames**: `hd2d_spriteframes_foundry.py` — builds WebGL2-safe (`<= 4096px`) atlases with 4-phase alternating side-walk strides (`HD2D-LOCO-STRIDE-01`), 1px transparent frame borders, `0` OOB/empty frames, and unified height ratio (`<= 1.85x` across all 8-dir party actors per `HD2D-TEXEL-UNIFY-01`).
 
 ### B. Universal Godot Runtime Kits & Shaders (`design_v2/runtime/godot/`)
-Sync and verify all 11 `hd2d_*.gd` kits (including `hd2d_jrpg_campaign_kit.gd`) and 17 `shaders/*.gdshader` files into `godot_project/scripts/` and `godot_project/shaders/` using the unified CLI (preferred over manual copying):
+Sync and verify all 11 `hd2d_*.gd` kits (including `hd2d_jrpg_campaign_kit.gd`) and 17 `shaders/*.gdshader` files into `godot_project/scripts/` and `godot_project/shaders/` using the unified CLI (preferred over manual copying; `hd2d_godot_gate.py` enforces Godot runtime kit drift detection against canonical templates):
 ```bash
 python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
 ```
