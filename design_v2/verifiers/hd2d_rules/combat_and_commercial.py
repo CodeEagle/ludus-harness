@@ -999,6 +999,44 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-WOODBLOCK-RIDDLE-01)."
         )
 
+    # 70. HD2D-HOMESTEAD-KEEPSAKE-01 (v8.33 — Spirit Homestead Gardening, Silk Weaving & Companion Keepsake Gifts)
+    homestead_cg_files = (
+        [p for p in assets_dir.rglob("cg_homestead_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    homestead_icon_files = [
+        p
+        for p in icon_png_files
+        if ("seed" in p.name.lower() or "silk" in p.name.lower() or "keepsake" in p.name.lower())
+    ]
+    has_spirit_homestead = len(homestead_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(SPIRIT_HOMESTEAD_CROPS|harvest_spirit_garden|harvested_homestead_crops)\b",
+            ctx.all_gd_clean,
+        )
+        and re.search(r"\bactive_homestead_blessing\b", ctx.all_gd_clean)
+    )
+    has_companion_keepsakes = len(homestead_icon_files) >= 4 and bool(
+        re.search(
+            r"\b(COMPANION_KEEPSAKE_CATALOG|gift_companion_keepsake|gifted_companion_keepsakes)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_spirit_homestead_and_companion_keepsakes = has_spirit_homestead and has_companion_keepsakes
+    if (
+        has_woodblock_folio_and_lantern_riddle_system
+        and has_celestial_divination_and_expedition_realms
+        and chapter_count >= 5
+        and not has_spirit_homestead_and_companion_keepsakes
+    ):
+        ctx.warnings.append(
+            "HD2D_HOMESTEAD_OR_KEEPSAKE_MISSING: pastoral-chronicle JRPG lacks spirit homestead gardening & silk-weaving "
+            "(`SPIRIT_HOMESTEAD_CROPS`/`harvest_spirit_garden` + `active_homestead_blessing` + `cg_homestead_*.png` >= 4) "
+            "or companion keepsake gift exchange (`COMPANION_KEEPSAKE_CATALOG`/`gift_companion_keepsake` + "
+            "`icon_seed_*`/`icon_silk_*`/`icon_keepsake_*` >= 4) (HD2D-HOMESTEAD-KEEPSAKE-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -1060,5 +1098,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_curio_appraisal_and_tea_ceremony_system": has_curio_appraisal_and_tea_ceremony_system,
             "has_celestial_divination_and_expedition_realms": has_celestial_divination_and_expedition_realms,
             "has_woodblock_folio_and_lantern_riddle_system": has_woodblock_folio_and_lantern_riddle_system,
+            "has_spirit_homestead_and_companion_keepsakes": has_spirit_homestead_and_companion_keepsakes,
         }
     )
