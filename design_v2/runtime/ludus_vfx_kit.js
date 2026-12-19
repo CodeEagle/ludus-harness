@@ -150,6 +150,7 @@
     const maxDecals = (opts && opts.maxDecals) || 48;
     const pool = [];
     const decals = [];
+    const occlusionStreaks = new Map();
     let rngSeed = (opts && opts.seed) || 0x51a7f3;
     let impactFrame = null;
 
@@ -288,6 +289,10 @@
       const count = Math.max(1, o.count || 4);
       const baseAngle = Number.isFinite(angle) ? angle : 0;
       const color = o.color || 'rgba(214, 204, 186, 0.55)';
+      const litColor = o.litColor || color;
+      const shadowColor = o.shadowColor || 'rgba(92, 84, 78, 0.52)';
+      const lightAngleRad = Number.isFinite(o.lightAngleRad) ? o.lightAngleRad : -Math.PI * 0.5;
+      const erosionStart = o.erosionStart != null ? o.erosionStart : 0.36;
       for (let i = 0; i < count; i++) {
         const a = baseAngle + (nextRand() - 0.5) * 0.9;
         const spd = 35 + nextRand() * 75;
@@ -301,10 +306,111 @@
           r0: 5 + nextRand() * 6,
           r1: 16 + nextRand() * 14,
           color,
+          litColor,
+          shadowColor,
+          lightAngleRad,
+          erosionStart,
+          alpha: o.alpha != null ? o.alpha : 0.62,
           life,
           maxLife: life,
         });
       }
+    }
+
+    /**
+     * Gilland Elemental Magic (Ch. 4-6) Volumetric Smoke:
+     * - Implied-Sphere `2/3 Lit : 1/3 Shadow` shading oriented along `lightAngleRad`.
+     * - Negative-Space Center-Out Erosion (`X`/Donut Dissolve) once normalized age `t > erosionStart` (default `0.36`).
+     */
+    function spawnVolumetricSmoke(x, y, options) {
+      const o = options || {};
+      const count = Math.max(1, o.count || 4);
+      const baseAngle = Number.isFinite(o.angle) ? o.angle : -Math.PI * 0.5;
+      const spread = o.spreadRad != null ? o.spreadRad : 1.1;
+      const lightAngleRad = Number.isFinite(o.lightAngleRad) ? o.lightAngleRad : -Math.PI * 0.5;
+      const litColor = o.litColor || 'rgba(238, 232, 220, 0.88)';
+      const shadowColor = o.shadowColor || 'rgba(84, 78, 76, 0.82)';
+      const erosionStart = o.erosionStart != null ? Math.max(0.05, Math.min(0.85, o.erosionStart)) : 0.36;
+      const baseAlpha = o.alpha != null ? o.alpha : 0.86;
+      const spawned = [];
+      for (let i = 0; i < count; i++) {
+        const a = baseAngle + (nextRand() - 0.5) * spread;
+        const spd = o.speed != null ? o.speed : (24 + nextRand() * 58);
+        const life = o.life != null ? o.life : (28 + Math.round(nextRand() * 16));
+        const r0 = o.r0 != null ? o.r0 : (10 + nextRand() * 8);
+        const r1 = o.r1 != null ? o.r1 : (r0 * 2.1 + nextRand() * 12);
+        const p = {
+          kind: 'volumetricSmoke',
+          x: x + (nextRand() - 0.5) * (o.jitterPx != null ? o.jitterPx : 14),
+          y: y + (nextRand() - 0.5) * (o.jitterPx != null ? o.jitterPx * 0.6 : 8),
+          vx: o.vx != null ? o.vx : Math.cos(a) * spd,
+          vy: o.vy != null ? o.vy : Math.sin(a) * spd,
+          drag: o.drag != null ? o.drag : 0.94,
+          r0,
+          r1,
+          lightAngleRad,
+          litColor,
+          shadowColor,
+          erosionStart,
+          alpha: baseAlpha,
+          erosionPhase: nextRand() * Math.PI * 2,
+          life,
+          maxLife: life,
+        };
+        push(p);
+        spawned.push(p);
+      }
+      return spawned;
+    }
+
+    /**
+     * Gilland Elemental Magic (Ch. 8) Magic Stardust:
+     * Strict 10% coherent drifting motes + 90% stochastic twinkling motes.
+     */
+    function spawnGillandStardust(x, y, options) {
+      const o = options || {};
+      const count = Math.max(10, Math.round(o.count || 20));
+      const coherentCount = Math.max(1, Math.round(count * 0.10));
+      const driftAngle = Number.isFinite(o.driftAngle) ? o.driftAngle : -Math.PI * 0.45;
+      const driftSpeed = o.driftSpeed != null ? o.driftSpeed : 42;
+      const spreadRadius = o.radius != null ? o.radius : 36;
+      const color = o.color || '#fef08a';
+      const coreColor = o.coreColor || '#ffffff';
+      const spawned = [];
+
+      for (let i = 0; i < count; i++) {
+        const coherent = i < coherentCount;
+        const a = coherent ? (driftAngle + (nextRand() - 0.5) * 0.14) : (nextRand() * Math.PI * 2);
+        const spd = coherent ? (driftSpeed * (0.88 + nextRand() * 0.24)) : (8 + nextRand() * 28);
+        const life = coherent ? (36 + Math.round(nextRand() * 14)) : (18 + Math.round(nextRand() * 22));
+        const ox = (nextRand() - 0.5) * spreadRadius * 2;
+        const oy = (nextRand() - 0.5) * spreadRadius * 2;
+        const p = {
+          kind: 'stardust',
+          coherent,
+          x: x + ox,
+          y: y + oy,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          drag: coherent ? 0.985 : 0.95,
+          size: coherent ? (3.4 + nextRand() * 1.8) : (1.8 + nextRand() * 1.6),
+          twinklePhase: nextRand() * Math.PI * 2,
+          twinkleFreq: coherent ? 4.5 : (10 + nextRand() * 10),
+          color,
+          coreColor,
+          alpha: o.alpha != null ? o.alpha : 0.88,
+          life,
+          maxLife: life,
+        };
+        push(p);
+        spawned.push(p);
+      }
+      return {
+        total: spawned.length,
+        coherentCount,
+        stochasticCount: spawned.length - coherentCount,
+        coherentRatio: coherentCount / spawned.length,
+      };
     }
 
     function spawnDecal(x, y, kind, angle, options) {
@@ -337,7 +443,11 @@
     function triggerImpactFrame(options) {
       if (prefersReducedMotion()) return;
       const o = options || {};
-      const frames = Math.min(3, Math.max(1, o.frames || 2)); // Gilland <= 3f bright flash guardrail!
+      const maxCap = (o.maxFlashFrames != null && Number.isFinite(o.maxFlashFrames))
+        ? Math.max(1, Math.round(o.maxFlashFrames))
+        : 3; // Gilland <= 3f bright flash guardrail unless caller explicitly overrides maxFlashFrames!
+      const requested = o.frames != null ? o.frames : (o.life != null ? o.life : 2);
+      const frames = Math.min(maxCap, Math.max(1, requested));
       impactFrame = {
         x: o.x || 0,
         y: o.y || 0,
@@ -346,6 +456,131 @@
         style: o.style || 'contrast_vignette', // 'contrast_vignette' | 'parry_gold' | 'kill_ink'
         accentColor: o.accentColor || '#ffffff',
         speedLines: o.speedLines !== false,
+      };
+    }
+
+    function getParticleAlphaAndBounds(p) {
+      const u = Math.max(0, Math.min(1, p.life / Math.max(1, p.maxLife)));
+      const prog = 1 - u;
+      let alpha = u;
+      let halfW = 6;
+      let halfH = 6;
+      if (p.kind === 'volumetricSmoke' || p.kind === 'dust') {
+        const baseA = p.alpha != null ? p.alpha : (p.kind === 'volumetricSmoke' ? 0.86 : 0.62);
+        const r = p.r0 + (p.r1 - p.r0) * (1 - Math.pow(1 - prog, 2));
+        const erosionStart = p.erosionStart != null ? p.erosionStart : 0.36;
+        if (prog > erosionStart) {
+          const e = (prog - erosionStart) / Math.max(0.01, 1 - erosionStart);
+          // Center-out erosion lowers effective opaque coverage after erosionStart
+          alpha = baseA * Math.max(0, 1 - e * 0.72);
+        } else {
+          alpha = baseA;
+        }
+        halfW = r;
+        halfH = r;
+      } else if (p.kind === 'flash') {
+        alpha = u;
+        const r = p.r * (0.75 + 0.5 * prog);
+        halfW = r;
+        halfH = r;
+      } else if (p.kind === 'crossStar') {
+        alpha = u * 0.96;
+        const scale = prog < 0.25 ? (0.7 + prog * 1.8) : (1.15 - (prog - 0.25) * 0.85);
+        const r = p.radius * Math.max(0.15, scale) * 0.7;
+        halfW = r;
+        halfH = r;
+      } else if (p.kind === 'cutLine') {
+        alpha = u * 0.95;
+        const r = p.length * 0.5;
+        halfW = Math.max(4, Math.abs(Math.cos(p.angle || 0)) * r + p.thickness);
+        halfH = Math.max(4, Math.abs(Math.sin(p.angle || 0)) * r + p.thickness);
+      } else if (p.kind === 'ellipticalRing' || p.kind === 'ring') {
+        alpha = u * 0.92;
+        const r = p.r + (p.maxR - p.r) * prog;
+        halfW = r;
+        halfH = r * (p.perspectiveY != null ? p.perspectiveY : 1.0);
+      } else if (p.kind === 'stardust') {
+        alpha = (p.alpha != null ? p.alpha : 0.88) * u;
+        halfW = Math.max(2, p.size || 2.5);
+        halfH = halfW;
+      } else {
+        alpha = Math.min(1, u * 1.35);
+        halfW = Math.max(2, p.size || 3);
+        halfH = halfW;
+      }
+      return {
+        alpha,
+        x0: p.x - halfW,
+        y0: p.y - halfH,
+        x1: p.x + halfW,
+        y1: p.y + halfH,
+      };
+    }
+
+    /**
+     * Axiom A14 / Gilland Stagecraft Budget:
+     * Measures high-opacity (`alpha > 0.75`) particle bounding-box overlap ratio against each actor silhouette
+     * and tracks consecutive occluded frames (`> 0.35` overlap -> budget `<= 6` frames / `<= 100ms @60fps`).
+     */
+    function estimateActorOcclusion(actors) {
+      const list = Array.isArray(actors) ? actors : [];
+      const opaqueBoxes = [];
+      for (const p of pool) {
+        const b = getParticleAlphaAndBounds(p);
+        if (b.alpha > 0.75) opaqueBoxes.push(b);
+      }
+
+      const perActor = {};
+      let maxOcclusionRatio = 0;
+      let maxConsecutiveOccludedFrames = 0;
+      const gridN = 8;
+
+      for (let idx = 0; idx < list.length; idx++) {
+        const a = list[idx] || {};
+        const key = a.id != null ? String(a.id) : String(idx);
+        const w = Math.max(1e-6, Number(a.w) || 0);
+        const h = Math.max(1e-6, Number(a.h) || 0);
+        const centered = Boolean(a.centered || a.anchor === 'center');
+        const ax0 = centered ? (a.x - w * 0.5) : a.x;
+        const ay0 = centered ? (a.y - h * 0.5) : a.y;
+
+        let covered = 0;
+        if (opaqueBoxes.length > 0 && w > 0 && h > 0) {
+          for (let gy = 0; gy < gridN; gy++) {
+            const py = ay0 + ((gy + 0.5) / gridN) * h;
+            for (let gx = 0; gx < gridN; gx++) {
+              const px = ax0 + ((gx + 0.5) / gridN) * w;
+              for (let k = 0; k < opaqueBoxes.length; k++) {
+                const ob = opaqueBoxes[k];
+                if (px >= ob.x0 && px <= ob.x1 && py >= ob.y0 && py <= ob.y1) {
+                  covered += 1;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        const occlusionRatio = covered / (gridN * gridN);
+        const occluded = occlusionRatio > 0.35;
+        const streak = occluded ? ((occlusionStreaks.get(key) || 0) + 1) : 0;
+        occlusionStreaks.set(key, streak);
+
+        if (occlusionRatio > maxOcclusionRatio) maxOcclusionRatio = occlusionRatio;
+        if (streak > maxConsecutiveOccludedFrames) maxConsecutiveOccludedFrames = streak;
+
+        perActor[key] = {
+          id: key,
+          occlusionRatio,
+          occluded,
+          consecutiveOccludedFrames: streak,
+        };
+      }
+
+      return {
+        perActor,
+        maxOcclusionRatio,
+        maxConsecutiveOccludedFrames,
+        stagecraftOk: maxConsecutiveOccludedFrames <= 6,
       };
     }
 
@@ -498,15 +733,20 @@
         }
         push({ kind: 'ring', x, y, r: 6, maxR: maxR || 56, life: 14, maxLife: 14, color: color || '#fef08a' });
       },
-      // v5.3 Post-Hit VFX API
+      // v5.3 + v8.16 Gilland Post-Hit VFX API
       spawnHitCross,
       spawnCutLine,
       spawnDirectionalSparks,
       spawnEllipticalRing,
       spawnKnockbackDust,
+      spawnVolumetricSmoke,
+      spawnGillandStardust,
       spawnDecal,
       triggerImpactFrame,
       spawnHitImpact,
+      estimateActorOcclusion,
+      getImpactFrame() { return impactFrame ? Object.assign({}, impactFrame) : null; },
+      getParticles() { return pool.slice(); },
       step(dt) {
         const d = dt || (1 / 60);
         const frameScale = d * 60;
@@ -609,13 +849,84 @@
           const u = Math.max(0, Math.min(1, p.life / Math.max(1, p.maxLife)));
           const prog = 1 - u;
           ctx.save();
-          if (p.kind === 'dust') {
+          if (p.kind === 'volumetricSmoke' || p.kind === 'dust') {
+            // Gilland 2/3 Lit : 1/3 Shadow Implied-Sphere Shading + Negative-Space Center-Out Erosion (X/Donut Dissolve)
             ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = u * 0.62;
-            ctx.fillStyle = p.color;
             const r = p.r0 + (p.r1 - p.r0) * (1 - Math.pow(1 - prog, 2));
+            const baseAlpha = p.alpha != null ? p.alpha : (p.kind === 'volumetricSmoke' ? 0.86 : 0.62);
+            const erosionStart = p.erosionStart != null ? p.erosionStart : 0.36;
+            const lightRot = (Number.isFinite(p.lightAngleRad) ? p.lightAngleRad : -Math.PI * 0.5) + Math.PI * 0.5;
+            const litCol = p.litColor || p.color || 'rgba(238, 232, 220, 0.88)';
+            const shadowCol = p.shadowColor || 'rgba(84, 78, 76, 0.78)';
+
+            ctx.translate(p.x, p.y);
+            ctx.rotate(lightRot);
+
+            if (prog <= erosionStart) {
+              // Cohesive billow: 1/3 lower core shadow base + 2/3 upper lit hemisphere
+              ctx.globalAlpha = baseAlpha;
+              ctx.fillStyle = shadowCol;
+              ctx.beginPath();
+              ctx.arc(0, 0, r, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = litCol;
+              ctx.beginPath();
+              ctx.arc(0, -r * 0.16, r * 0.84, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // Negative-space center-out erosion (X / Donut dissolve opening internal void!)
+              const e = Math.max(0, Math.min(1, (prog - erosionStart) / Math.max(0.01, 1 - erosionStart)));
+              const innerHoleR = r * (0.22 + 0.62 * e);
+              const rimThick = Math.max(1.2, r - innerHoleR);
+              const ringMidR = (r + innerHoleR) * 0.5;
+              const lobeSpan = (Math.PI * 0.48) * (1 - e * 0.58);
+              const phase = p.erosionPhase || 0;
+              ctx.globalAlpha = baseAlpha * Math.max(0.08, (1 - e * 0.75));
+              // Draw 4 eroded crescent rim lobes breaking outward along X-dissolve diagonals
+              const lobeAngles = [
+                -Math.PI * 0.75 + phase * 0.12,
+                -Math.PI * 0.25 + phase * 0.12,
+                Math.PI * 0.25 + phase * 0.12,
+                Math.PI * 0.75 + phase * 0.12,
+              ];
+              ctx.lineCap = 'round';
+              ctx.lineWidth = rimThick;
+              for (let li = 0; li < lobeAngles.length; li++) {
+                const la = lobeAngles[li];
+                // Upper 2/3 arc lobes receive litColor; lower 1/3 core shadow lobes receive shadowColor
+                const isLowerShadow = Math.sin(la) > 0.33;
+                ctx.strokeStyle = isLowerShadow ? shadowCol : litCol;
+                ctx.beginPath();
+                ctx.arc(0, 0, ringMidR, la - lobeSpan * 0.5, la + lobeSpan * 0.5);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+            continue;
+          }
+
+          if (p.kind === 'stardust') {
+            const twinkle = 0.35 + 0.65 * Math.abs(Math.sin((p.twinklePhase || 0) + prog * (p.twinkleFreq || 8)));
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.min(1, (p.alpha != null ? p.alpha : 0.88) * u * twinkle);
+            const sz = Math.max(1.0, (p.size || 2.5) * (0.6 + 0.6 * twinkle));
+            ctx.translate(p.x, p.y);
+            ctx.fillStyle = p.color || '#fef08a';
             ctx.beginPath();
-            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.moveTo(0, -sz * 1.4);
+            ctx.lineTo(sz * 0.45, -sz * 0.45);
+            ctx.lineTo(sz * 1.4, 0);
+            ctx.lineTo(sz * 0.45, sz * 0.45);
+            ctx.lineTo(0, sz * 1.4);
+            ctx.lineTo(-sz * 0.45, sz * 0.45);
+            ctx.lineTo(-sz * 1.4, 0);
+            ctx.lineTo(-sz * 0.45, -sz * 0.45);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = p.coreColor || '#ffffff';
+            ctx.beginPath();
+            ctx.arc(0, 0, sz * 0.32, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
             continue;

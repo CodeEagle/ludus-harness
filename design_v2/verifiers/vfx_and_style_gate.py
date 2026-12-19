@@ -259,3 +259,126 @@ def audit_post_hit_feel_v53(
         "issues": issues,
         "warnings": warnings,
     }
+
+
+GILLAND_EXCESSIVE_FLASH_RE = re.compile(
+    r"(?:flashFrames\s*[:=]\s*(?:[7-9]|\d{2,})|triggerImpactFrame\s*\([^)]*(?:life|frames)\s*[:=]\s*(?:[7-9]|\d{2,}))",
+    re.IGNORECASE,
+)
+
+
+def audit_gilland_vfx_stagecraft(
+    source_files: Sequence[Path],
+    vfx_trace: Optional[Sequence[Dict[str, Any]]] = None,
+    enforce_strict: bool = False,
+) -> Dict[str, Any]:
+    """
+    LUDUS-HARNESS v8.16 — Gilland Elemental Magic (Ch. 4-8) & Axiom A14 Stagecraft Gate.
+
+    Verifies:
+      1. `GILLAND_EXCESSIVE_WHITE_FLASH`: rejects blinding >= 7-frame white flash durations (`flashFrames` or
+         `triggerImpactFrame({ life / frames })`).
+      2. Gilland craft presence signals: negative-space smoke erosion (`has_negative_space_erosion`),
+         2/3 lit : 1/3 shadow implied-sphere smoke (`has_implied_sphere_smoke`), and actor occlusion budget
+         (`has_actor_occlusion_budget`).
+      3. `GILLAND_STAGECRAFT_SILHOUETTE_OCCLUSION`: when `vfx_trace` is provided
+         (`[{"actor_occlusion_iou": float, "vfx_alpha": float}, ...]`), flags > 6 consecutive frames
+         (> 100ms @60fps) where `actor_occlusion_iou > 0.35` and `vfx_alpha > 0.75`.
+    """
+    combined_js = ""
+    for p in source_files:
+        if not p.is_file():
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        low = p.suffix.lower()
+        if low in {".html", ".htm"}:
+            for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", txt, re.IGNORECASE):
+                combined_js += "\n" + m.group(1)
+        elif low in {".js", ".mjs", ".ts"}:
+            combined_js += "\n" + txt
+
+    issues: List[str] = []
+    warnings: List[str] = []
+
+    excessive_white_flash = bool(GILLAND_EXCESSIVE_FLASH_RE.search(combined_js))
+    if excessive_white_flash:
+        issues.append(
+            "GILLAND_EXCESSIVE_WHITE_FLASH: detected >= 7-frame bright flash duration; "
+            "cap impact white flash to <= 3 frames (<= 50ms @60fps) per Gilland & A14."
+        )
+
+    has_negative_space_erosion = bool(
+        re.search(
+            r"(erosionStart|innerHoleR|x_dissolve|donut.*dissolve|negative.?space.*erosion|spawnVolumetricSmoke)",
+            combined_js,
+            re.IGNORECASE,
+        )
+    )
+    has_implied_sphere_smoke = bool(
+        re.search(
+            r"(litColor|shadowColor|lightAngleRad|implied.?sphere|volumetricSmoke|spawnVolumetricSmoke)",
+            combined_js,
+            re.IGNORECASE,
+        )
+    )
+    has_actor_occlusion_budget = bool(
+        re.search(
+            r"(estimateActorOcclusion|maxConsecutiveOccludedFrames|stagecraftOk|actor_occlusion_iou)",
+            combined_js,
+            re.IGNORECASE,
+        )
+    )
+
+    if combined_js.strip():
+        missing_signals = []
+        if not has_negative_space_erosion:
+            missing_signals.append("negative_space_erosion")
+        if not has_implied_sphere_smoke:
+            missing_signals.append("implied_sphere_smoke")
+        if not has_actor_occlusion_budget:
+            missing_signals.append("actor_occlusion_budget")
+        if missing_signals:
+            msg = (
+                f"GILLAND_CRAFT_SIGNALS_MISSING: missing {missing_signals}; "
+                "wire LudusVfxKit.spawnVolumetricSmoke + estimateActorOcclusion for Axiom A14 compliance."
+            )
+            if enforce_strict:
+                issues.append(msg)
+            else:
+                warnings.append(msg)
+
+    max_consecutive_occluded = 0
+    current_streak = 0
+    trace_frames = 0
+    if vfx_trace is not None:
+        for frame in vfx_trace:
+            trace_frames += 1
+            iou = float((frame or {}).get("actor_occlusion_iou", 0.0) or 0.0)
+            alpha = float((frame or {}).get("vfx_alpha", 0.0) or 0.0)
+            if iou > 0.35 and alpha > 0.75:
+                current_streak += 1
+                if current_streak > max_consecutive_occluded:
+                    max_consecutive_occluded = current_streak
+            else:
+                current_streak = 0
+
+        if max_consecutive_occluded > 6:
+            issues.append(
+                f"GILLAND_STAGECRAFT_SILHOUETTE_OCCLUSION: actor silhouette occluded (>0.35 IoU at >0.75 alpha) "
+                f"for {max_consecutive_occluded} consecutive frames (> 6f / 100ms @60fps Axiom A14 cap)."
+            )
+
+    return {
+        "gilland_stagecraft_ok": len(issues) == 0,
+        "excessive_white_flash_detected": excessive_white_flash,
+        "has_negative_space_erosion": has_negative_space_erosion,
+        "has_implied_sphere_smoke": has_implied_sphere_smoke,
+        "has_actor_occlusion_budget": has_actor_occlusion_budget,
+        "max_consecutive_occluded_frames": max_consecutive_occluded,
+        "trace_frames_audited": trace_frames,
+        "issues": issues,
+        "warnings": warnings,
+    }
