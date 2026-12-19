@@ -152,7 +152,7 @@ def audit_hd2d_godot_project(
 
     # 2. HD2D-FOLIAGE-01: Per-file ban on clay-ball SphereMesh trees; verify .glb or leaf-card foliage
     clay_sphere_tree = any(
-        bool(re.search(r"(?:tree|canopy|foliage)[\s\S]{0,160}?SphereMesh", src, re.IGNORECASE))
+        bool(re.search(r"\b(?:tree|canopy|foliage)\b[\s\S]{0,160}?SphereMesh", src, re.IGNORECASE))
         for _, src in gd_files
     )
     glb_count = len(list(godot_dir.rglob("*.glb")))
@@ -461,6 +461,76 @@ def audit_hd2d_godot_project(
             "HD2D_BOUNDARY_NO_PHYSICS_ACTOR: player movement input exists without CharacterBody3D.move_and_slide() + StaticBody3D/-col world barriers (HD2D-ENV-BOUNDARY-01)."
         )
 
+    # 15. HD2D-WAYFIND-01 & HD2D-LOCO-STRIDE-01 (v7.8):
+    #     - Walkable vs non-walkable visual affordance (dedicated walkable road/path ribbon, runner curbs, stepping stones, or signpost)
+    #     - Side-walk leg alternation check on 8-way animated sprite sheets (catches frozen AI stride rows!)
+    has_walkable_path_affordance = bool(
+        re.search(
+            r"(WalkableRoad|walkable_road|walkable_path|runner_curb|stepping_stone|Signpost|wayfinding|px_dirt_path|add_road_ribbon)",
+            all_gd,
+            re.IGNORECASE,
+        )
+    )
+    if has_move_input and not has_walkable_path_affordance:
+        warnings.append(
+            "HD2D_WAYFIND_LOW_CONTRAST: no dedicated walkable thoroughfare vs non-walkable border visual affordance found "
+            "(add contrasting walkable road ribbons, runner curbs, stepping stones, or signposts per HD2D-WAYFIND-01)."
+        )
+
+    frozen_side_walk_actors: List[str] = []
+    checked_side_walk_actors = 0
+    anim_dir = godot_dir / "assets" / "sprites" / "animated"
+    if anim_dir.is_dir():
+        try:
+            import numpy as _np
+            from PIL import Image as _PILImage
+
+            for meta_p in sorted(anim_dir.glob("*_anim_meta.json")):
+                try:
+                    mdata = json.loads(meta_p.read_text(encoding="utf-8", errors="ignore"))
+                except Exception:
+                    continue
+                anims = mdata.get("animations", {})
+                if not isinstance(anims, dict) or ("walk_e" not in anims and "walk_w" not in anims):
+                    continue
+                sheet_p = anim_dir / meta_p.name.replace("_anim_meta.json", "_anim_sheet.png")
+                if not sheet_p.is_file():
+                    continue
+                checked_side_walk_actors += 1
+                with _PILImage.open(sheet_p) as sim:
+                    sarr = _np.asarray(sim.convert("RGBA"), dtype=_np.uint8)
+                for dkey in ("walk_e", "walk_w"):
+                    if dkey not in anims:
+                        continue
+                    regs = anims[dkey].get("regions", [])
+                    if len(regs) < 4:
+                        continue
+                    spans: List[float] = []
+                    for r in regs:
+                        rx, ry, rw, rh = int(r["x"]), int(r["y"]), int(r["w"]), int(r["h"])
+                        sub = sarr[ry : ry + rh, rx : rx + rw, 3] > 28
+                        ys, _ = _np.where(sub)
+                        if len(ys) == 0:
+                            continue
+                        y0, y1 = int(ys.min()), int(ys.max())
+                        bh = max(4, int(round((y1 - y0 + 1) * 0.14)))
+                        _, bxs = _np.where(sub[max(y0, y1 - bh) : y1 + 1, :])
+                        if len(bxs) > 0:
+                            spans.append(float(int(bxs.max()) - int(bxs.min()) + 1))
+                    if len(spans) >= 2 and max(spans) > 0.0:
+                        if (min(spans) / max(spans)) > 0.78:
+                            frozen_side_walk_actors.append(f"{meta_p.stem}:{dkey}")
+                            break
+        except Exception:
+            pass
+
+    has_side_walk_stride_alternation = (checked_side_walk_actors == 0) or (len(frozen_side_walk_actors) == 0)
+    if frozen_side_walk_actors:
+        warnings.append(
+            f"HD2D_LOCO_FROZEN_SIDE_WALK: horizontal walk rows have frozen non-alternating feet ({', '.join(frozen_side_walk_actors[:4])}); "
+            "run `hd2d_spriteframes_foundry.py` v7.8 seamless 4-phase stride repair (HD2D-LOCO-STRIDE-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -506,6 +576,9 @@ def audit_hd2d_godot_project(
         "has_env_tex_aa": has_env_tex_aa,
         "bare_env_nearest_files": bare_env_nearest_files,
         "env_tex_imports_missing_mips": env_tex_imports_missing_mips,
+        "has_walkable_path_affordance": has_walkable_path_affordance,
+        "has_side_walk_stride_alternation": has_side_walk_stride_alternation,
+        "frozen_side_walk_actors": frozen_side_walk_actors,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

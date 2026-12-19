@@ -139,6 +139,63 @@ class TestLudusV72ZeroInvisibleWalls(unittest.TestCase):
             self.assertIn("HD2D_TEX_NO_ANISOTROPY", warn_str)
             self.assertIn("HD2D_PBR_NORMAL_FLOOR_BUG", warn_str)
 
+    def test_v78_side_walk_stride_repair_and_wayfinding_gate(self) -> None:
+        """Verifies HD2D-LOCO-STRIDE-01 & HD2D-WAYFIND-01 catch frozen side walks and missing path contrast, and pass after repair."""
+        import json as _json
+        import numpy as _np
+        from PIL import Image as _Image
+
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "foundry"))
+        from hd2d_spriteframes_foundry import enhance_frozen_side_walk_stride, measure_stride_span_ratio
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = root / "godot_project"
+            (gp / "scripts").mkdir(parents=True)
+            anim_dir = gp / "assets" / "sprites" / "animated"
+            anim_dir.mkdir(parents=True)
+            (gp / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+            (gp / "scripts" / "world.gd").write_text(
+                "extends Node3D\nfunc _physics_process(_d):\n\tvar v = Input.get_vector('move_left','move_right','move_up','move_down')\n",
+                encoding="utf-8",
+            )
+
+            # Synthesize a 4-frame frozen side-walk sprite (identical wide boots on all 4 frames -> span_ratio = 1.0)
+            cw, ch = 96, 120
+            frame = _np.zeros((ch, cw, 4), dtype=_np.uint8)
+            frame[16:92, 32:64] = (220, 225, 235, 255)   # Torso & robe
+            frame[92:114, 24:40] = (55, 58, 72, 255)     # Back boot
+            frame[92:114, 56:72] = (70, 74, 88, 255)     # Front boot
+            frozen_frames = [frame.copy() for _ in range(4)]
+            sheet = _np.concatenate(frozen_frames, axis=1)
+            _Image.fromarray(sheet, "RGBA").save(anim_dir / "hero_anim_sheet.png")
+            regs = [{"x": i * cw, "y": 0, "w": cw, "h": ch} for i in range(4)]
+            (anim_dir / "hero_anim_meta.json").write_text(
+                _json.dumps({"animations": {"walk_e": {"regions": regs}}}), encoding="utf-8"
+            )
+
+            bad = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_walkable_path_affordance"])
+            self.assertFalse(bad["has_side_walk_stride_alternation"])
+            warn_str = "\n".join(bad["warnings"])
+            self.assertIn("HD2D_WAYFIND_LOW_CONTRAST", warn_str)
+            self.assertIn("HD2D_LOCO_FROZEN_SIDE_WALK", warn_str)
+
+            # Repair using universal v7.8 4-phase stride synthesizer + add walkable path affordance
+            repaired = enhance_frozen_side_walk_stride(frozen_frames, facing_sign=1, ground_y=113)
+            ratio_after, _ = measure_stride_span_ratio(repaired)
+            self.assertLessEqual(ratio_after, 0.72)
+            _Image.fromarray(_np.concatenate(repaired, axis=1), "RGBA").save(anim_dir / "hero_anim_sheet.png")
+            (gp / "scripts" / "world.gd").write_text(
+                "extends Node3D\nfunc _build_walkable_path_affordances():\n\tvar deck = 'WalkableRoad_Main'\n"
+                "func _physics_process(_d):\n\tvar v = Input.get_vector('move_left','move_right','move_up','move_down')\n",
+                encoding="utf-8",
+            )
+            good = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_walkable_path_affordance"])
+            self.assertTrue(good["has_side_walk_stride_alternation"])
+            self.assertFalse(any("HD2D_LOCO_FROZEN_SIDE_WALK" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

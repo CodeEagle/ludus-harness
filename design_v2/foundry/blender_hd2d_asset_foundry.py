@@ -217,7 +217,7 @@ def _run_blender_build(
     def clear_scene():
         bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    def make_matte_pixel_mat(name: str, tex_key: str, alpha_clip: bool = False, emission: float = 0.0, normal_strength: float = 1.25):
+    def make_matte_pixel_mat(name: str, tex_key: str, alpha_clip: bool = False, emission: float = 0.0, normal_strength: float = 0.42):
         mat = bpy.data.materials.new(name=name)
         mat.use_nodes = True
         nt = mat.node_tree
@@ -226,19 +226,20 @@ def _run_blender_build(
         bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
         bsdf.inputs["Roughness"].default_value = 0.94
         if "Specular IOR Level" in bsdf.inputs:
-            bsdf.inputs["Specular IOR Level"].default_value = 0.12 if tex_key in ("stone_flag", "roof_slate") else 0.04
+            bsdf.inputs["Specular IOR Level"].default_value = 0.08 if tex_key in ("stone_flag", "roof_slate") else 0.04
         elif "Specular" in bsdf.inputs:
-            bsdf.inputs["Specular"].default_value = 0.12 if tex_key in ("stone_flag", "roof_slate") else 0.04
+            bsdf.inputs["Specular"].default_value = 0.08 if tex_key in ("stone_flag", "roof_slate") else 0.04
 
         albedo_path = tex_paths[tex_key]
         tex_node = nt.nodes.new("ShaderNodeTexImage")
         img = bpy.data.images.load(str(albedo_path), check_existing=True)
         img.pack()
         tex_node.image = img
-        tex_node.interpolation = "Closest"
+        # HD2D-MAT-01b (v7.8): Linear mipmapped filtering on 3D architecture prevents oblique roof/stone moire!
+        tex_node.interpolation = "Closest" if alpha_clip else "Linear"
         nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
 
-        # Wire companion pixel-aligned Normal Map (`*_normal.png`) if present!
+        # Wire companion pixel-aligned Normal Map (`*_normal.png`) with capped anti-sparkle strength <= 0.45!
         norm_path = albedo_path.with_name(albedo_path.stem + "_normal.png")
         if norm_path.is_file():
             ntex = nt.nodes.new("ShaderNodeTexImage")
@@ -246,9 +247,9 @@ def _run_blender_build(
             nimg.colorspace_settings.name = "Non-Color"
             nimg.pack()
             ntex.image = nimg
-            ntex.interpolation = "Closest"
+            ntex.interpolation = "Linear"
             nmap = nt.nodes.new("ShaderNodeNormalMap")
-            nmap.inputs["Strength"].default_value = normal_strength
+            nmap.inputs["Strength"].default_value = min(0.45, normal_strength)
             nt.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
             nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -260,7 +261,7 @@ def _run_blender_build(
             rimg.colorspace_settings.name = "Non-Color"
             rimg.pack()
             rtex.image = rimg
-            rtex.interpolation = "Closest"
+            rtex.interpolation = "Linear"
             nt.links.new(rtex.outputs["Color"], bsdf.inputs["Roughness"])
 
         if alpha_clip:
@@ -388,10 +389,20 @@ def _run_blender_build(
         bpy.context.collection.objects.link(roof_obj)
         roof_obj.data.materials.append(m_roof)
 
-        # Decorative roof ridge beam + upturned dragon/owl finials (`吻兽`) parented under Roof!
-        add_box(f"{name}_RidgeBeam", (0, 0, ridge_z + 0.18), (half_w * 2.04, 0.34, 0.34), m_wood, uv_scale=1.2, parent=roof_obj)
+        # Decorative double-tiered roof ridge beam (`正脊`) + sculpted upturned corner finials (`吻兽`) + exposed front eave rafters (`飞椽`)!
+        add_box(f"{name}_RidgeBeam", (0, 0, ridge_z + 0.18), (half_w * 2.06, 0.36, 0.34), m_wood, uv_scale=1.2, parent=roof_obj)
+        add_box(f"{name}_RidgeCap", (0, 0, ridge_z + 0.38), (half_w * 1.94, 0.22, 0.12), m_wood, uv_scale=1.2, parent=roof_obj)
         for sx in (-1.0, 1.0):
-            add_box(f"{name}_Finial_{sx}", (sx * (half_w + 0.12), 0, ridge_z + 0.48), (0.36, 0.32, 0.62), m_wood, uv_scale=1.2, parent=roof_obj)
+            add_box(f"{name}_FinialBase_{sx}", (sx * (half_w + 0.10), 0, ridge_z + 0.44), (0.38, 0.32, 0.56), m_wood, uv_scale=1.2, parent=roof_obj)
+            add_box(f"{name}_FinialHorn_{sx}", (sx * (half_w + 0.22), 0, ridge_z + 0.72), (0.24, 0.22, 0.34), m_wood, uv_scale=1.2, parent=roof_obj)
+        # Exposed wooden rafter tails & fascia board under the front eave (adds rich architectural depth!)
+        add_box(f"{name}_FrontFascia", (0, -half_d * 0.96, base_z - 0.04), (half_w * 1.96, 0.16, 0.14), m_wood, uv_scale=1.2, parent=roof_obj)
+        n_rafters = max(5, int(round(half_w * 2.2)))
+        for ri in range(n_rafters):
+            rx = -half_w * 0.90 + (2.0 * half_w * 0.90) * (ri / float(max(1, n_rafters - 1)))
+            tx_r = rx / max(0.01, half_w)
+            rz = base_z - 0.09 + (tx_r * tx_r) * upturn * 0.85
+            add_box(f"{name}_Rafter_{ri}", (rx, -half_d * 0.94, rz), (0.10, 0.46, 0.11), m_wood, uv_scale=1.2, parent=roof_obj)
         return roof_obj
 
     def export_glb(filename: str):
@@ -428,12 +439,31 @@ def _run_blender_build(
     add_box("Inn_Wall_Right-col", (2.85, 0.0, 1.95), (0.34, 4.9, 2.75), m_wall, uv_scale=0.95)
     add_box("Inn_Wall_FrontL-col", (-1.95, -2.35, 1.95), (2.05, 0.34, 2.75), m_wall, uv_scale=0.95)
     add_box("Inn_Wall_FrontR-col", (1.95, -2.35, 1.95), (2.05, 0.34, 2.75), m_wall, uv_scale=0.95)
-    # Prominent round timber porch columns & upper eave lintel (`门楣`) + brackets (`斗拱`)
+    # Prominent round timber porch columns with carved stone column bases (`柱础`), multi-step brackets (`斗拱`),
+    # carved openwork valance (`挂落`), upper clerestory transom, & gilt-framed shop plaque (`金字牌匾`)!
     for cx in (-2.95, -0.95, 0.95, 2.95):
-        add_cyl(f"Inn_Col_{cx}", (cx, -2.62, 1.95), 0.16, 0.14, 2.85, 8, m_wood)
-        add_box(f"Inn_Bracket_{cx}", (cx, -2.72, 3.22), (0.28, 0.62, 0.24), m_wood)
-    add_box("Inn_FrontLintel", (0, -2.60, 3.16), (6.3, 0.26, 0.28), m_wood)
-    add_box("Inn_NamePlaque", (0, -2.74, 2.92), (1.75, 0.10, 0.48), m_wood)
+        add_cyl(f"Inn_ColBase_{cx}", (cx, -2.62, 0.56), 0.25, 0.20, 0.26, 8, m_stone, uv_scale=1.2)
+        add_cyl(f"Inn_Col_{cx}", (cx, -2.62, 1.98), 0.16, 0.14, 2.75, 8, m_wood)
+        add_box(f"Inn_BracketLow_{cx}", (cx, -2.68, 3.06), (0.34, 0.52, 0.16), m_wood)
+        add_box(f"Inn_BracketHigh_{cx}", (cx, -2.78, 3.24), (0.44, 0.72, 0.18), m_wood)
+    # Corner side timber pilasters & timber wainscot baseboard around stone plinth
+    for sx in (-2.96, 2.96):
+        add_cyl(f"Inn_BackCol_{sx}", (sx, 2.40, 1.98), 0.16, 0.14, 2.75, 8, m_wood)
+        add_box(f"Inn_SideEaveBeam_{sx}", (sx, -0.10, 3.16), (0.24, 5.20, 0.26), m_wood)
+    add_box("Inn_FrontLintel", (0, -2.60, 3.16), (6.36, 0.28, 0.28), m_wood)
+    add_box("Inn_FrontValance", (0, -2.62, 2.86), (5.84, 0.10, 0.18), m_wood)
+    # Carved wooden porch balustrade flanking the open entry doorway (clearly separates porch from road!)
+    for bx in (-1.95, 1.95):
+        add_box(f"Inn_PorchRailTop_{bx}", (bx, -2.62, 1.24), (1.88, 0.14, 0.10), m_wood)
+        add_box(f"Inn_PorchRailMid_{bx}", (bx, -2.62, 0.92), (1.84, 0.08, 0.08), m_wood)
+        for p_off in (-0.60, 0.0, 0.60):
+            add_box(f"Inn_PorchBaluster_{bx}_{p_off}", (bx + p_off, -2.62, 0.90), (0.09, 0.09, 0.68), m_wood)
+    # Framed doorway timber jambs + gilt-accented shop signboard plaque (`牌匾`)
+    for dx in (-0.82, 0.82):
+        add_box(f"Inn_DoorJamb_{dx}", (dx, -2.38, 1.68), (0.16, 0.42, 2.28), m_wood)
+    add_box("Inn_NamePlaqueFrame", (0, -2.74, 2.94), (1.88, 0.12, 0.56), m_wood)
+    add_box("Inn_NamePlaqueGoldTrim", (0, -2.81, 2.94), (1.66, 0.04, 0.36), m_glow)
+    add_box("Inn_NamePlaqueCore", (0, -2.83, 2.94), (1.52, 0.04, 0.26), m_wood)
 
     # Luminous recessed paper lattice windows (`窗棂` — full glowing shoji pane visible behind crisp thin dark timber bars!)
     for wx in (-1.95, 1.95):
@@ -599,11 +629,23 @@ def _run_blender_build(
             add_cyl(f"Tower_CornerCol_{cx}_{cy}", (cx, cy, 3.15), 0.16, 0.15, 3.60, 8, m_wood)
     # First swept-eave gallery roof
     build_curved_eave_roof("Tower_Roof1", half_w=2.55, half_d=2.45, base_z=4.75, ridge_z=5.65, upturn=0.45, m_roof=m_roof, m_wood=m_wood)
-    # Open belfry posts, wooden railing & bronze bell
+    # Open belfry posts, carved 2nd-tier gallery balustrade (`回廊栏杆`), hanging yoke & bronze bell
     for px in (-1.05, 1.05):
         for py in (-1.05, 1.05):
             add_cyl(f"Belfry_Post_{px}_{py}", (px, py, 6.25), 0.14, 0.13, 1.85, 8, m_wood)
+            add_box(f"Belfry_Bracket_{px}_{py}", (px, py, 7.02), (0.34, 0.34, 0.18), m_wood)
+    for ry in (-1.22, 1.22):
+        add_box(f"Belfry_RailNS_{ry}", (0, ry, 5.72), (2.44, 0.12, 0.12), m_wood)
+        add_box(f"Belfry_RailNSLow_{ry}", (0, ry, 5.44), (2.40, 0.08, 0.08), m_wood)
+    for rx in (-1.22, 1.22):
+        add_box(f"Belfry_RailEW_{rx}", (rx, 0, 5.72), (0.12, 2.44, 0.12), m_wood)
+    add_box("Belfry_BellYoke", (0, 0, 6.86), (2.15, 0.22, 0.20), m_wood)
     add_cyl("EmberBell_Core", (0, 0, 6.15), 0.60, 0.36, 1.15, 10, m_glow)
+    # Lit upper shaft windows on front & sides so watchtower glows warmly in dawn & night!
+    add_box("Tower_FrontWinFrame", (0, -1.48, 3.15), (1.16, 0.14, 1.24), m_wood)
+    add_box("Tower_FrontWinPane", (0, -1.55, 3.15), (0.94, 0.04, 1.02), m_glow)
+    add_box("Tower_FrontWinMullV", (0, -1.58, 3.15), (0.06, 0.04, 1.04), m_wood)
+    add_box("Tower_FrontWinMullH", (0, -1.58, 3.15), (0.96, 0.04, 0.06), m_wood)
     # Upper swept pagoda roof + tall spire
     build_curved_eave_roof("Tower_Roof2", half_w=2.20, half_d=2.10, base_z=7.05, ridge_z=8.45, upturn=0.52, m_roof=m_roof, m_wood=m_wood)
     add_cyl("Tower_Spire", (0, 0, 9.25), 0.22, 0.05, 1.45, 8, m_wood)
@@ -644,13 +686,18 @@ def _run_blender_build(
     m_stone = make_matte_pixel_mat("Mat_Stone", "stone_flag", normal_strength=1.3)
     m_glow = make_matte_pixel_mat("Mat_Lantern", "lantern_glow", emission=2.1)
 
-    # Timber counter + 4 awning posts + sloped roof awning (native Godot `-col` static colliders!)
+    # Timber counter + decorative front timber lattice apron + 4 awning posts + cross-beams + curved awning!
     add_box("Stall_Counter-col", (0, 0, 0.48), (2.7, 0.95, 0.96), m_wood, uv_scale=1.2)
-    add_box("Stall_CounterTop", (0, -0.05, 0.99), (2.85, 1.12, 0.10), m_wood, uv_scale=1.2)
+    add_box("Stall_CounterTop", (0, -0.05, 0.99), (2.88, 1.14, 0.11), m_wood, uv_scale=1.2)
+    add_box("Stall_FrontApron", (0, -0.50, 0.50), (2.56, 0.06, 0.72), m_stone, uv_scale=1.4)
     for px in (-1.28, 1.28):
         for py in (-0.42, 0.42):
-            add_cyl(f"Stall_Post_{px}_{py}", (px, py, 1.25), 0.08, 0.07, 2.50, 6, m_wood)
-    build_curved_eave_roof("Stall_Awning", half_w=1.68, half_d=0.95, base_z=2.30, ridge_z=2.85, upturn=0.18, m_roof=m_roof, m_wood=m_wood)
+            add_cyl(f"Stall_Post_{px}_{py}", (px, py, 1.25), 0.085, 0.075, 2.50, 6, m_wood)
+        add_box(f"Stall_SideBrace_{px}", (px, 0.0, 2.18), (0.10, 0.92, 0.12), m_wood)
+    add_box("Stall_FrontBeam", (0, -0.44, 2.20), (2.76, 0.12, 0.14), m_wood)
+    add_box("Stall_PennantPole", (-1.38, -0.54, 1.75), (0.06, 0.06, 1.45), m_wood)
+    add_box("Stall_ShopBanner", (-1.38, -0.66, 1.98), (0.06, 0.46, 0.74), m_glow)
+    build_curved_eave_roof("Stall_Awning", half_w=1.72, half_d=0.98, base_z=2.30, ridge_z=2.88, upturn=0.22, m_roof=m_roof, m_wood=m_wood)
     # Stacked crates, wooden barrel & ceramic apothecary jars
     add_box("Stall_CrateL-col", (-1.72, 0.05, 0.34), (0.64, 0.64, 0.68), m_wood, uv_scale=1.4)
     add_cyl("Stall_BarrelR-col", (1.68, 0.10, 0.42), 0.34, 0.30, 0.84, 8, m_wood, uv_scale=1.3)

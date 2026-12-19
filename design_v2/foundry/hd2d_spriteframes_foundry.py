@@ -972,6 +972,206 @@ def _synthesize_idle_from_keyframe(base_frame: np.ndarray, ground_y: int) -> Lis
     return [inhale, exhale.copy(), exhale.copy(), inhale.copy()]
 
 
+def measure_stride_span_ratio(frames: List[np.ndarray]) -> Tuple[float, List[float]]:
+    """
+    HD2D-LOCO-STRIDE-01 (v7.8): Measures lower-boot horizontal span oscillation across walk frames.
+    Returns `(min_span / max_span, spans_px)`. A real 4-phase Contact-Passing-Contact-Passing
+    cycle oscillates wide -> narrow -> wide -> narrow (`span_ratio <= 0.74`). Frozen AI walk rows
+    keep legs rigidly separated on every frame (`span_ratio > 0.80`).
+    """
+    spans: List[float] = []
+    for fr in frames:
+        a = fr[..., 3] > ALPHA_SOLID_THRESHOLD
+        ys, xs = np.where(a)
+        if len(ys) == 0:
+            spans.append(0.0)
+            continue
+        y0, y1 = int(ys.min()), int(ys.max())
+        h = max(1, y1 - y0 + 1)
+        boot_y0 = max(y0, y1 - max(4, int(round(h * 0.14))))
+        _, bxs = np.where(a[boot_y0 : y1 + 1, :])
+        if len(bxs) == 0:
+            spans.append(0.0)
+        else:
+            spans.append(float(int(bxs.max()) - int(bxs.min()) + 1))
+    valid = [s for s in spans if s > 0.0]
+    if len(valid) < 2:
+        return (1.0, spans)
+    mx = max(valid)
+    mn = min(valid)
+    return (mn / max(1.0, mx), spans)
+
+
+def _shade_rgba(arr: np.ndarray, factor: float) -> np.ndarray:
+    out = arr.copy()
+    mask = out[..., 3] > ALPHA_SOLID_THRESHOLD
+    if mask.any():
+        rgb = out[mask, :3].astype(np.float32) * float(factor)
+        out[mask, :3] = np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
+    return out
+
+
+def _composite_shifted(dst: np.ndarray, src: np.ndarray, mask: np.ndarray, dx: int, dy: int, shade: float = 1.0) -> None:
+    h, w = dst.shape[:2]
+    ys, xs = np.where(mask)
+    if len(ys) == 0:
+        return
+    ny = ys + int(dy)
+    nx = xs + int(dx)
+    valid = (ny >= 0) & (ny < h) & (nx >= 0) & (nx < w)
+    if not valid.any():
+        return
+    sy, sx = ys[valid], xs[valid]
+    ty, tx = ny[valid], nx[valid]
+    px = src[sy, sx].copy()
+    if abs(shade - 1.0) > 1e-3:
+        px[:, :3] = np.clip(np.rint(px[:, :3].astype(np.float32) * float(shade)), 0, 255).astype(np.uint8)
+    dst[ty, tx] = px
+
+
+def enhance_frozen_side_walk_stride(frames: List[np.ndarray], facing_sign: int, ground_y: int) -> List[np.ndarray]:
+    """
+    HD2D-LOCO-STRIDE-01 (v7.8): Universal Seamless 4-Phase Pixel-Art Stride Repair.
+    Works cleanly on BOTH long-robed characters (scholars, mages, ladies) AND armored/trousered
+    characters with ZERO rectangular seam cuts!
+      - Upper body & face/weapon (`y < 68% h`): 100% unwarped crisp pixel art with Contact-down / Passing-up bounce.
+      - Lower robe/hip skirt (`68%..84% h`): continuous nearest-neighbor horizontal gather/flare (smoothly narrows
+        on Passing frames & sways on Contact frames with ZERO hard vertical seams!).
+      - Exposed boots (`84%..100% h`, naturally separated blobs below the hem): crisp articulated 4-phase
+        Contact-A -> Passing-A (narrow, rear boot lifted) -> Contact-B (OPPOSITE boot forward + depth shading) -> Passing-B!
+    """
+    if len(frames) < 4:
+        return frames
+    base = frames[0]
+    a = base[..., 3] > ALPHA_SOLID_THRESHOLD
+    ys, xs = np.where(a)
+    if len(ys) == 0:
+        return frames
+    y0, y1 = int(ys.min()), int(ys.max())
+    h = max(16, y1 - y0 + 1)
+    cell_h, cell_w = base.shape[:2]
+
+    # Auto-detect exposed boot zone: find the lowest row above boots where opaque width is wide (hem line),
+    # defaulting safely to 84% of sprite height so robes/dresses are NEVER hard-sliced!
+    hem_y = y0 + int(round(h * 0.84))
+    waist_y = y0 + int(round(h * 0.66))
+    # Refine hem_y by scanning upward from y1 - 8% to y1 - 24% for the sharp hem-to-ankle width drop
+    best_hem = hem_y
+    row_widths = np.array([int(a[r, :].sum()) for r in range(cell_h)], dtype=np.float32)
+    scan_lo = max(waist_y + 2, y0 + int(round(h * 0.76)))
+    scan_hi = min(y1 - 4, y0 + int(round(h * 0.90)))
+    if scan_hi > scan_lo:
+        # Pick row right below widest lower-hem row where width drops cleanly onto the two ankles/boots
+        hem_peak_y = scan_lo + int(np.argmax(row_widths[scan_lo:scan_hi]))
+        peak_w = max(1.0, float(row_widths[hem_peak_y]))
+        for ry in range(hem_peak_y + 1, min(y1 - 2, hem_peak_y + int(round(h * 0.12)))):
+            if row_widths[ry] < peak_w * 0.72:
+                best_hem = ry
+                break
+    hem_y = max(y0 + int(round(h * 0.83)), min(y0 + int(round(h * 0.90)), best_hem))
+
+    boot_a = a[hem_y : y1 + 1, :]
+    _, bxs = np.where(boot_a)
+    if len(bxs) < 4:
+        return frames
+    b_min, b_max = int(bxs.min()), int(bxs.max())
+    boot_span = max(12.0, float(b_max - b_min + 1))
+    boot_mid = 0.5 * (b_min + b_max)
+
+    # Smooth horizontal center for skirt gather/flare
+    waist_a = a[waist_y:hem_y, :]
+    _, wxs = np.where(waist_a)
+    hip_cx = float(wxs.mean()) if len(wxs) > 0 else boot_mid
+
+    yy, xx = np.mgrid[0:cell_h, 0:cell_w]
+    # Keep ONLY connected boot/shoe pixels strictly below hem_y + 2 that reach the bottom 9% sole rows
+    # (prevents any stray 1px robe-hem tip speck from ever tagging along with a moving boot!)
+    raw_boot_zone = a & (yy >= min(y1 - 3, hem_y + 2))
+    sole_seed_y = max(hem_y, y1 - max(3, int(round(h * 0.09))))
+    boot_zone = np.zeros_like(raw_boot_zone)
+    # Lightweight pure-NumPy 4-connected flood fill seeded from sole rows inside raw_boot_zone
+    seed = raw_boot_zone & (yy >= sole_seed_y)
+    cur = seed.copy()
+    for _ in range(int(y1 - hem_y + 4)):
+        dil = cur.copy()
+        dil[1:, :] |= cur[:-1, :]
+        dil[:-1, :] |= cur[1:, :]
+        dil[:, 1:] |= cur[:, :-1]
+        dil[:, :-1] |= cur[:, 1:]
+        nxt = dil & raw_boot_zone
+        if np.array_equal(nxt, cur):
+            break
+        cur = nxt
+    boot_zone = cur if cur.any() else raw_boot_zone
+
+    if facing_sign >= 0:
+        front_boot = boot_zone & (xx >= boot_mid)
+        back_boot = boot_zone & (xx < boot_mid)
+    else:
+        front_boot = boot_zone & (xx <= boot_mid)
+        back_boot = boot_zone & (xx > boot_mid)
+
+    f_sign = 1 if facing_sign >= 0 else -1
+    wide_push = max(3, int(round(boot_span * 0.07)))
+    pass_pull = max(8, int(round(boot_span * 0.27)))
+    swap_reach = max(14, int(round(boot_span * 0.68)))
+    pass_lift_foot = max(4, int(round(h * 0.042)))
+    contact_heel_lift = max(2, int(round(h * 0.016)))
+    body_pass_lift = max(3, int(round(h * 0.022)))
+    body_contact_drop = max(2, int(round(h * 0.012)))
+
+    def _warp_body_and_skirt(src_f: np.ndarray, udx: int, udy: int, skirt_scale_x: float, skirt_sway_x: float) -> np.ndarray:
+        """Crisp nearest-neighbor upper body (`y < waist_y`) + smooth seam-free robe gather/sway (`waist_y..hem_y`)."""
+        out_b = np.zeros_like(src_f)
+        yy_f = yy.astype(np.float32) - float(udy)
+        xx_f = xx.astype(np.float32) - float(udx)
+        # Smooth 0..1 ramp from waist_y down to hem_y (0 above waist -> upper body/face/hands 100% untouched!)
+        t_skirt = np.clip((yy_f - float(waist_y)) / max(4.0, float(hem_y - waist_y)), 0.0, 1.0)
+        t_s = t_skirt * t_skirt * (3.0 - 2.0 * t_skirt)
+        # Inverse-map horizontal skirt gather/flare & gentle pendulum sway
+        local_scale = 1.0 + (float(skirt_scale_x) - 1.0) * t_s
+        sx = np.rint(hip_cx + (xx_f - hip_cx) / np.maximum(0.65, local_scale) - float(skirt_sway_x) * t_s).astype(np.int32)
+        sy = np.rint(yy_f).astype(np.int32)
+        valid = (sy >= 0) & (sy < hem_y) & (sx >= 0) & (sx < cell_w)
+        out_b[valid] = src_f[sy[valid], sx[valid]]
+        return out_b
+
+    # 4-Phase Richard Williams Stride:
+    # (udx, udy, skirt_scale_x, skirt_sway_x, leg_order, fdx, fdy, fshade, bdx, bdy, bshade)
+    phases = [
+        # Frame 0: Contact A — Wide open stride, front boot forward, back boot extended behind
+        (0, body_contact_drop, 1.05, f_sign * 2.0, ("back", "front"), f_sign * wide_push, 0, 1.04, -f_sign * wide_push, -contact_heel_lift, 0.84),
+        # Frame 1: Passing A — Boots meet tightly under center, robe gathers neatly, back boot lifts off ground!
+        (0, -body_pass_lift, 0.84, 0.0, ("front", "back"), -f_sign * pass_pull, 0, 0.96, f_sign * (pass_pull + 2), -pass_lift_foot, 1.05),
+        # Frame 2: Contact B — OPPOSITE boot swung far forward (lit) & original front boot swung far back (shaded)!
+        (-f_sign * 2, body_contact_drop, 1.05, -f_sign * 3.0, ("front", "back"), -f_sign * swap_reach, -contact_heel_lift, 0.78, f_sign * swap_reach, 0, 1.08),
+        # Frame 3: Passing B — Opposite boots cross tightly under center, robe gathers neatly, opposite boot lifts!
+        (0, -body_pass_lift, 0.84, 0.0, ("back", "front"), -f_sign * (pass_pull - 2), -pass_lift_foot, 1.05, f_sign * pass_pull, 0, 0.94),
+    ]
+
+    out_frames: List[np.ndarray] = []
+    for idx, (udx, udy, s_scale, s_sway, order, fdx, fdy, fshade, bdx, bdy, bshade) in enumerate(phases):
+        src_f = frames[idx % len(frames)]
+        canvas = np.zeros_like(base)
+        # 1. Composite articulated boots cleanly first (under the robe hem!)
+        for which in order:
+            if which == "front":
+                _composite_shifted(canvas, base, front_boot, fdx, fdy, shade=fshade)
+            else:
+                _composite_shifted(canvas, base, back_boot, bdx, bdy, shade=bshade)
+        # 2. Composite seamless upper body + smoothly gathered/flared robe hem cleanly ON TOP of ankles!
+        body_layer = _warp_body_and_skirt(src_f, udx, udy, s_scale, s_sway)
+        bm = body_layer[..., 3] > ALPHA_SOLID_THRESHOLD
+        canvas[bm] = body_layer[bm]
+        # 3. Pin bottommost planted sole cleanly to ground_y (zero foot float!)
+        _, fy1 = _measure_foot_anchor(canvas)
+        if fy1 != ground_y:
+            canvas = _shift_frame_int(canvas, 0, int(ground_y - fy1))
+        out_frames.append(canvas)
+
+    return out_frames
+
+
 def _ingest_directional_sheet(
     sheet_path: Path,
     mode: str,
@@ -1026,8 +1226,14 @@ def _ingest_directional_sheet(
             walk_by_dir[dst_dir] = mirrored
 
     dir_clips: Dict[str, List[np.ndarray]] = {}
+    side_facing = {"e": 1, "se": 1, "ne": 1, "w": -1, "sw": -1, "nw": -1}
     for dname in DIR8_ORDER:
         wframes = walk_by_dir[dname]
+        # HD2D-LOCO-STRIDE-01: Auto-detect and repair frozen AI side/diagonal walk cycles!
+        if dname in side_facing and len(wframes) >= 4:
+            span_ratio, _ = measure_stride_span_ratio(wframes)
+            if span_ratio > 0.76:
+                wframes = enhance_frozen_side_walk_stride(wframes, side_facing[dname], ground_y)
         dir_clips[f"walk_{dname}"] = wframes
         idle_key = wframes[1] if len(wframes) >= 2 else wframes[0]
         dir_clips[f"idle_{dname}"] = _synthesize_idle_from_keyframe(idle_key, ground_y)

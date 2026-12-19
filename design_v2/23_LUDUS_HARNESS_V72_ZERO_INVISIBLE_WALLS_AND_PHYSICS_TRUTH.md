@@ -67,3 +67,15 @@
 - **Figure-Ground Texture Discipline & Texel-Density Alignment**:
   - **Low-Contrast Ground Mortar**: Cobblestone/flagstone ground textures MUST keep mortar seams at `72–82%` of stone face brightness (`<= 25%` contrast — zero `#000` black lines or 1px white bevel highlights), matching `~64 px/m` character sprite texel density.
   - **Arena Floor Separation**: Combat arenas require dedicated calm organic ground (dusty packed earth / worn sandstone, zero high-contrast brick/maze grids) so sprites and shadows read cleanly; `hd2d_visual_parity_loop.py` enforces `GROUND_ALIASING_NOISE_GAP` whenever lower-mid playfield high-frequency noise exceeds `1.85×` reference.
+
+---
+
+## 6. `HD2D-ARCH-CRAFT-01`, `HD2D-WAYFIND-01` & `HD2D-LOCO-STRIDE-01` — Architectural Craft, Path Affordance & Side-Walk Foot Alternation (v7.8)
+- **Multi-Tier Architectural Silhouette Craft (`HD2D-ARCH-CRAFT-01`)**:
+  - Upgrade DCC building foundry (`foundry/blender_hd2d_asset_foundry.py`) so every town landmark features 3 distinct vertical tiers: stepped stone foundation plinth + column bases → timber-framed plaster walls with carved porch balustrades, recessed backlit lattice windows, multi-step brackets (`斗拱`), openwork valance (`挂落`), and framed signboards → swept curved-eave roof with exposed wooden rafter tails (`飞椽`), double-tiered ridge cap, and corner finials (`吻兽`), exported with linear mipmapped filtering and capped normal strength (`<= 0.45`).
+- **Walkable vs Non-Walkable Visual Affordance (`HD2D-WAYFIND-01`)**:
+  - Never paint walkable streets and non-walkable building setbacks/verges with identical uniform stone value. Separate primary walkable thoroughfares by `>= 25%` brighter warm swept stone ribbons bordered with dark runner curbs (`height ~0.045m`), leading-line stepping stones into open portals, bold double-rail riverside balustrades (`height >= 0.72m`) on blocked edges, and diegetic crossroads signposts. `hd2d_godot_gate.py` verifies `has_walkable_path_affordance`.
+- **Side-Walk Leg-Alternation Verifier & Seamless 4-Phase Stride Repair (`HD2D-LOCO-STRIDE-01`)**:
+  - AI-generated multi-direction walk sheets routinely freeze horizontal walk rows (`walk_e` / `walk_w`) in a single static stride pose (`boot_span_ratio = min_span / max_span > 0.78`).
+  - `hd2d_spriteframes_foundry.py` automatically measures `measure_stride_span_ratio()` on every ingested side/diagonal walk row and repairs frozen cycles via `enhance_frozen_side_walk_stride()`: preserving the crisp unwarped upper body/face/weapon, smoothly gathering/flaring the lower robe/hip skirt without rectangular seam cuts, and articulating connected lower boots into a true 4-phase **Contact-A (wide) → Passing-A (narrow, lifted rear boot) → Contact-B (wide, front/back boot depth & shading swapped) → Passing-B (narrow, opposite lift)** cycle (`span_ratio <= 0.65`), paired with subtle contact dust puffs & forward kinetic lean in `HD2DAnimatedActor`.
+  - `hd2d_godot_gate.py` audits all 8-dir `*_anim_sheet.png` side-walk rows and emits `HD2D_LOCO_FROZEN_SIDE_WALK` whenever `span_ratio > 0.78`.
