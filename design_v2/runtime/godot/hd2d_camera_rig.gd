@@ -8,6 +8,7 @@ extends Node3D
 @export var pitch_degrees := -24.0
 @export var default_fov := 25.0
 @export var camera_distance := 15.5
+@export var reduced_motion: bool = false
 
 var camera := Camera3D.new()
 var tilt_shift := HD2DTiltShiftLens.new()
@@ -21,7 +22,12 @@ var _desired_yaw: float = 0.0
 var _desired_distance: float = 15.5
 var _base_distance: float = 15.5
 var _desired_pitch: float = -24.0
+var _base_viewport_fov: float = 25.0
 var _shake_intensity: float = 0.0
+var _trauma: float = 0.0
+var _trauma_time: float = 0.0
+var _kick_offset := Vector2.ZERO
+var _zoom_punch_deg: float = 0.0
 var _bounds_min := Vector2(-10.0, -6.0)
 var _bounds_max := Vector2(10.0, 6.0)
 var _use_bounds: bool = false
@@ -108,18 +114,21 @@ func _update_viewport_framing() -> void:
 		# Portrait phone framing: pull camera distance back + widen telephoto FOV moderately so
 		# horizontal diorama breadth stays readable while keeping crisp HD-2D proportions!
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		camera.fov = clampf(default_fov + 7.5, 28.0, 33.5)
+		_base_viewport_fov = clampf(default_fov + 7.5, 28.0, 33.5)
+		camera.fov = _base_viewport_fov
 		if _lens_mode == "battle":
 			_desired_distance = _base_distance * 1.56
 		else:
 			_desired_distance = _base_distance * clampf(1.18 + (1.0 - aspect) * 0.42, 1.18, 1.44)
 	elif aspect < 1.45:
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		camera.fov = default_fov
+		_base_viewport_fov = default_fov
+		camera.fov = _base_viewport_fov
 		_desired_distance = _base_distance * 1.10
 	else:
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		camera.fov = default_fov
+		_base_viewport_fov = default_fov
+		camera.fov = _base_viewport_fov
 		_desired_distance = _base_distance
 
 	if _has_tracked_actor:
@@ -191,14 +200,53 @@ func focus_rack(world_pos: Vector3, yaw_deg: float = 0.0, dist_override: float =
 	cam_attrs.dof_blur_near_distance = maxf(3.0, _desired_distance - 5.5)
 
 
+func set_reduced_motion(enabled: bool) -> void:
+	reduced_motion = enabled
+	if reduced_motion:
+		_trauma = 0.0
+		_shake_intensity = 0.0
+		_kick_offset = Vector2.ZERO
+		_zoom_punch_deg = 0.0
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+		camera.fov = _base_viewport_fov
+
+
+func add_directional_trauma(amount: float, hit_dir_xz: Vector2 = Vector2.RIGHT, zoom_punch_deg: float = 1.2) -> void:
+	## Swink + Cooper + Hodent camera impact: quadratic trauma, damped directional kick,
+	## telephoto FOV zoom-punch & pure camera roll — cleanly bypassed when reduced_motion is true.
+	if reduced_motion:
+		return
+	var clamped_amt := clampf(amount, 0.0, 1.0)
+	_trauma = clampf(_trauma + clamped_amt, 0.0, 1.0)
+	_shake_intensity = maxf(_shake_intensity, _trauma)
+	var dir_n := hit_dir_xz.normalized() if hit_dir_xz.length_squared() > 0.0001 else Vector2.RIGHT
+	_kick_offset += dir_n * (clamped_amt * 0.28)
+	if _kick_offset.length() > 0.45:
+		_kick_offset = _kick_offset.normalized() * 0.45
+	_zoom_punch_deg = clampf(_zoom_punch_deg + clampf(zoom_punch_deg, 0.0, 3.5), 0.0, 3.5)
+
+
 func add_shake(amount: float = 0.25) -> void:
-	_shake_intensity = maxf(_shake_intensity, amount)
+	if reduced_motion:
+		return
+	add_directional_trauma(amount, Vector2.RIGHT, clampf(amount * 1.4, 0.0, 2.2))
 
 
 func _process(delta: float) -> void:
 	position = position.lerp(_target_focus, minf(1.0, delta * 7.2))
 	_orbit_yaw = lerpf(_orbit_yaw, _desired_yaw, minf(1.0, delta * 4.5))
-	_shake_intensity = maxf(0.0, _shake_intensity - delta * 1.8)
+	if reduced_motion:
+		_trauma = 0.0
+		_shake_intensity = 0.0
+		_kick_offset = Vector2.ZERO
+		_zoom_punch_deg = 0.0
+	else:
+		_trauma = maxf(0.0, _trauma - delta * 1.8)
+		_shake_intensity = _trauma
+		_trauma_time += delta * 26.0
+		_kick_offset = _kick_offset.lerp(Vector2.ZERO, minf(1.0, delta * 14.0))
+		_zoom_punch_deg = lerpf(_zoom_punch_deg, 0.0, minf(1.0, delta * 10.5))
 	_apply_camera_transform(delta)
 
 
@@ -210,11 +258,19 @@ func _apply_camera_transform(delta: float) -> void:
 		-sin(pitch_rad) * cur_dist,
 		cos(_orbit_yaw) * cos(pitch_rad) * cur_dist
 	)
-	if _shake_intensity > 0.001:
-		local_offset += Vector3(
-			randf_range(-_shake_intensity, _shake_intensity),
-			randf_range(-_shake_intensity * 0.7, _shake_intensity * 0.7),
-			0.0
-		)
+	var sq := _trauma * _trauma
+	if reduced_motion:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+		camera.fov = _base_viewport_fov
+	else:
+		var micro_h := (sin(_trauma_time * 1.37) * 0.65 + cos(_trauma_time * 2.91) * 0.35) * sq * 0.14
+		var micro_v := (cos(_trauma_time * 1.61) * 0.65 + sin(_trauma_time * 3.17) * 0.35) * sq * 0.10
+		camera.h_offset = _kick_offset.x + micro_h
+		camera.v_offset = _kick_offset.y * 0.65 + micro_v
+		camera.fov = clampf(_base_viewport_fov - _zoom_punch_deg, 15.0, 36.0)
 	camera.position = local_offset
 	camera.look_at(global_position, Vector3.UP)
+	if not reduced_motion and sq > 0.0001:
+		var roll_rad := sin(_trauma_time * 1.73) * sq * deg_to_rad(2.2)
+		camera.rotation.z += roll_rad

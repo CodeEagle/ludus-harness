@@ -952,19 +952,46 @@ static func apply_hurt_recoil(
 		elif not actor.has_meta("_ludus_hurt_base_modulate"):
 			actor.set_meta("_ludus_hurt_base_modulate", sp.modulate)
 		var base_mod: Color = actor.get_meta("_ludus_hurt_base_modulate") if actor.has_meta("_ludus_hurt_base_modulate") else Color.WHITE
-		sp.modulate = flash_color
+		# 2-Stage Flash (Williams/Gilland): stark hot-white 0.045s -> tinted elemental afterglow 0.075s -> base_mod 0.10s
+		sp.modulate = Color(2.8, 2.8, 2.8, 1.0)
 		var ftw := actor.create_tween()
-		ftw.tween_property(sp, "modulate", base_mod, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.set_ignore_time_scale(true)
+		ftw.tween_interval(0.045)
+		ftw.tween_property(sp, "modulate", flash_color, 0.012)
+		ftw.tween_interval(0.063)
+		ftw.tween_property(sp, "modulate", base_mod, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		actor.set_meta("_ludus_hurt_flash_tween", ftw)
 
+	# Ken Harris 1-Frame Pure Contact Extreme (0.017s @60fps rigid rest pose + stark white flash)
+	# followed by exact billboard volume conservation (sx * sy == 1.0) & hitstop-immune perpendicular tremor!
+	actor.position = base_pos
+	actor.scale = base_scale
+	var sx := 1.18
+	var sy := 1.0 / sx
+	var push_dir := push.normalized()
+	var perp := Vector3(-push_dir.z, 0.0, push_dir.x)
+	if perp.length_squared() < 0.001:
+		perp = Vector3(0.0, 0.0, 1.0)
+	else:
+		perp = perp.normalized()
+
 	var tw := actor.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(actor, "position", base_pos + push, 0.055).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(actor, "scale", Vector3(base_scale.x * 1.16, base_scale.y * 0.86, base_scale.z), 0.055)
-	tw.chain().tween_property(actor, "position", base_pos + push * 0.35 + Vector3(0.0, 0.0, 0.07), 0.045)
+	tw.set_ignore_time_scale(true)
+	tw.tween_interval(0.017)
 	tw.chain().set_parallel(true)
-	tw.tween_property(actor, "position", base_pos, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(actor, "scale", base_scale, 0.18).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(actor, "position", base_pos + push, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(actor, "scale", Vector3(base_scale.x * sx, base_scale.y * sy, base_scale.z), 0.045)
+	# Williams Hitstop-Immune Perpendicular Micro-Tremor: (-1)^k * amp * 0.76^k
+	var tremor_amp := maxf(0.04, recoil_dist * 0.16)
+	for k in range(4):
+		var sign_k := 1.0 if (k % 2 == 0) else -1.0
+		var decay_k := pow(0.76, float(k))
+		var recoil_frac := lerpf(0.85, 0.35, float(k) / 3.0)
+		var jitter_pos := base_pos + push * recoil_frac + perp * (sign_k * tremor_amp * decay_k)
+		tw.chain().tween_property(actor, "position", jitter_pos, 0.018)
+	tw.chain().set_parallel(true)
+	tw.tween_property(actor, "position", base_pos, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(actor, "scale", base_scale, 0.16).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	actor.set_meta("_ludus_hurt_tween", tw)
 
 
@@ -1041,7 +1068,10 @@ func _process(delta: float) -> void:
 		col.a = clampf(alpha * max_a, 0.0, 1.0)
 		var mat = p["mat"]
 		if mat is ShaderMaterial:
-			(mat as ShaderMaterial).set_shader_parameter("tint_color", col)
+			var sm := mat as ShaderMaterial
+			sm.set_shader_parameter("tint_color", col)
+			if kind == "smoke":
+				sm.set_shader_parameter("erosion_progress", t)
 		elif mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).albedo_color = col
 

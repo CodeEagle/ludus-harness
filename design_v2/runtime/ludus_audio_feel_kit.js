@@ -25,6 +25,24 @@
     wood:   { transientHz: 1450, bodyHz: 260, bodyEndHz: 110, wave: 'square',   noiseBandHz: 1700, q: 2.2, tailMs: 85  },
   });
 
+  // Stevens & Raybould Anti-FRM Combinatorial Footstep Surface Profiles (4 Heel x 4 Toe = 16 >= 12)
+  const FOOTSTEP_SURFACE_PROFILES = Object.freeze({
+    stone: { heelHz: 250, toeHz: 380, heelNoiseHz: 2350, toeNoiseHz: 3450, q: 2.8, heelMs: 36, toeMs: 26, gain: 0.14 },
+    wood:  { heelHz: 185, toeHz: 275, heelNoiseHz: 1350, toeNoiseHz: 1980, q: 3.4, heelMs: 46, toeMs: 34, gain: 0.14 },
+    grass: { heelHz: 112, toeHz: 168, heelNoiseHz: 1650, toeNoiseHz: 2650, q: 1.0, heelMs: 52, toeMs: 40, gain: 0.11 },
+    water: { heelHz: 215, toeHz: 355, heelNoiseHz: 1880, toeNoiseHz: 3120, q: 1.2, heelMs: 64, toeMs: 52, gain: 0.15 },
+    snow:  { heelHz: 142, toeHz: 214, heelNoiseHz: 3200, toeNoiseHz: 4550, q: 1.5, heelMs: 56, toeMs: 44, gain: 0.12 },
+  });
+
+  // Stevens 4-Layer LIFO Mix Snapshot Presets
+  const DEFAULT_MIX_SNAPSHOTS = Object.freeze({
+    exploration:     Object.freeze({ bgmGain: 1.0,  sfxGain: 1.0,  lowpassHz: 18000, midrangeCarveDb: 0 }),
+    combat:          Object.freeze({ bgmGain: 0.92, sfxGain: 1.08, lowpassHz: 18000, midrangeCarveDb: -6 }),
+    dialogue:        Object.freeze({ bgmGain: 0.55, sfxGain: 0.70, lowpassHz: 12000, midrangeCarveDb: -10 }),
+    pause_muffled:   Object.freeze({ bgmGain: 0.35, sfxGain: 0.25, lowpassHz: 900,   midrangeCarveDb: -6 }),
+    low_hp_critical: Object.freeze({ bgmGain: 0.45, sfxGain: 0.65, lowpassHz: 1400,  midrangeCarveDb: -4 }),
+  });
+
   const TIER_GAIN = Object.freeze({
     small: 0.14,
     medium: 0.22,
@@ -46,6 +64,7 @@
     let ambientBus = null;
     let noiseBuffer = null;
     let lastVariant = -1;
+    let lastFootstepCombo = -1;
     let seed = (opts && opts.seed) || 0x91c3b7;
     const recentTimestampsMs = [];
 
@@ -202,6 +221,100 @@
     }
 
     /**
+     * Stevens & Raybould Anti-FRM Combinatorial Footstep Synthesizer (4 Heel x 4 Toe = 16 >= 12):
+     * Selects a non-repeating (heelIdx, toeIdx) pair across 5 surface profiles (`stone`, `wood`,
+     * `grass`, `water`, `snow`), scheduling toe 18-26ms after heel in WebAudio and returning full
+     * telemetry cleanly in both headless Node and live WebAudio.
+     */
+    function playFootstep(surface, footOpts) {
+      const fOpts = footOpts || {};
+      const key = typeof surface === 'string' && FOOTSTEP_SURFACE_PROFILES[surface.toLowerCase()]
+        ? surface.toLowerCase()
+        : 'stone';
+      const profile = FOOTSTEP_SURFACE_PROFILES[key];
+
+      let heelIdx = Math.floor(nextRand() * 4);
+      let toeIdx = Math.floor(nextRand() * 4);
+      let comboId = heelIdx * 4 + toeIdx;
+      if (comboId === lastFootstepCombo) {
+        comboId = (comboId + 1 + Math.floor(nextRand() * 15)) % 16;
+        heelIdx = Math.floor(comboId / 4);
+        toeIdx = comboId % 4;
+      }
+      lastFootstepCombo = comboId;
+
+      const toeDelayMs = Number((18 + nextRand() * 8).toFixed(2)); // 18-26ms natural heel-to-toe roll
+      const pitchJitter = Number((0.93 + nextRand() * 0.14).toFixed(4)); // ±7% anti-FRM pitch variance
+      const gainScale = fOpts.gainScale != null ? Math.max(0.1, Number(fOpts.gainScale)) : 1.0;
+
+      const ac = ensureContext();
+      if (!ac) {
+        return {
+          played: false,
+          reason: 'headless_or_muted',
+          surface: key,
+          heelIdx,
+          toeIdx,
+          comboId,
+          cardinality: 16,
+          toeDelayMs,
+          pitchJitter,
+        };
+      }
+
+      const tHeel = ac.currentTime;
+      const tToe = tHeel + toeDelayMs / 1000;
+      const heelVarPitch = (0.94 + heelIdx * 0.04) * pitchJitter;
+      const toeVarPitch = (0.94 + toeIdx * 0.04) * pitchJitter;
+      const baseGain = profile.gain * gainScale * (0.92 + nextRand() * 0.16);
+
+      function triggerStrike(startSec, bodyHz, noiseHz, durMs, strikeGain) {
+        const durSec = Math.max(0.018, durMs / 1000);
+        if (noiseBuffer) {
+          const src = ac.createBufferSource();
+          src.buffer = noiseBuffer;
+          const bp = ac.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(noiseHz, startSec);
+          bp.Q.value = profile.q;
+          const ng = ac.createGain();
+          ng.gain.setValueAtTime(strikeGain * 0.9, startSec);
+          ng.gain.exponentialRampToValueAtTime(0.0008, startSec + durSec);
+          src.connect(bp);
+          bp.connect(ng);
+          ng.connect(masterNode);
+          src.start(startSec);
+          src.stop(startSec + durSec + 0.01);
+        }
+        const osc = ac.createOscillator();
+        const og = ac.createGain();
+        osc.type = key === 'wood' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(bodyHz, startSec);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(45, bodyHz * 0.52), startSec + durSec);
+        og.gain.setValueAtTime(strikeGain * 0.75, startSec);
+        og.gain.exponentialRampToValueAtTime(0.0008, startSec + durSec);
+        osc.connect(og);
+        og.connect(masterNode);
+        osc.start(startSec);
+        osc.stop(startSec + durSec + 0.01);
+      }
+
+      triggerStrike(tHeel, profile.heelHz * heelVarPitch, profile.heelNoiseHz * heelVarPitch, profile.heelMs, baseGain);
+      triggerStrike(tToe, profile.toeHz * toeVarPitch, profile.toeNoiseHz * toeVarPitch, profile.toeMs, baseGain * 0.78);
+
+      return {
+        played: true,
+        surface: key,
+        heelIdx,
+        toeIdx,
+        comboId,
+        cardinality: 16,
+        toeDelayMs,
+        pitchJitter,
+      };
+    }
+
+    /**
      * Anthropy & Clark Robust Negative Feedback ("shovel hitting metal ting"):
      * Never stay silent when a player clicks a locked pad, blocked armor, or empty mana!
      */
@@ -225,7 +338,9 @@
 
     return {
       SURFACE_PROFILES,
+      FOOTSTEP_SURFACE_PROFILES,
       playHitImpact,
+      playFootstep,
       playRejectTing,
       duckAmbientBus,
       getAmbientBus() {
@@ -247,7 +362,203 @@
     };
   }
 
-  const api = { SURFACE_PROFILES, TIER_GAIN, createAudioFeelEngine };
+  /**
+   * Stevens >= 600 RPM Anti-Voice-Explosion Rapid-Fire Loop Controller (`createRapidFireLoop`):
+   * Collapses rapid-fire bursts (600-1200+ RPM) into a single looping voice (`activeLoopVoices <= 1`)
+   * with explicit `triggerStart` -> `looping` -> `end_tail` -> `idle` lifecycle.
+   */
+  function createRapidFireLoop(opts) {
+    const cfg = Object.assign({
+      rpm: 720,
+      minLoopRpm: 600,
+      baseHz: 170,
+      gain: 0.16,
+      audioContext: null,
+      destinationNode: null,
+    }, opts || {});
+
+    let state = 'idle'; // 'idle' | 'looping'
+    let rpm = Math.max(60, Number(cfg.rpm || 720));
+    let activeLoopVoices = 0;
+    let triggerCount = 0;
+    let startCount = 0;
+    let stopCount = 0;
+    let endTailCount = 0;
+    let lastEvent = 'idle';
+    let loopOsc = null;
+    let loopGain = null;
+
+    function startWebAudioLoop() {
+      const ac = cfg.audioContext;
+      if (!ac || loopOsc) return;
+      try {
+        const t = ac.currentTime;
+        loopOsc = ac.createOscillator();
+        loopGain = ac.createGain();
+        loopOsc.type = 'sawtooth';
+        loopOsc.frequency.setValueAtTime(cfg.baseHz, t);
+        loopGain.gain.setValueAtTime(0.0001, t);
+        loopGain.gain.linearRampToValueAtTime(cfg.gain, t + 0.015);
+        loopOsc.connect(loopGain);
+        loopGain.connect(cfg.destinationNode || ac.destination);
+        loopOsc.start(t);
+      } catch (_) {
+        loopOsc = null;
+        loopGain = null;
+      }
+    }
+
+    function stopWebAudioLoopWithTail() {
+      const ac = cfg.audioContext;
+      if (!ac || !loopOsc || !loopGain) {
+        loopOsc = null;
+        loopGain = null;
+        return;
+      }
+      try {
+        const t = ac.currentTime;
+        loopGain.gain.cancelScheduledValues(t);
+        loopGain.gain.setValueAtTime(Math.max(0.0001, loopGain.gain.value || cfg.gain), t);
+        loopGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        loopOsc.stop(t + 0.10);
+      } catch (_) {
+        // Ignore stopped oscillator errors
+      }
+      loopOsc = null;
+      loopGain = null;
+    }
+
+    function start() {
+      if (state === 'looping') {
+        activeLoopVoices = 1;
+        lastEvent = 'loop_sustain';
+        return { state, event: lastEvent, activeLoopVoices, rpm };
+      }
+      state = 'looping';
+      activeLoopVoices = 1;
+      startCount += 1;
+      lastEvent = 'triggerStart';
+      startWebAudioLoop();
+      return { state, event: lastEvent, activeLoopVoices, rpm };
+    }
+
+    function fireTick() {
+      triggerCount += 1;
+      if (state === 'idle') {
+        const res = start();
+        return Object.assign({}, res, { triggerCount });
+      }
+      activeLoopVoices = 1; // Strictly capped <= 1 even at 1200+ RPM
+      lastEvent = 'loop_sustain';
+      return { state, event: lastEvent, activeLoopVoices, rpm, triggerCount };
+    }
+
+    function stop() {
+      if (state !== 'looping') {
+        activeLoopVoices = 0;
+        lastEvent = 'idle';
+        return { state: 'idle', event: 'idle', activeLoopVoices: 0, rpm };
+      }
+      stopWebAudioLoopWithTail();
+      state = 'idle';
+      activeLoopVoices = 0;
+      stopCount += 1;
+      endTailCount += 1;
+      lastEvent = 'end_tail';
+      return { state, event: 'end_tail', activeLoopVoices, rpm };
+    }
+
+    function setRpm(nextRpm) {
+      const val = Number(nextRpm);
+      if (Number.isFinite(val) && val > 0) rpm = val;
+      return rpm;
+    }
+
+    function getStats() {
+      return {
+        state,
+        rpm,
+        activeLoopVoices,
+        triggerCount,
+        startCount,
+        stopCount,
+        endTailCount,
+        lastEvent,
+      };
+    }
+
+    return { start, fireTick, stop, setRpm, getStats };
+  }
+
+  /**
+   * Stevens 4-Layer LIFO Mix Snapshot Stack (`createMixSnapshotStack`):
+   * Deterministically layers and unwinds dynamic mix states (`exploration`, `combat`, `dialogue`,
+   * `pause_muffled`, `low_hp_critical`) so popping a transient overlay always restores the prior mix.
+   */
+  function createMixSnapshotStack(customPresets) {
+    const presets = Object.assign({}, DEFAULT_MIX_SNAPSHOTS);
+    if (customPresets && typeof customPresets === 'object') {
+      Object.keys(customPresets).forEach((k) => {
+        presets[k] = Object.assign({}, DEFAULT_MIX_SNAPSHOTS.exploration, customPresets[k]);
+      });
+    }
+
+    function buildEntry(name, override) {
+      const base = presets[name] || presets.exploration;
+      const merged = Object.assign({ name }, base, override || {});
+      return {
+        name: String(merged.name),
+        bgmGain: Number(merged.bgmGain),
+        sfxGain: Number(merged.sfxGain),
+        lowpassHz: Number(merged.lowpassHz),
+        midrangeCarveDb: Number(merged.midrangeCarveDb),
+      };
+    }
+
+    const stack = [buildEntry('exploration')];
+
+    return {
+      push(name, override) {
+        const entry = buildEntry(name || 'exploration', override);
+        stack.push(entry);
+        return Object.assign({}, entry);
+      },
+      pop(expectedName) {
+        if (stack.length <= 1) return null;
+        if (expectedName != null) {
+          if (stack[stack.length - 1].name === expectedName) {
+            return Object.assign({}, stack.pop());
+          }
+          for (let i = stack.length - 1; i >= 1; i--) {
+            if (stack[i].name === expectedName) {
+              return Object.assign({}, stack.splice(i, 1)[0]);
+            }
+          }
+          return null;
+        }
+        return Object.assign({}, stack.pop());
+      },
+      current() {
+        return Object.assign({}, stack[stack.length - 1]);
+      },
+      depth() {
+        return stack.length;
+      },
+      stackNames() {
+        return stack.map((entry) => entry.name);
+      },
+    };
+  }
+
+  const api = {
+    SURFACE_PROFILES,
+    FOOTSTEP_SURFACE_PROFILES,
+    DEFAULT_MIX_SNAPSHOTS,
+    TIER_GAIN,
+    createAudioFeelEngine,
+    createRapidFireLoop,
+    createMixSnapshotStack,
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {
