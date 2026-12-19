@@ -24,6 +24,7 @@ const require = createRequire(import.meta.url);
 function loadPlaywright() {
   const home = process.env.HOME || os.homedir() || '';
   const candidates = [];
+  if (process.env.PLAYWRIGHT_MODULE_PATH) candidates.push(process.env.PLAYWRIGHT_MODULE_PATH);
   if (process.env.PLAYWRIGHT_PATH) candidates.push(process.env.PLAYWRIGHT_PATH);
   candidates.push(
     'playwright',
@@ -31,6 +32,7 @@ function loadPlaywright() {
     path.join(home, 'node_modules', 'playwright'),
     '/opt/homebrew/lib/node_modules/playwright',
     '/usr/local/lib/node_modules/playwright',
+    '/usr/lib/node_modules/playwright',
   );
   const bunCache = path.join(home, '.bun', 'install', 'cache', 'playwright');
   try {
@@ -45,7 +47,7 @@ function loadPlaywright() {
       return require(c);
     } catch (_) {}
   }
-  throw new Error('Playwright module not found. Install playwright locally or set PLAYWRIGHT_PATH/NODE_PATH.');
+  throw new Error('Playwright module not found. Install playwright locally or set PLAYWRIGHT_MODULE_PATH/PLAYWRIGHT_PATH/NODE_PATH.');
 }
 
 function findChromiumExecutable() {
