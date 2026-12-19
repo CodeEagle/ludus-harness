@@ -17,11 +17,14 @@ from pathlib import Path
 VERIFIERS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = VERIFIERS_DIR.parent.parent
 
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if str(VERIFIERS_DIR) not in sys.path:
     sys.path.insert(0, str(VERIFIERS_DIR))
 
 import hd2d_godot_gate as gate  # noqa: E402
 import hd2d_rules  # noqa: E402
+import ludus  # noqa: E402
 
 
 class TestLudusV815ModularGateAndCLI(unittest.TestCase):
@@ -107,7 +110,7 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
 
         data = tomllib.loads(raw)
         self.assertEqual(data["project"]["name"], "ludus-harness")
-        self.assertEqual(data["project"]["version"], "8.15.0")
+        self.assertEqual(data["project"]["version"], ludus.__version__)
         self.assertEqual(data["project"]["scripts"]["ludus"], "ludus.cli:main")
         self.assertIn("ludus*", data["tool"]["setuptools"]["packages"]["find"]["include"])
 
@@ -151,7 +154,7 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
             manifest_p = target / ".ludus_kits_manifest.json"
             self.assertTrue(manifest_p.is_file())
             manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
-            self.assertEqual(manifest["harness_version"], "8.15.0")
+            self.assertEqual(manifest["harness_version"], ludus.__version__)
             self.assertEqual(manifest["scripts_count"], 10)
             self.assertEqual(manifest["shaders_count"], 17)
             self.assertEqual(len(manifest["files"]), 27)

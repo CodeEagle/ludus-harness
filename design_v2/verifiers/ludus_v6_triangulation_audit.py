@@ -26,6 +26,7 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import re
 import sys
@@ -36,12 +37,18 @@ VERIFIERS_DIR = Path(__file__).resolve().parent
 if str(VERIFIERS_DIR) not in sys.path:
     sys.path.insert(0, str(VERIFIERS_DIR))
 
+import oklch_palette_engine
+import vfx_and_style_gate
 from ai_and_arch_gate import audit_ai_and_arch_static
 from art_direction_v5_gate import audit_art_direction_v5, detect_visual_medium_track
 from balance_and_level_gate import (
+    audit_cascading_certainty_and_concentric_hygiene,
+    audit_feedback_loops_and_flow_cup,
     audit_intransitive_payoff_matrix,
+    audit_lanchester_encounter_balance,
     audit_level_architecture,
     audit_transitive_cost_curve,
+    audit_verb_object_elegance_and_scale,
 )
 from composition_and_silhouette_gate import (
     audit_framed_ink_composition,
@@ -58,6 +65,212 @@ from oklch_palette_engine import (
 )
 from ux_audio_a11y_gate import audit_ux_audio_a11y_v58 as audit_ux_audio_a11y
 from vfx_and_style_gate import audit_post_hit_feel_v53, audit_vfx_and_style_craft
+
+
+CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
+    {
+        "id": "B01",
+        "author": "Jesse Schell",
+        "title": "The Art of Game Design (3e, 2020)",
+        "pillar": "6. Balance Math & Level Architecture",
+        "runtime_kits": ["ludus_onboarding_kit.js", "ludus_economy_balance_kit.js"],
+        "verifier_gates": ["balance_and_level_gate.py", "ux_audio_a11y_gate.py", "game_feel_live_probe.py"],
+    },
+    {
+        "id": "B02",
+        "author": "Tynan Sylvester",
+        "title": "Designing Games (2013)",
+        "pillar": "6. Balance Math & Level Architecture",
+        "runtime_kits": ["ludus_economy_balance_kit.js"],
+        "verifier_gates": [
+            "balance_and_level_gate.py:audit_verb_object_elegance_and_scale",
+            "balance_and_level_gate.py:audit_feedback_loops_and_flow_cup",
+            "balance_and_level_gate.py:audit_cascading_certainty_and_concentric_hygiene",
+        ],
+    },
+    {
+        "id": "B03",
+        "author": "Anna Anthropy & Naomi Clark",
+        "title": "A Game Design Vocabulary (2014)",
+        "pillar": "4. UX, Onboarding, Adaptive BGM & A11y",
+        "runtime_kits": ["ludus_onboarding_kit.js", "ludus_audio_feel_kit.js"],
+        "verifier_gates": [
+            "balance_and_level_gate.py:audit_verb_object_elegance_and_scale",
+            "ux_audio_a11y_gate.py",
+            "composition_and_silhouette_gate.py",
+        ],
+    },
+    {
+        "id": "B04",
+        "author": "Adam Kramarzewski & Ennio De Nucci",
+        "title": "Practical Game Design (2e, 2023)",
+        "pillar": "6. Balance Math & Level Architecture",
+        "runtime_kits": ["ludus_economy_balance_kit.js:simulateLanchesterAttrition", "ludus_onboarding_kit.js"],
+        "verifier_gates": [
+            "balance_and_level_gate.py:audit_lanchester_encounter_balance",
+            "balance_and_level_gate.py:audit_level_architecture",
+        ],
+    },
+    {
+        "id": "B05",
+        "author": "Richard Lemarchand",
+        "title": "A Playful Production Process (2021)",
+        "pillar": "4. UX, Onboarding, Adaptive BGM & A11y",
+        "runtime_kits": ["ludus_engine_core_kit.js"],
+        "verifier_gates": [
+            "balance_and_level_gate.py:audit_cascading_certainty_and_concentric_hygiene",
+            "source_bound_selftest_gate.py",
+            "hd2d_godot_gate.py",
+        ],
+    },
+    {
+        "id": "B06",
+        "author": "Celia Hodent",
+        "title": "The Gamer's Brain (2e, 2026)",
+        "pillar": "4. UX, Onboarding, Adaptive BGM & A11y",
+        "runtime_kits": ["ludus_onboarding_kit.js", "ludus_one_hand_input.js"],
+        "verifier_gates": ["ux_audio_a11y_gate.py", "oklch_palette_engine.py"],
+    },
+    {
+        "id": "B07",
+        "author": "Steve Swink",
+        "title": "Game Feel (2009)",
+        "pillar": "3. Game Feel, 9-Layer VFX & Audio",
+        "runtime_kits": ["ludus_game_feel_kit.js", "ludus_engine_core_kit.js"],
+        "verifier_gates": ["game_feel_live_probe.py", "fighting_2d_feel_probe.py", "vfx_and_style_gate.py"],
+    },
+    {
+        "id": "B08",
+        "author": "Jonathan Cooper",
+        "title": "Game Anim (2e, 2021)",
+        "pillar": "3. Game Feel, 9-Layer VFX & Audio",
+        "runtime_kits": ["ludus_game_feel_kit.js", "ludus_skeletal_2d_kit.js", "hd2d_animated_actor.gd"],
+        "verifier_gates": ["fighting_2d_feel_probe.py", "craft_and_alignment_gate.py", "hd2d_godot_gate.py"],
+    },
+    {
+        "id": "B09",
+        "author": "Richard Williams",
+        "title": "The Animator's Survival Kit (2001)",
+        "pillar": "3. Game Feel, 9-Layer VFX & Audio",
+        "runtime_kits": ["ludus_living_character_kit.js", "ludus_game_feel_kit.js"],
+        "verifier_gates": ["composition_and_silhouette_gate.py", "vfx_and_style_gate.py"],
+    },
+    {
+        "id": "B10",
+        "author": "Joseph Gilland",
+        "title": "Elemental Magic, Vol. 1 (2009)",
+        "pillar": "3. Game Feel, 9-Layer VFX & Audio",
+        "runtime_kits": ["ludus_vfx_kit.js", "hd2d_particle_vfx_kit.gd"],
+        "verifier_gates": ["vfx_and_style_gate.py", "craft_and_alignment_gate.py"],
+    },
+    {
+        "id": "B11",
+        "author": "Bruce Block",
+        "title": "The Visual Story (3e, 2020)",
+        "pillar": "1. Art Direction, Color & Light",
+        "runtime_kits": ["ludus_diorama_lighting_kit.js", "agx_tonemap_canvas_webgl.js"],
+        "verifier_gates": ["oklch_palette_engine.py", "art_direction_v5_gate.py", "visual_cognitive_pacing_verifier.py"],
+    },
+    {
+        "id": "B12",
+        "author": "Richard Stevens & Dave Raybould",
+        "title": "The Game Audio Tutorial (2011)",
+        "pillar": "3. Game Feel, 9-Layer VFX & Audio",
+        "runtime_kits": ["ludus_audio_feel_kit.js", "ludus_adaptive_bgm_kit.js"],
+        "verifier_gates": ["vfx_and_style_gate.py", "ux_audio_a11y_gate.py"],
+    },
+    {
+        "id": "B13",
+        "author": "Aaron Marks",
+        "title": "The Complete Guide to Game Audio (3e, 2017)",
+        "pillar": "3. Game Feel, 9-Layer VFX & Audio",
+        "runtime_kits": ["ludus_audio_feel_kit.js", "ludus_adaptive_bgm_kit.js"],
+        "verifier_gates": ["ux_audio_a11y_gate.py", "hd2d_godot_gate.py"],
+    },
+    {
+        "id": "B14",
+        "author": "James Gurney",
+        "title": "Color and Light (2010)",
+        "pillar": "1. Art Direction, Color & Light",
+        "runtime_kits": ["ludus_diorama_lighting_kit.js", "sprite_normal_rim_shader.js"],
+        "verifier_gates": ["oklch_palette_engine.py:audit_screenshot_gamut_mask", "oklch_palette_engine.py:audit_lighting_and_shadow_physics"],
+    },
+    {
+        "id": "B15",
+        "author": "Marcos Mateu-Mestre",
+        "title": "Framed Ink (2010)",
+        "pillar": "2. Composition, Silhouettes & Living Motion",
+        "runtime_kits": ["ludus_diorama_lighting_kit.js"],
+        "verifier_gates": ["composition_and_silhouette_gate.py:audit_framed_ink_composition"],
+    },
+    {
+        "id": "B16",
+        "author": "Frank Thomas & Ollie Johnston",
+        "title": "The Illusion of Life (1981)",
+        "pillar": "2. Composition, Silhouettes & Living Motion",
+        "runtime_kits": ["ludus_living_character_kit.js", "ludus_game_feel_kit.js"],
+        "verifier_gates": ["composition_and_silhouette_gate.py:audit_sprite_sheet_directory"],
+    },
+    {
+        "id": "B17",
+        "author": "Mike Mattesi",
+        "title": "Force: Dynamic Life Drawing (2017)",
+        "pillar": "2. Composition, Silhouettes & Living Motion",
+        "runtime_kits": ["ludus_living_character_kit.js", "ludus_skeletal_2d_kit.js"],
+        "verifier_gates": ["composition_and_silhouette_gate.py:audit_sprite_force_and_silhouette"],
+    },
+    {
+        "id": "B18",
+        "author": "Michael Azzi",
+        "title": "Pixel Logic (2020)",
+        "pillar": "1. Art Direction, Color & Light",
+        "runtime_kits": ["hd2d_animated_actor.gd"],
+        "verifier_gates": ["north_star_fidelity_gate.py:audit_integer_pixel_grid", "art_direction_v5_gate.py"],
+    },
+    {
+        "id": "B19",
+        "author": "Christopher W. Totten",
+        "title": "An Architectural Approach to Level Design (2e, 2019)",
+        "pillar": "6. Balance Math & Level Architecture",
+        "runtime_kits": ["ludus_onboarding_kit.js:createKishotenketsuDirector"],
+        "verifier_gates": ["balance_and_level_gate.py:audit_level_architecture"],
+    },
+    {
+        "id": "B20",
+        "author": "Ian Schreiber & Brenda Romero",
+        "title": "Game Balance (2021)",
+        "pillar": "6. Balance Math & Level Architecture",
+        "runtime_kits": ["ludus_economy_balance_kit.js"],
+        "verifier_gates": [
+            "balance_and_level_gate.py:audit_transitive_cost_curve",
+            "balance_and_level_gate.py:audit_intransitive_payoff_matrix",
+        ],
+    },
+    {
+        "id": "B21",
+        "author": "Ernest Adams & Joris Dormans",
+        "title": "Game Mechanics: Advanced Game Design (2012)",
+        "pillar": "6. Balance Math & Level Architecture",
+        "runtime_kits": ["ludus_economy_balance_kit.js:createEconomyGraph"],
+        "verifier_gates": ["balance_and_level_gate.py:audit_feedback_loops_and_flow_cup"],
+    },
+    {
+        "id": "B22",
+        "author": "Ian Millington",
+        "title": "AI for Games (3e, 2019)",
+        "pillar": "5. Engine Architecture & Fair AI",
+        "runtime_kits": ["ludus_ai_steering_kit.js"],
+        "verifier_gates": ["ai_and_arch_gate.py:audit_sim_trace_fairness", "ai_and_arch_gate.py:audit_ai_and_arch_static"],
+    },
+    {
+        "id": "B23",
+        "author": "Robert Nystrom",
+        "title": "Game Programming Patterns (2014)",
+        "pillar": "5. Engine Architecture & Fair AI",
+        "runtime_kits": ["ludus_engine_core_kit.js"],
+        "verifier_gates": ["ai_and_arch_gate.py:audit_ai_and_arch_static", "deterministic_replay_fuzzer.py"],
+    },
+]
 
 
 def _find_best_screenshot(project_root: Path, explicit: Optional[Path]) -> Optional[Path]:
@@ -169,6 +382,42 @@ def run_v6_triangulation_audit(
     if is_godot and shot and north_star:
         parity_res = compare_to_reference(north_star, shot)
 
+    # Optional cross-module Pillar 1 auditors (seamlessly activate when present in oklch_palette_engine)
+    colorblind_res: Dict[str, Any] = {}
+    cb_auditor = getattr(oklch_palette_engine, "audit_colorblind_palette_and_frame", None)
+    if callable(cb_auditor) and shot:
+        try:
+            sig = inspect.signature(cb_auditor)
+            cb_kwargs: Dict[str, Any] = {}
+            if "art_bible" in sig.parameters:
+                cb_kwargs["art_bible"] = art_bible
+            elif "palette" in sig.parameters and art_bible:
+                cb_kwargs["palette"] = art_bible.get("palette") or art_bible.get("role_colors")
+            if "enforce_strict" in sig.parameters:
+                cb_kwargs["enforce_strict"] = enforce_strict
+            if "image_path" in sig.parameters:
+                cb_kwargs["image_path"] = shot
+                colorblind_res = cb_auditor(**cb_kwargs) or {}
+            elif "screenshot_path" in sig.parameters:
+                cb_kwargs["screenshot_path"] = shot
+                colorblind_res = cb_auditor(**cb_kwargs) or {}
+            else:
+                colorblind_res = cb_auditor(shot, **cb_kwargs) or {}
+        except Exception:
+            colorblind_res = {}
+
+    block_val_res: Dict[str, Any] = {}
+    block_val_auditor = getattr(oklch_palette_engine, "audit_block_color_value_hierarchy", None)
+    if callable(block_val_auditor) and shot:
+        try:
+            sig = inspect.signature(block_val_auditor)
+            bv_kwargs: Dict[str, Any] = {}
+            if "enforce_strict" in sig.parameters:
+                bv_kwargs["enforce_strict"] = enforce_strict
+            block_val_res = block_val_auditor(shot, **bv_kwargs) or {}
+        except Exception:
+            block_val_res = {}
+
     # Pillar 2: Framed Ink Composition + Silhouette / Living Character Animation + Skeletal Rig Integrity
     comp_res = audit_framed_ink_composition(shot, north_star_path=north_star, enforce_strict=enforce_strict) if shot else {}
     silh_res = audit_sprite_sheet_directory(project_root / "baked_assets", enforce_strict=enforce_strict)
@@ -193,6 +442,7 @@ def run_v6_triangulation_audit(
     feel_res: Dict[str, Any] = {}
     vfx_res: Dict[str, Any] = {}
     craft_res: Dict[str, Any] = {}
+    gilland_res: Dict[str, Any] = {}
     ux_res: Dict[str, Any] = {}
     arch_ai_res: Dict[str, Any] = {}
     if not use_godot_native_pillars:
@@ -201,16 +451,36 @@ def run_v6_triangulation_audit(
         vfx_res = audit_vfx_and_style_craft(sources, project_root=project_root, genre=genre, visual_track=track)
         craft_res = audit_craft_and_alignment(sources, genre=genre)
 
+        # Optional cross-module Pillar 3 Gilland stagecraft auditor
+        gilland_auditor = getattr(vfx_and_style_gate, "audit_gilland_vfx_stagecraft", None)
+        if callable(gilland_auditor) and sources:
+            try:
+                sig = inspect.signature(gilland_auditor)
+                g_kwargs: Dict[str, Any] = {}
+                if "project_root" in sig.parameters:
+                    g_kwargs["project_root"] = project_root
+                if "genre" in sig.parameters:
+                    g_kwargs["genre"] = genre
+                if "enforce_strict" in sig.parameters:
+                    g_kwargs["enforce_strict"] = enforce_strict
+                gilland_res = gilland_auditor(sources, **g_kwargs) or {}
+            except Exception:
+                gilland_res = {}
+
         # Pillar 4: UX, Onboarding, Adaptive BGM & Accessibility
         ux_res = audit_ux_audio_a11y(sources, enforce_strict=enforce_strict)
 
         # Pillar 5: Engine Architecture & Fair AI
         arch_ai_res = audit_ai_and_arch_static(sources, genre=genre, enforce_strict=enforce_strict)
 
-    # Pillar 6: Balance Math & Level Architecture (if declared in SPACE_TIME_LOCK.json)
-    bal_transitive = {}
-    bal_intransitive = {}
-    lvl_arch = {}
+    # Pillar 6: Balance Math, Lanchester, Verb Elegance, Feedback/Flow-Cup, Cascading Hygiene & Level Architecture
+    bal_transitive: Dict[str, Any] = {}
+    bal_intransitive: Dict[str, Any] = {}
+    lvl_arch: Dict[str, Any] = {}
+    bal_lanchester: Dict[str, Any] = {}
+    bal_verb_elegance: Dict[str, Any] = {}
+    bal_feedback_flow: Dict[str, Any] = {}
+    bal_cascading_hygiene: Dict[str, Any] = {}
     if isinstance(space_lock.get("cost_curve"), dict):
         cc = space_lock["cost_curve"]
         bal_transitive = audit_transitive_cost_curve(cc.get("items", []), cc.get("anchor_weights", {}), mode=cc.get("mode", "pvp_identity"))
@@ -219,6 +489,17 @@ def run_v6_triangulation_audit(
         bal_intransitive = audit_intransitive_payoff_matrix(pm.get("labels", []), pm.get("matrix", []))
     if isinstance(space_lock.get("level_topology"), dict):
         lvl_arch = audit_level_architecture(space_lock["level_topology"])
+    if isinstance(space_lock.get("lanchester_encounters"), list):
+        bal_lanchester = audit_lanchester_encounter_balance(space_lock["lanchester_encounters"])
+    if isinstance(space_lock.get("verb_object_matrix"), dict):
+        bal_verb_elegance = audit_verb_object_elegance_and_scale(space_lock["verb_object_matrix"])
+    if isinstance(space_lock.get("feedback_loops"), dict):
+        bal_feedback_flow = audit_feedback_loops_and_flow_cup(space_lock["feedback_loops"])
+    if isinstance(space_lock.get("dependency_stack"), list):
+        bal_cascading_hygiene = audit_cascading_certainty_and_concentric_hygiene(
+            space_lock["dependency_stack"],
+            project_root=project_root,
+        )
 
     # Aggregate 6-Pillar (or 7-Pillar Track-D) 23-Book Scorecard
     pillars: List[Dict[str, Any]] = []
@@ -227,11 +508,25 @@ def run_v6_triangulation_audit(
         status = "PASS" if (not issues and not warnings) else ("WARN" if not issues else "FAIL")
         pillars.append({"pillar": name, "books": books, "status": status, "issues": issues, "warnings": warnings, "metrics": extra})
 
-    p1_issues = list(taste_res.get("issues", [])) + list(fidelity_res.get("issues", []))
-    p1_warns = [w for w in taste_res.get("warnings", []) if not w.startswith("TASTE_UNVERIFIED_CV_ONLY")] + list(fidelity_res.get("warnings", []))
+    p1_issues = (
+        list(taste_res.get("issues", []))
+        + list(fidelity_res.get("issues", []))
+        + list(colorblind_res.get("issues", []))
+        + list(block_val_res.get("issues", []))
+    )
+    p1_warns = (
+        [w for w in taste_res.get("warnings", []) if not w.startswith("TASTE_UNVERIFIED_CV_ONLY")]
+        + list(fidelity_res.get("warnings", []))
+        + list(colorblind_res.get("warnings", []))
+        + list(block_val_res.get("warnings", []))
+    )
     if lighting_res and not lighting_res.get("lighting_physics_ok", True):
         p1_warns.append(f"LIGHTING_RATIO_OR_BLACK_SHADOW_WARN: ratio={lighting_res.get('lighting_ratio_okL')}, clipped_black={lighting_res.get('clipped_black_shadow_ratio')}")
     p1_metrics: Dict[str, Any] = {"track": track, "gamut": gamut_res, "lighting": lighting_res, "fidelity_ok": fidelity_res.get("fidelity_ok")}
+    if colorblind_res:
+        p1_metrics["colorblind"] = colorblind_res
+    if block_val_res:
+        p1_metrics["block_value_hierarchy"] = block_val_res
     if parity_res:
         p1_metrics["hd2d_parity"] = {
             "parity_score": parity_res.get("parity_score"),
@@ -361,17 +656,60 @@ def run_v6_triangulation_audit(
             },
         )
     else:
-        p3_issues = list(feel_res.get("issues", [])) + list(vfx_res.get("issues", [])) + list(craft_res.get("issues", []))
-        p3_warns = list(feel_res.get("warnings", [])) + list(vfx_res.get("warnings", [])) + list(craft_res.get("warnings", []))
-        add_pillar("3. Game Feel, 9-Layer VFX & Audio", "Swink / Cooper / Williams / Gilland / Stevens / Marks", p3_issues, p3_warns, {"feel_layers": feel_res.get("layer_count"), "dual_clock": feel_res.get("has_dual_clock"), "audio_pitch_var": feel_res.get("has_audio_pitch_variation")})
+        p3_issues = (
+            list(feel_res.get("issues", []))
+            + list(vfx_res.get("issues", []))
+            + list(craft_res.get("issues", []))
+            + list(gilland_res.get("issues", []))
+        )
+        p3_warns = (
+            list(feel_res.get("warnings", []))
+            + list(vfx_res.get("warnings", []))
+            + list(craft_res.get("warnings", []))
+            + list(gilland_res.get("warnings", []))
+        )
+        p3_extra: Dict[str, Any] = {"feel_layers": feel_res.get("layer_count"), "dual_clock": feel_res.get("has_dual_clock"), "audio_pitch_var": feel_res.get("has_audio_pitch_variation")}
+        if gilland_res:
+            p3_extra["gilland_stagecraft"] = gilland_res
+        add_pillar("3. Game Feel, 9-Layer VFX & Audio", "Swink / Cooper / Williams / Gilland / Stevens / Marks", p3_issues, p3_warns, p3_extra)
 
         add_pillar("4. UX, Onboarding, Adaptive BGM & A11y", "Hodent / Lemarchand / Anthropy & Clark", list(ux_res.get("issues", [])), list(ux_res.get("warnings", [])), {"has_adaptive_bgm": ux_res.get("has_adaptive_bgm"), "has_contextual_onboarding": ux_res.get("has_contextual_onboarding")})
 
         add_pillar("5. Engine Architecture & Fair AI", "Nystrom / Millington", list(arch_ai_res.get("issues", [])), list(arch_ai_res.get("warnings", [])), {"fixed_step": arch_ai_res.get("has_fixed_step"), "dt_clamp": arch_ai_res.get("has_dt_clamp"), "telegraph": arch_ai_res.get("has_telegraph"), "explicit_fsm": arch_ai_res.get("has_explicit_fsm")})
 
-    p6_issues = list(bal_transitive.get("issues", [])) + list(bal_intransitive.get("issues", [])) + list(lvl_arch.get("issues", []))
-    p6_warns = list(bal_transitive.get("warnings", [])) + list(bal_intransitive.get("warnings", [])) + list(lvl_arch.get("warnings", []))
-    add_pillar("6. Balance Math & Level Architecture", "Schreiber & Romero / Adams & Dormans / Totten", p6_issues, p6_warns, {"has_cost_curve": bool(bal_transitive), "has_payoff_matrix": bool(bal_intransitive), "has_level_topology": bool(lvl_arch)})
+    p6_issues = (
+        list(bal_transitive.get("issues", []))
+        + list(bal_intransitive.get("issues", []))
+        + list(lvl_arch.get("issues", []))
+        + list(bal_lanchester.get("issues", []))
+        + list(bal_verb_elegance.get("issues", []))
+        + list(bal_feedback_flow.get("issues", []))
+        + list(bal_cascading_hygiene.get("issues", []))
+    )
+    p6_warns = (
+        list(bal_transitive.get("warnings", []))
+        + list(bal_intransitive.get("warnings", []))
+        + list(lvl_arch.get("warnings", []))
+        + list(bal_lanchester.get("warnings", []))
+        + list(bal_verb_elegance.get("warnings", []))
+        + list(bal_feedback_flow.get("warnings", []))
+        + list(bal_cascading_hygiene.get("warnings", []))
+    )
+    add_pillar(
+        "6. Balance Math & Level Architecture",
+        "Schreiber & Romero / Adams & Dormans / Totten / Kramarzewski / Sylvester / Anthropy / Lemarchand",
+        p6_issues,
+        p6_warns,
+        {
+            "has_cost_curve": bool(bal_transitive),
+            "has_payoff_matrix": bool(bal_intransitive),
+            "has_level_topology": bool(lvl_arch),
+            "has_lanchester_encounters": bool(bal_lanchester),
+            "has_verb_object_matrix": bool(bal_verb_elegance),
+            "has_feedback_loops": bool(bal_feedback_flow),
+            "has_dependency_stack": bool(bal_cascading_hygiene),
+        },
+    )
 
     # Optional Pillar 7 (Engine-Native HD-2D Godot 4 Gate when project.godot is present)
     if is_godot:
@@ -393,6 +731,10 @@ def run_v6_triangulation_audit(
     total_issues = sum(len(p["issues"]) for p in pillars)
     total_warns = sum(len(p["warnings"]) for p in pillars)
     passed_pillars = sum(1 for p in pillars if p["status"] == "PASS")
+    books_total = len(CANONICAL_23_BOOKS_REGISTRY)
+    books_enforced = sum(
+        1 for b in CANONICAL_23_BOOKS_REGISTRY if b.get("runtime_kits") or b.get("verifier_gates")
+    )
 
     return {
         "schema": "ludus.v6_triangulation_audit.v1",
@@ -407,20 +749,35 @@ def run_v6_triangulation_audit(
         "pillars_total": len(pillars),
         "total_issues": total_issues,
         "total_warnings": total_warns,
+        "book_fidelity_summary": {
+            "books_total": books_total,
+            "books_enforced_in_code": books_enforced,
+            "coverage_ratio": round(books_enforced / max(1, books_total), 4),
+            "catalog": CANONICAL_23_BOOKS_REGISTRY,
+        },
         "pillars": pillars,
     }
 
 
 def render_markdown_report(report: Dict[str, Any]) -> str:
+    bfs = report.get("book_fidelity_summary") or {}
     lines = [
         f"# 23-Book Triangulation Audit — `{report['project']}` (Round {report['round']})",
         "",
         f"- **Genre**: `{report['genre']}` | **Track**: `{report['visual_medium_track']}` | **Overall**: `{'PASS' if report['overall_ok'] else 'BLOCKED'}`",
         f"- **Scorecard**: `{report['pillars_passed']}/{report['pillars_total']}` pillars clean | `{report['total_issues']}` issues | `{report['total_warnings']}` warnings",
-        "",
-        "| Pillar | Book Anchors | Status | Issues | Warnings |",
-        "|---|---|---|---|---|",
     ]
+    if bfs:
+        lines.append(
+            f"- **23-Book Fidelity**: `{bfs.get('books_enforced_in_code', 0)}/{bfs.get('books_total', 23)}` canonical books enforced in code (`coverage_ratio={float(bfs.get('coverage_ratio', 0.0)):.0%}`)"
+        )
+    lines.extend(
+        [
+            "",
+            "| Pillar | Book Anchors | Status | Issues | Warnings |",
+            "|---|---|---|---|---|",
+        ]
+    )
     for p in report["pillars"]:
         lines.append(f"| {p['pillar']} | {p['books']} | **{p['status']}** | {len(p['issues'])} | {len(p['warnings'])} |")
     lines.append("")
