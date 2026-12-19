@@ -50,48 +50,46 @@ void fragment() {
 	float out_rough = 0.85;
 	float out_spec = 0.25;
 
-	// 1. Dynamic Snow Accumulation on upward-facing roofs, bridge steps, lantern caps & ground verges!
+	// 1. Dynamic Snow Accumulation on upward-facing roofs, bridge steps, lantern caps & ground verges
+	//    with high-frequency stone/tile crevice retention so micro-relief & warm walkways never wash out!
 	if (weather_snow > 0.01) {
-		// Elevate coverage slightly on elevated roofs/caps (y > 0.6) vs warm foot-trodden street center (z near 0)
-		float roof_bias = smoothstep(0.35, 1.6, v_world_pos.y) * 0.24;
-		float road_melt = (1.0 - smoothstep(0.6, 2.2, abs(v_world_pos.z))) * (1.0 - smoothstep(0.1, 0.45, v_world_pos.y)) * 0.22;
-		float threshold = mix(1.05, 0.46, weather_snow) - roof_bias + road_melt;
-		float snow_val = ny + (n - 0.5) * 0.34;
-		float snow_mask = smoothstep(threshold, threshold + 0.16, snow_val) * smoothstep(0.42, 0.64, ny);
-		// Subtle cool-indigo thickness rim right along the melted edge of the snow blanket
-		float rim_mask = smoothstep(threshold - 0.07, threshold, snow_val) * (1.0 - snow_mask) * smoothstep(0.42, 0.64, ny);
+		float roof_bias = smoothstep(0.35, 1.6, v_world_pos.y) * 0.20;
+		float road_melt = (1.0 - smoothstep(0.55, 2.0, abs(v_world_pos.z))) * (1.0 - smoothstep(0.1, 0.45, v_world_pos.y)) * 0.28;
+		float crevice = s_noise(v_world_pos.xz * 7.2 + vec2(9.4, 2.1));
+		float threshold = mix(1.06, 0.50, weather_snow) - roof_bias + road_melt;
+		float snow_val = ny + (n - 0.5) * 0.38 + (crevice - 0.5) * 0.14;
+		float snow_mask = smoothstep(threshold, threshold + 0.18, snow_val) * smoothstep(0.46, 0.68, ny);
+		float rim_mask = smoothstep(threshold - 0.06, threshold, snow_val) * (1.0 - snow_mask) * smoothstep(0.46, 0.68, ny);
 
-		vec3 snow_col = mix(vec3(0.52, 0.62, 0.78), vec3(0.76, 0.84, 0.94), 0.35 + 0.65 * n_micro);
-		vec3 rim_col = vec3(0.22, 0.32, 0.48);
-		float s_alpha = clamp(snow_mask * 0.62 * weather_snow + rim_mask * 0.28 * weather_snow, 0.0, 0.66);
+		vec3 snow_col = mix(vec3(0.56, 0.66, 0.80), vec3(0.84, 0.90, 0.97), 0.30 + 0.70 * n_micro);
+		vec3 rim_col = vec3(0.24, 0.34, 0.50);
+		float s_alpha = clamp(snow_mask * 0.50 * weather_snow + rim_mask * 0.22 * weather_snow, 0.0, 0.52);
 		out_albedo = mix(rim_col, snow_col, snow_mask / max(snow_mask + rim_mask, 0.001));
-		// Subtle moonlit frost glint without blowing out roof tile & cobblestone micro-relief!
-		float sparkle = pow(n_micro, 7.0) * snow_mask * weather_snow * 0.26;
-		out_emission += vec3(0.56, 0.70, 0.88) * (snow_mask * 0.03 * weather_snow + sparkle);
+		float sparkle = pow(n_micro * crevice, 4.5) * snow_mask * weather_snow * 0.28;
+		out_emission += vec3(0.58, 0.72, 0.90) * (snow_mask * 0.025 * weather_snow + sparkle);
 		out_alpha = max(out_alpha, s_alpha);
-		out_rough = 0.84;
+		out_rough = 0.86;
 	}
 
-	// 2. Rain Wetness: damp surface darkening + reflective rain puddle patches + Fresnel glare!
+	// 2. Rain Wetness: realistic porous wet-stone darkening + damp specular sheen alongside puddles!
 	if (weather_wet > 0.01 && weather_snow < 0.35) {
-		float flat_mask = smoothstep(0.72, 0.92, ny);
-		float puddle = smoothstep(0.56, 0.76, n_macro + 0.18 * sin(v_world_pos.x * 1.3 + v_world_pos.z * 0.9)) * flat_mask;
-		float ripple_glint = 0.5 + 0.5 * sin(v_world_pos.x * 9.0 + TIME * 4.2 + n_micro * 6.0);
-		float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+		float flat_mask = smoothstep(0.68, 0.92, ny);
+		float damp_patch = smoothstep(0.42, 0.74, n_macro + 0.16 * sin(v_world_pos.x * 1.2 + v_world_pos.z * 0.9)) * flat_mask;
+		float ripple_glint = 0.5 + 0.5 * sin(v_world_pos.x * 8.5 + TIME * 3.8 + n_micro * 6.0);
+		float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.8);
 
-		float wet_darken = flat_mask * 0.22 * weather_wet;
-		float sheen = (puddle * (0.28 + 0.22 * ripple_glint) + flat_mask * fresnel * 0.22) * weather_wet;
+		float wet_darken = flat_mask * 0.30 * weather_wet;
+		float sheen = (damp_patch * (0.26 + 0.18 * ripple_glint) + flat_mask * fresnel * 0.24) * weather_wet;
 
-		vec3 wet_col = mix(vec3(0.03, 0.05, 0.09), vec3(0.30, 0.40, 0.54), clamp(sheen * 1.6, 0.0, 1.0));
-		float w_alpha = clamp(wet_darken + sheen * 0.55, 0.0, 0.44);
+		vec3 wet_col = mix(vec3(0.02, 0.035, 0.065), vec3(0.22, 0.32, 0.46), clamp(sheen * 1.45, 0.0, 1.0));
+		float w_alpha = clamp(wet_darken + sheen * 0.42, 0.0, 0.52);
 		if (w_alpha > out_alpha) {
 			out_albedo = wet_col;
 			out_alpha = w_alpha;
-			out_rough = 0.26;
-			out_spec = 0.82;
+			out_rough = 0.24;
+			out_spec = 0.80;
 		}
-		// Warm ambient puddle bounce + cool sky sheen
-		out_emission += vec3(0.42, 0.54, 0.72) * puddle * fresnel * weather_wet * 0.18;
+		out_emission += vec3(0.34, 0.46, 0.64) * damp_patch * fresnel * weather_wet * 0.16;
 	}
 
 	// 3. Storm Lightning Specular Glaze across all wet upward roofs & stones!

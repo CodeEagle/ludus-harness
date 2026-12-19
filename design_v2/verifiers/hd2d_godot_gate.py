@@ -1188,6 +1188,29 @@ def audit_hd2d_godot_project(
             "ground ripples / crystalline snow (`scale_amount_curve`); upgrade `hd2d_vfx_particle.gdshader` & `HD2DParticleVFXKit` (HD2D-WEATHER-PARTICLES-01)."
         )
 
+    # 29. HD2D-WEATHER-INTERACTION-01 (v8.8 — Bidirectional Weather ↔ Ground Puddle & Character Physical Coupling):
+    #     When an HD-2D project combines a dynamic weather controller with animated actors, verify weather couples to
+    #     BOTH environment ground water (`hd2d_rain_puddle.gdshader` / `add_puddle_zone`) AND character physical state
+    #     (`hd2d_actor_weather.gdshader` / `snow_frost` + `is_position_sheltered` shelter drying & wet clothes).
+    has_weather_ground_puddles = (not has_dynamic_weather_system) or bool(
+        any(p.name == "hd2d_rain_puddle.gdshader" for p in godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+        or re.search(r"\badd_puddle_zone\b", all_gd_clean)
+    )
+    has_weather_character_coupling = (not (has_dynamic_weather_system and has_animated_actors)) or bool(
+        (
+            any(p.name == "hd2d_actor_weather.gdshader" for p in godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+            or re.search(r"\bsnow_frost\b", all_shaders_txt)
+        )
+        and re.search(r"\bis_position_sheltered\b", all_gd_clean)
+    )
+    if has_dynamic_weather_system and has_animated_actors and (
+        not has_weather_ground_puddles or not has_weather_character_coupling
+    ):
+        warnings.append(
+            "HD2D_WEATHER_WORLD_CHAR_UNCOUPLED: dynamic weather is detached from ground puddles or character physical state "
+            "(wire `hd2d_rain_puddle.gdshader` + `add_puddle_zone` AND `hd2d_actor_weather.gdshader` + `is_position_sheltered` per HD2D-WEATHER-INTERACTION-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1255,6 +1278,8 @@ def audit_hd2d_godot_project(
         "mobile_touch_dev_clutter": mobile_touch_dev_clutter,
         "has_dynamic_weather_system": has_dynamic_weather_system,
         "has_weather_particle_craft": has_weather_particle_craft,
+        "has_weather_ground_puddles": has_weather_ground_puddles,
+        "has_weather_character_coupling": has_weather_character_coupling,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

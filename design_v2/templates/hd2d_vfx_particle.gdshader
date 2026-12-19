@@ -130,15 +130,13 @@ void fragment() {
 		mask = clamp(outer_ring + inner_ring, 0.0, 1.0);
 		core = smoothstep(0.06, 0.0, abs(r - 0.78));
 	} else {
-		// Delicate 6-Pointed Crystalline Snowflake SDF (hexagonal star arms + soft icy core!)
+		// Natural Soft-Faceted HD-2D Snow Grain SDF (organic frost crystal core without oversized asterisk spikes!)
 		float ang = atan(p.y, p.x);
-		float star6 = abs(cos(ang * 3.0));
-		float arm = pow(star6, 5.0) * smoothstep(0.98, 0.12, r);
-		float branch = pow(abs(cos(ang * 3.0 + 0.5236)), 7.0) * smoothstep(0.68, 0.15, r) * 0.55;
-		float center_hex = smoothstep(0.46, 0.06, r) * 0.78;
-		float halo = smoothstep(0.95, 0.10, r) * 0.22;
-		mask = clamp(max(max(arm, branch), center_hex) + halo, 0.0, 1.0);
-		core = smoothstep(0.32, 0.0, r) + arm * 0.55;
+		float facet = 0.78 + 0.12 * cos(ang * 6.0);
+		float soft_grain = smoothstep(facet, facet * 0.16, r);
+		float frost_halo = smoothstep(1.0, 0.18, r) * 0.24;
+		mask = clamp(soft_grain * soft_grain + frost_halo, 0.0, 1.0);
+		core = smoothstep(0.46, 0.0, r) * 0.75;
 	}
 
 	vec4 base_c = tint_color * COLOR;

@@ -992,6 +992,46 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_WEATHER_SYSTEM_STATIC" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_WEATHER_PARTICLE_CRAFT_MISSING" in w for w in good["warnings"]))
 
+    def test_v88_weather_world_and_character_interaction_gate(self) -> None:
+        """Verifies HD2D-WEATHER-INTERACTION-01 catches uncoupled weather-on-actor projects and passes with puddles + actor wetness/shelter."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "actor.gd").write_text(
+                "extends Node3D\nvar s := AnimatedSprite3D.new()\n",
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "weather.gd").write_text(
+                "class_name HD2DWeatherController\nextends Node3D\nfunc trigger_lightning_strike(): pass\nfunc get_wind_sway(t: float) -> float: return sin(t)\nfunc setup(): var c := Curve.new(); var p := CPUParticles3D.new(); p.scale_amount_curve = c\n",
+                encoding="utf-8",
+            )
+            (gp / "shaders").mkdir(parents=True, exist_ok=True)
+            (gp / "shaders" / "hd2d_vfx_particle.gdshader").write_text(
+                "shader_type spatial;\nuniform float slant_rad = 0.0;\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_weather_ground_puddles"])
+            self.assertFalse(bad["has_weather_character_coupling"])
+            self.assertTrue(any("HD2D_WEATHER_WORLD_CHAR_UNCOUPLED" in w for w in bad["warnings"]))
+
+            (gp / "shaders" / "hd2d_rain_puddle.gdshader").write_text(
+                "shader_type spatial;\nuniform float puddle_amount = 0.8;\n",
+                encoding="utf-8",
+            )
+            (gp / "shaders" / "hd2d_actor_weather.gdshader").write_text(
+                "shader_type spatial;\nuniform float wetness = 0.0;\nuniform float snow_frost = 0.0;\n",
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "weather.gd").write_text(
+                "class_name HD2DWeatherController\nextends Node3D\nfunc trigger_lightning_strike(): pass\nfunc get_wind_sway(t: float) -> float: return sin(t)\nfunc add_puddle_zone(_p, _s): pass\nfunc is_position_sheltered(_p) -> bool: return false\nfunc setup(): var c := Curve.new(); var p := CPUParticles3D.new(); p.scale_amount_curve = c\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_weather_ground_puddles"])
+            self.assertTrue(good["has_weather_character_coupling"])
+            self.assertFalse(any("HD2D_WEATHER_WORLD_CHAR_UNCOUPLED" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
