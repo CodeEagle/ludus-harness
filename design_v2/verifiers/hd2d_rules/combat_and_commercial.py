@@ -728,6 +728,62 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(`HD2DMiniMapRadar` + `get_minimap_markers` + `get_world_bounds`) (HD2D-MINIMAP-RADAR-01)."
         )
 
+    # 60. HD2D-STORY-CG-LORE-GALLERY-01 (v8.25 — Per-Chapter Illustrated Story CGs & Codex Lore Gallery)
+    assets_dir = ctx.godot_dir / "assets"
+    cg_png_files = (
+        [p for p in assets_dir.rglob("cg_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    has_illustrated_story_cg_and_lore_gallery = (
+        len(cg_png_files) >= 4
+        and bool(re.search(r"\b(get_chapter_cg_path|chapter_cg_path|cg_path)\b", ctx.all_gd_clean))
+        and bool(
+            re.search(
+                r"\b(CHAPTER_CG_CAPTIONS|get_chapter_cg_caption|cg_gallery|HERO_DOSSIERS|BESTIARY_ENTRIES|get_hero_dossier)\b",
+                ctx.all_gd_clean,
+            )
+        )
+    )
+    if chapter_count >= 5 and has_story_arc and not has_illustrated_story_cg_and_lore_gallery:
+        ctx.warnings.append(
+            "HD2D_STORY_CG_LORE_GALLERY_MISSING: multi-chapter story JRPG lacks per-chapter illustrated story CG panels "
+            "(`assets/**/cg_*.png` >= 4 + `get_chapter_cg_path`) paired with a codex lore / CG gallery "
+            "(`CHAPTER_CG_CAPTIONS` / `get_chapter_cg_caption` / `HERO_DOSSIERS` / `BESTIARY_ENTRIES`) (HD2D-STORY-CG-LORE-GALLERY-01)."
+        )
+
+    # 61. HD2D-REGIONAL-BGM-OVERLORDS-01 (v8.25 — Per-Region BGM Moods & Endgame Sovereign Overlord Floors)
+    regional_bgm_files = [p for p in audio_asset_files if "region" in p.name.lower()]
+    has_regional_bgm_and_endgame_overlords = (
+        len(regional_bgm_files) >= 3
+        and bool(re.search(r"\bregion_[a-z0-9_]+\b", ctx.all_gd_clean))
+        and bool(re.search(r"\b(is_overlord|ABYSSAL_OVERLORD_IDS|get_all_abyssal_overlords|overlord)\b", ctx.all_gd_clean))
+    )
+    if has_adaptive_bgm and has_interactive_world_map_and_continent and chapter_count >= 5 and not has_regional_bgm_and_endgame_overlords:
+        ctx.warnings.append(
+            "HD2D_REGIONAL_BGM_OVERLORDS_MISSING: connected-continent JRPG lacks per-macro-region BGM moods "
+            "(`assets/audio/*region*.wav` >= 3 + `region_*` mood keys) or endgame sovereign overlord floors "
+            "(`is_overlord` / `ABYSSAL_OVERLORD_IDS`) (HD2D-REGIONAL-BGM-OVERLORDS-01)."
+        )
+
+    # 62. HD2D-WEAPON-ARSENAL-MANIFEST-01 (v8.25 — Per-Hero/Per-Equip 3D Weapon Model Manifest)
+    models_dir = ctx.godot_dir / "assets" / "models"
+    weapon_glb_files = (
+        [p for p in models_dir.rglob("wpn_*.glb") if p.is_file()] if models_dir.is_dir() else []
+    )
+    has_weapon_glb_arsenal_manifest = len(weapon_glb_files) >= 4 and bool(
+        re.search(
+            r"\b(resolve_weapon_path|HERO_TO_WEAPON_ID|EQUIP_TO_WEAPON_ID|WeaponArsenalManifest)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    if has_weapon_and_projectile_vfx and chapter_count >= 5 and not has_weapon_glb_arsenal_manifest:
+        ctx.warnings.append(
+            "HD2D_WEAPON_ARSENAL_MANIFEST_MISSING: 3D weapon-swing JRPG lacks a bespoke weapon `.glb` arsenal "
+            "(`assets/models/wpn_*.glb` >= 4) with a hero/equipment lookup manifest (`resolve_weapon_path`) "
+            "(HD2D-WEAPON-ARSENAL-MANIFEST-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -779,5 +835,8 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_rpg_item_icons_and_boss_phase2_morph": has_rpg_item_icons_and_boss_phase2_morph,
             "has_interactive_world_map_and_continent": has_interactive_world_map_and_continent,
             "has_live_exploration_minimap_radar": has_live_exploration_minimap_radar,
+            "has_illustrated_story_cg_and_lore_gallery": has_illustrated_story_cg_and_lore_gallery,
+            "has_regional_bgm_and_endgame_overlords": has_regional_bgm_and_endgame_overlords,
+            "has_weapon_glb_arsenal_manifest": has_weapon_glb_arsenal_manifest,
         }
     )

@@ -1858,6 +1858,96 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_WORLD_MAP_CONTINENT_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_MINIMAP_RADAR_MISSING" in w for w in good["warnings"]))
 
+    def test_v825_story_cg_lore_gallery_regional_bgm_and_weapon_arsenal(self) -> None:
+        """Verifies v8.25 Rules 60-62: HD2D-STORY-CG-LORE-GALLERY-01, HD2D-REGIONAL-BGM-OVERLORDS-01 and HD2D-WEAPON-ARSENAL-MANIFEST-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bad_root = tmp_dir / "bad_v825"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "story_plain.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "var boost_level := 0\n"
+                "var shield := 4\n"
+                "var revealed_weaknesses := []\n"
+                "func opening_prologue(): pass\n"
+                "func ending_epilogue(): pass\n"
+                "func spawn_damage_num():\n"
+                "\tvar _l := Label3D.new()\n"
+                "\tvar _p := CPUParticles3D.new()\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_illustrated_story_cg_and_lore_gallery"])
+            self.assertFalse(bad["has_weapon_glb_arsenal_manifest"])
+            self.assertFalse(bad["has_regional_bgm_and_endgame_overlords"])
+            self.assertTrue(any("HD2D_STORY_CG_LORE_GALLERY_MISSING" in w for w in bad["warnings"]))
+
+            # Add 4 chapter CG PNGs + cg path wiring -> Rule 60 passes
+            cg_dir = gp_bad / "assets" / "textures" / "cg"
+            cg_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (60, 90, 120, 255)).save(cg_dir / f"cg_ch{idx:02d}_demo.png")
+            (gp_bad / "scripts" / "cg_wiring.gd").write_text(
+                "extends Node\n"
+                "const CHAPTER_CG_CAPTIONS := {}\n"
+                "func get_chapter_cg_path(idx: int) -> String:\n"
+                '\treturn "res://assets/textures/cg/cg_ch%02d_demo.png" % idx\n',
+                encoding="utf-8",
+            )
+            mid = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(mid["has_illustrated_story_cg_and_lore_gallery"])
+            self.assertFalse(any("HD2D_STORY_CG_LORE_GALLERY_MISSING" in w for w in mid["warnings"]))
+
+            # Weapon arsenal: 3D weapon swing VFX + shader present but no wpn_*.glb manifest -> Rule 61 warns
+            (gp_bad / "shaders").mkdir(parents=True, exist_ok=True)
+            (gp_bad / "shaders" / "vfx_energy_beam.gdshader").write_text(
+                "shader_type spatial;\nuniform float beam_mode = 0.0;\n", encoding="utf-8"
+            )
+            (gp_bad / "scripts" / "swing.gd").write_text(
+                "extends Node3D\n"
+                "var wkit := HD2DWeaponVisualKit.new()\n"
+                "func _hit(t: Vector3):\n"
+                "\twkit.spawn_melee_weapon_swing(t)\n"
+                "\tspawn_traveling_projectile_vfx(Vector3.ZERO, t)\n"
+                "func spawn_traveling_projectile_vfx(_a: Vector3, _b: Vector3) -> void: pass\n",
+                encoding="utf-8",
+            )
+            warn61 = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(warn61["has_weapon_glb_arsenal_manifest"])
+            self.assertTrue(any("HD2D_WEAPON_ARSENAL_MANIFEST_MISSING" in w for w in warn61["warnings"]))
+
+            # Add 4 wpn_*.glb + manifest lookup -> Rule 61 passes
+            models_dir = gp_bad / "assets" / "models"
+            models_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                (models_dir / f"wpn_demo_{idx}.glb").write_bytes(b"glTF")
+            (gp_bad / "scripts" / "weapon_manifest.gd").write_text(
+                "class_name WeaponArsenalManifest\n"
+                "extends RefCounted\n"
+                "const HERO_TO_WEAPON_ID := {}\n"
+                "static func resolve_weapon_path(_id: String) -> String: return ''\n",
+                encoding="utf-8",
+            )
+            audio_dir = gp_bad / "assets" / "audio"
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 4):
+                (audio_dir / f"bgm_region_demo_{idx}.wav").write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+            (gp_bad / "scripts" / "regional_bgm.gd").write_text(
+                "extends Node\n"
+                "const ABYSSAL_OVERLORD_IDS: Array[String] = ['lord_a']\n"
+                "func set_mood_for(region_id: String) -> String: return 'region_' + region_id\n"
+                "func region_demo_mood() -> String: return 'region_demo'\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_regional_bgm_and_endgame_overlords"])
+            self.assertTrue(good["has_illustrated_story_cg_and_lore_gallery"])
+            self.assertTrue(good["has_weapon_glb_arsenal_manifest"])
+            self.assertFalse(any("HD2D_STORY_CG_LORE_GALLERY_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_WEAPON_ARSENAL_MANIFEST_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
