@@ -900,6 +900,32 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-BOSS-AWAKENING-REMATCH-01)."
         )
 
+    # 67. HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01 (v8.30 — Antique Curio Appraisal & Tea-Ceremony Spirit Resonance)
+    tea_icon_files = [p for p in icon_png_files if "tea" in p.name.lower()]
+    curio_icon_files = [
+        p for p in icon_png_files if ("curio" in p.name.lower() or "mask" in p.name.lower())
+    ]
+    has_curio_appraisal = len(curio_icon_files) >= 4 and bool(
+        re.search(r"\b(APPRAISABLE_CURIO_CATALOG|appraise_curio|appraised_curios)\b", ctx.all_gd_clean)
+    )
+    has_tea_ceremony = len(tea_icon_files) >= 4 and bool(
+        re.search(r"\b(TEA_CEREMONY_CATALOG|steep_tea_ceremony)\b", ctx.all_gd_clean)
+        and re.search(r"\bactive_tea_resonance\b", ctx.all_gd_clean)
+    )
+    has_curio_appraisal_and_tea_ceremony_system = has_curio_appraisal and has_tea_ceremony
+    if (
+        has_boss_awakening_cutin_and_rematch_mirror
+        and has_bond_cgs_and_fishing_alchemy_loop
+        and chapter_count >= 5
+        and not has_curio_appraisal_and_tea_ceremony_system
+    ):
+        ctx.warnings.append(
+            "HD2D_CURIO_APPRAISAL_OR_TEA_CEREMONY_MISSING: scholar-anthology JRPG lacks antique curio appraisal "
+            "(`APPRAISABLE_CURIO_CATALOG`/`appraise_curio` + `icon_curio_*`/`icon_mask_*` >= 4) or tea-ceremony "
+            "spirit resonance buffs (`TEA_CEREMONY_CATALOG`/`steep_tea_ceremony` + `active_tea_resonance` + `icon_tea_*` >= 4) "
+            "(HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -958,5 +984,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_achievement_seals_and_named_dual_techs": has_achievement_seals_and_named_dual_techs,
             "has_bond_cgs_and_fishing_alchemy_loop": has_bond_cgs_and_fishing_alchemy_loop,
             "has_boss_awakening_cutin_and_rematch_mirror": has_boss_awakening_cutin_and_rematch_mirror,
+            "has_curio_appraisal_and_tea_ceremony_system": has_curio_appraisal_and_tea_ceremony_system,
         }
     )
