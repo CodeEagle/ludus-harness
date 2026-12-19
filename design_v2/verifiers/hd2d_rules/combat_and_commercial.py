@@ -700,6 +700,34 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-ICONS-BOSS-P2-01)."
         )
 
+    # 58. HD2D-WORLD-MAP-ATLAS-01 (v8.24 — Interactive Painted World Map & Connected 3D Continent Atlas)
+    has_world_atlas_graph = bool(
+        re.search(r"\b(WorldAtlasRegistry|WORLD_NODES|WORLD_ROUTES)\b", ctx.all_gd_clean)
+        and re.search(r"\b(discover_world_node|get_world_node_status|activate_world_shrine)\b", ctx.all_gd_clean)
+    )
+    has_continent_and_overlay = bool(
+        re.search(r"\b(GrandWorldContinentScene|grand_world|world_map_overlay|world_map)\b", ctx.all_gd_clean, re.IGNORECASE)
+    )
+    has_interactive_world_map_and_continent = has_world_atlas_graph and has_continent_and_overlay
+    if chapter_count >= 5 and has_roaming_and_chest_loop and not has_interactive_world_map_and_continent:
+        ctx.warnings.append(
+            "HD2D_WORLD_MAP_CONTINENT_MISSING: multi-chapter JRPG lacks an interactive painted continent world map "
+            "& connected 3D overworld node/route atlas (`WORLD_NODES`/`WORLD_ROUTES` + `discover_world_node` + `grand_world`/`world_map`) "
+            "(HD2D-WORLD-MAP-ATLAS-01)."
+        )
+
+    # 59. HD2D-MINIMAP-RADAR-01 (v8.24 — Live Exploration Corner Mini-Map & Compass Radar)
+    has_live_exploration_minimap_radar = bool(
+        re.search(r"\b(HD2DMiniMapRadar|minimap_radar)\b", ctx.all_gd_clean)
+        and re.search(r"\bget_minimap_markers\b", ctx.all_gd_clean)
+        and re.search(r"\bget_world_bounds\b", ctx.all_gd_clean)
+    )
+    if has_interactive_world_map_and_continent and not has_live_exploration_minimap_radar:
+        ctx.warnings.append(
+            "HD2D_MINIMAP_RADAR_MISSING: connected continent JRPG lacks a live exploration corner mini-map & compass radar "
+            "(`HD2DMiniMapRadar` + `get_minimap_markers` + `get_world_bounds`) (HD2D-MINIMAP-RADAR-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -749,5 +777,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_tactical_rpg_stat_and_command_depth": has_tactical_rpg_stat_and_command_depth,
             "has_prebaked_audio_treasury_and_jukebox": has_prebaked_audio_treasury_and_jukebox,
             "has_rpg_item_icons_and_boss_phase2_morph": has_rpg_item_icons_and_boss_phase2_morph,
+            "has_interactive_world_map_and_continent": has_interactive_world_map_and_continent,
+            "has_live_exploration_minimap_radar": has_live_exploration_minimap_radar,
         }
     )

@@ -1,6 +1,6 @@
 """Unified CLI and packaging entrypoint for LUDUS-HARNESS."""
 from __future__ import annotations
 
-__version__ = "8.23.0"
+__version__ = "8.24.0"
 
 __all__ = ["__version__"]

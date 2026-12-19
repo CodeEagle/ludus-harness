@@ -1808,6 +1808,56 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_AUDIO_TREASURY_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_ICONS_OR_BOSS_P2_MISSING" in w for w in good["warnings"]))
 
+    def test_v824_world_map_continent_and_minimap_radar(self) -> None:
+        """Verifies v8.24 Rules 58-59: HD2D-WORLD-MAP-ATLAS-01 (interactive continent & world map) and HD2D-MINIMAP-RADAR-01 (live corner minimap)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bad_root = tmp_dir / "bad_v824"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "campaign_flat.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "var opened_chests := {}\n"
+                "func get_roaming_pack(_c: String) -> Dictionary: return {}\n"
+                "func claim_chest_loot(_id: String) -> Dictionary: return {}\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_interactive_world_map_and_continent"])
+            self.assertFalse(bad["has_live_exploration_minimap_radar"])
+            self.assertTrue(any("HD2D_WORLD_MAP_CONTINENT_MISSING" in w for w in bad["warnings"]))
+
+            # Add WorldAtlasRegistry + GrandWorldContinentScene without minimap -> Rule 58 passes, Rule 59 warns
+            (gp_bad / "scripts" / "world_atlas.gd").write_text(
+                "class_name WorldAtlasRegistry\n"
+                "extends RefCounted\n"
+                "const WORLD_NODES := []\n"
+                "const WORLD_ROUTES := []\n"
+                "func discover_world_node(_id: String) -> void: pass\n"
+                "var _scene := 'grand_world'\n",
+                encoding="utf-8",
+            )
+            mid = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(mid["has_interactive_world_map_and_continent"])
+            self.assertFalse(mid["has_live_exploration_minimap_radar"])
+            self.assertFalse(any("HD2D_WORLD_MAP_CONTINENT_MISSING" in w for w in mid["warnings"]))
+            self.assertTrue(any("HD2D_MINIMAP_RADAR_MISSING" in w for w in mid["warnings"]))
+
+            # Add HD2DMiniMapRadar + get_minimap_markers + get_world_bounds -> both Rules 58 & 59 pass
+            (gp_bad / "scripts" / "minimap_radar.gd").write_text(
+                "class_name HD2DMiniMapRadar\n"
+                "extends Control\n"
+                "func get_minimap_markers() -> Array: return []\n"
+                "func get_world_bounds() -> Rect2: return Rect2(-44, -32, 88, 64)\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_interactive_world_map_and_continent"])
+            self.assertTrue(good["has_live_exploration_minimap_radar"])
+            self.assertFalse(any("HD2D_WORLD_MAP_CONTINENT_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_MINIMAP_RADAR_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
