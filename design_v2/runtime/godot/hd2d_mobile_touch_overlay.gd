@@ -1,28 +1,20 @@
 class_name HD2DMobileTouchOverlay
 extends CanvasLayer
-## LUDUS-HARNESS v7.2 — Universal HD-2D Mobile / Touch Control Overlay (`HD2D-MOBILE-TOUCH-01`)
-## Floating 8-direction analog thumbstick + gilded tactile action cluster for iOS Safari / Android
-## Chrome / Steam Deck touch / narrow mobile viewports. Auto-activates on touch devices, auto-hides
-## during title/cutscene/dialogue/battle modals, and uses real Input.action_press / parse_input_event
-## so overworld CharacterBody3D locomotion and interaction work identically to keyboard/gamepad.
+## LUDUS-HARNESS v8.4 — Universal Responsive HD-2D Mobile / Touch Control Overlay (`HD2D-MOBILE-TOUCH-01`)
+## Floating 8-direction analog thumbstick + clean commercial 2-button thumb cluster (Interact + Menu/Save).
+## Zero dev quick-jump clutter, auto-hides during dialogues/title/cutscenes/battles, safe-area aware across
+## iOS/Android portrait & landscape viewports.
 
 signal interact_pressed
 signal party_pressed
 signal pause_pressed
-signal quick_slot_1_pressed
-signal quick_slot_2_pressed
 
-@export var show_desktop_toggle_chip: bool = false
-@export var quick_slot_1_zh: String = "地图"
-@export var quick_slot_1_en: String = "MAP"
-@export var quick_slot_2_zh: String = "战斗"
-@export var quick_slot_2_en: String = "FIGHT"
-
-const STICK_OUTER_RADIUS: float = 72.0
-const STICK_INNER_RADIUS: float = 28.0
+const STICK_OUTER_RADIUS: float = 68.0
+const STICK_INNER_RADIUS: float = 26.0
 const STICK_DEADZONE: float = 0.16
 
 var _overworld_enabled: bool = false
+var _dialogue_open: bool = false
 var _capture_hidden: bool = false
 var _touch_active_mode: bool = false
 var _manual_toggle_override: int = 0  # 0 = auto, 1 = force on, -1 = force off
@@ -34,10 +26,7 @@ var _stick_pad: _VirtualThumbstickPad = null
 var _toggle_btn := Button.new()
 
 var _btn_interact := Button.new()
-var _btn_party := Button.new()
 var _btn_pause := Button.new()
-var _btn_road := Button.new()
-var _btn_battle := Button.new()
 
 var _active_dirs := {"move_left": false, "move_right": false, "move_up": false, "move_down": false}
 var _is_zh: bool = true
@@ -61,71 +50,51 @@ func _ready() -> void:
 	_stick_pad = _VirtualThumbstickPad.new()
 	_stick_pad.name = "VirtualThumbstickPad"
 	_stick_pad.anchor_left = 0.0
-	_stick_pad.anchor_right = 0.44
-	_stick_pad.anchor_top = 0.44
+	_stick_pad.anchor_right = 0.45
+	_stick_pad.anchor_top = 0.46
 	_stick_pad.anchor_bottom = 1.0
 	_stick_pad.mouse_filter = Control.MOUSE_FILTER_PASS
 	_stick_pad.stick_vector_changed.connect(_on_stick_vector_changed)
 	_overworld_group.add_child(_stick_pad)
 
-	# Bottom-Right Tactile Action Cluster (generous >= 64px hit targets for thumb ergonomics!)
+	# Bottom-Right Clean 2-Button Commercial Thumb Cluster (Interact + Menu/Save)
 	_action_anchor = Control.new()
 	_action_anchor.name = "RightActionCluster"
 	_action_anchor.anchor_left = 1.0
 	_action_anchor.anchor_right = 1.0
 	_action_anchor.anchor_top = 1.0
 	_action_anchor.anchor_bottom = 1.0
-	_action_anchor.offset_left = -300
-	_action_anchor.offset_right = -24
-	_action_anchor.offset_top = -258
+	_action_anchor.offset_left = -210
+	_action_anchor.offset_right = -20
+	_action_anchor.offset_top = -206
 	_action_anchor.offset_bottom = -28
 	_action_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overworld_group.add_child(_action_anchor)
 
-	# Primary circular gold-rimmed Interact / E button (88x88 -> 92x92 on portrait)
-	_style_touch_button(_btn_interact, Color(0.95, 0.76, 0.34, 0.96), Color(0.18, 0.12, 0.07, 0.84), 46, 24)
-	_btn_interact.position = Vector2(182, 128)
-	_btn_interact.size = Vector2(88, 88)
+	# Primary circular gold-rimmed Interact / E button
+	_style_touch_button(_btn_interact, Color(0.98, 0.80, 0.38, 0.96), Color(0.18, 0.12, 0.06, 0.86), 48, 22)
+	_btn_interact.size = Vector2(92, 92)
+	_btn_interact.position = Vector2(94, 82)
 	_btn_interact.pressed.connect(_trigger_interact)
 	_action_anchor.add_child(_btn_interact)
 
-	# Secondary Party button (68x68 -> 72x72 on portrait)
-	_style_touch_button(_btn_party, Color(0.76, 0.84, 0.92, 0.90), Color(0.08, 0.11, 0.16, 0.82), 36, 18)
-	_btn_party.position = Vector2(96, 146)
-	_btn_party.size = Vector2(68, 68)
-	_btn_party.pressed.connect(func(): party_pressed.emit())
-	_action_anchor.add_child(_btn_party)
-
-	# Pause / Menu button (64x64 -> 68x68 on portrait)
-	_style_touch_button(_btn_pause, Color(0.76, 0.84, 0.92, 0.86), Color(0.08, 0.11, 0.16, 0.80), 34, 17)
-	_btn_pause.position = Vector2(196, 46)
-	_btn_pause.size = Vector2(64, 64)
+	# Secondary clean Menu/Save button cleanly above-left of Interact
+	_style_touch_button(_btn_pause, Color(0.76, 0.84, 0.94, 0.88), Color(0.07, 0.10, 0.16, 0.82), 34, 16)
+	_btn_pause.size = Vector2(66, 66)
+	_btn_pause.position = Vector2(18, 24)
 	_btn_pause.pressed.connect(func(): pause_pressed.emit())
 	_action_anchor.add_child(_btn_pause)
 
-	# Compact Quick-Action pills (configurable labels for mobile playtesting)
-	_style_touch_button(_btn_road, Color(0.46, 0.86, 0.74, 0.88), Color(0.06, 0.12, 0.14, 0.78), 16, 15)
-	_btn_road.position = Vector2(18, 162)
-	_btn_road.size = Vector2(68, 46)
-	_btn_road.pressed.connect(func(): quick_slot_1_pressed.emit())
-	_action_anchor.add_child(_btn_road)
-
-	_style_touch_button(_btn_battle, Color(0.94, 0.44, 0.36, 0.90), Color(0.16, 0.07, 0.08, 0.80), 16, 15)
-	_btn_battle.position = Vector2(106, 72)
-	_btn_battle.size = Vector2(74, 46)
-	_btn_battle.pressed.connect(func(): quick_slot_2_pressed.emit())
-	_action_anchor.add_child(_btn_battle)
-
-	# Subtle top-center toggle chip so desktop users can also test touch UI on demand
-	_style_touch_button(_toggle_btn, Color(0.84, 0.70, 0.42, 0.82), Color(0.06, 0.08, 0.13, 0.72), 14, 14)
+	# Subtle top-center toggle chip ONLY shown on wide desktop screens for optional touch preview
+	_style_touch_button(_toggle_btn, Color(0.84, 0.70, 0.42, 0.78), Color(0.06, 0.08, 0.13, 0.68), 14, 13)
 	_toggle_btn.anchor_left = 0.5
 	_toggle_btn.anchor_right = 0.5
 	_toggle_btn.anchor_top = 0.0
 	_toggle_btn.anchor_bottom = 0.0
-	_toggle_btn.offset_left = -56
-	_toggle_btn.offset_right = 56
+	_toggle_btn.offset_left = -52
+	_toggle_btn.offset_right = 52
 	_toggle_btn.offset_top = 14
-	_toggle_btn.offset_bottom = 44
+	_toggle_btn.offset_bottom = 42
 	_toggle_btn.pressed.connect(_on_toggle_pressed)
 	_root.add_child(_toggle_btn)
 
@@ -138,15 +107,24 @@ func _ready() -> void:
 	_update_visibility()
 
 
-func _is_small_mobile_screen() -> bool:
-	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
-		return true
+func is_touch_active() -> bool:
+	return _touch_active_mode
+
+
+func is_compact_mobile_viewport() -> bool:
 	var vp := get_viewport()
 	if vp != null:
 		var sz := vp.get_visible_rect().size
-		if sz.x < 1024.0 or sz.y < 760.0 or sz.x < sz.y:
+		if sz.x < 980.0 or sz.y < 640.0 or sz.x < sz.y:
 			return true
-	return false
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs and bool(gs.get("is_mobile_web")):
+		return true
+	return _touch_active_mode
+
+
+func _is_small_mobile_screen() -> bool:
+	return is_compact_mobile_viewport()
 
 
 func _update_responsive_layout() -> void:
@@ -156,59 +134,46 @@ func _update_responsive_layout() -> void:
 	var sz := vp.get_visible_rect().size
 	var vp_w: float = sz.x
 	var vp_h: float = sz.y
-	var is_portrait := vp_w < vp_h or vp_w < 960.0
+	var is_portrait := vp_w < vp_h
 
 	if is_portrait:
-		# Portrait phone (~760x1650 logical): generous 42px bottom margin above iOS home bar,
-		# joystick cleanly in left 45%, action cluster cleanly in right 46% with ZERO overlap!
+		# Portrait phone (~584x1264 logical): generous safe-area margin above iOS home bar,
+		# clean separation between bottom-left thumbstick and bottom-right 2-button cluster.
 		_stick_pad.anchor_left = 0.0
-		_stick_pad.anchor_right = 0.45
-		_stick_pad.anchor_top = 0.56
+		_stick_pad.anchor_right = 0.48
+		_stick_pad.anchor_top = 0.58
 		_stick_pad.anchor_bottom = 1.0
-		_stick_pad.set_pad_metrics(76.0, 30.0, 108.0, 118.0)
+		_stick_pad.set_pad_metrics(66.0, 26.0, 96.0, 118.0)
 
-		var cluster_w := minf(312.0, vp_w * 0.46)
-		_action_anchor.offset_left = -(cluster_w + 16.0)
-		_action_anchor.offset_right = -16.0
-		_action_anchor.offset_top = -270.0
-		_action_anchor.offset_bottom = -42.0
+		_action_anchor.offset_left = -196.0
+		_action_anchor.offset_right = -18.0
+		_action_anchor.offset_top = -224.0
+		_action_anchor.offset_bottom = -44.0
 
-		var dx := cluster_w - 312.0
 		_btn_interact.size = Vector2(92, 92)
-		_btn_interact.position = Vector2(214.0 + dx, 130.0)
-		_btn_party.size = Vector2(72, 72)
-		_btn_party.position = Vector2(126.0 + dx, 150.0)
-		_btn_pause.size = Vector2(68, 68)
-		_btn_pause.position = Vector2(226.0 + dx, 44.0)
-		_btn_battle.size = Vector2(74, 48)
-		_btn_battle.position = Vector2(128.0 + dx, 76.0)
-		_btn_road.size = Vector2(74, 48)
-		_btn_road.position = Vector2(maxf(0.0, 36.0 + dx), 166.0)
+		_btn_interact.position = Vector2(82, 82)
+		_btn_pause.size = Vector2(64, 64)
+		_btn_pause.position = Vector2(10, 22)
 	else:
 		# Landscape phone / Desktop touch mode
 		_stick_pad.anchor_left = 0.0
-		_stick_pad.anchor_right = 0.44
-		_stick_pad.anchor_top = 0.44
+		_stick_pad.anchor_right = 0.42
+		_stick_pad.anchor_top = 0.46
 		_stick_pad.anchor_bottom = 1.0
-		var bot_in := 114.0 if vp_h < 760.0 else 126.0
-		_stick_pad.set_pad_metrics(STICK_OUTER_RADIUS, STICK_INNER_RADIUS, 126.0, bot_in)
+		var bot_in := 98.0 if vp_h < 760.0 else 118.0
+		var l_in := 110.0 if vp_h < 760.0 else 124.0
+		_stick_pad.set_pad_metrics(64.0 if vp_h < 760.0 else STICK_OUTER_RADIUS, STICK_INNER_RADIUS, l_in, bot_in)
 
-		var bot_margin := -32.0 if vp_h < 760.0 else -28.0
-		_action_anchor.offset_left = -300.0
+		var bot_margin := -24.0 if vp_h < 760.0 else -28.0
+		_action_anchor.offset_left = -204.0
 		_action_anchor.offset_right = -24.0
-		_action_anchor.offset_top = bot_margin - 230.0
+		_action_anchor.offset_top = bot_margin - 180.0
 		_action_anchor.offset_bottom = bot_margin
 
 		_btn_interact.size = Vector2(88, 88)
-		_btn_interact.position = Vector2(182, 128)
-		_btn_party.size = Vector2(68, 68)
-		_btn_party.position = Vector2(96, 146)
-		_btn_pause.size = Vector2(64, 64)
-		_btn_pause.position = Vector2(196, 46)
-		_btn_road.size = Vector2(68, 46)
-		_btn_road.position = Vector2(18, 162)
-		_btn_battle.size = Vector2(74, 46)
-		_btn_battle.position = Vector2(106, 72)
+		_btn_interact.position = Vector2(88, 84)
+		_btn_pause.size = Vector2(62, 62)
+		_btn_pause.position = Vector2(16, 28)
 
 	_update_visibility()
 
@@ -246,6 +211,15 @@ func set_overworld_active(active: bool) -> void:
 	_update_visibility()
 
 
+func set_dialogue_open(is_open: bool) -> void:
+	_dialogue_open = is_open
+	if is_open:
+		_release_all_directions()
+		if is_instance_valid(_stick_pad):
+			_stick_pad.reset_stick()
+	_update_visibility()
+
+
 func set_locale_zh(is_zh: bool) -> void:
 	_is_zh = is_zh
 	_refresh_labels()
@@ -255,20 +229,9 @@ func is_touch_controls_visible() -> bool:
 	return _overworld_group.visible
 
 
-func set_quick_slot_labels(slot1_zh: String, slot1_en: String, slot2_zh: String, slot2_en: String) -> void:
-	quick_slot_1_zh = slot1_zh
-	quick_slot_1_en = slot1_en
-	quick_slot_2_zh = slot2_zh
-	quick_slot_2_en = slot2_en
-	_refresh_labels()
-
-
 func _refresh_labels() -> void:
 	_btn_interact.text = "交互" if _is_zh else "ACT"
-	_btn_party.text = "队伍" if _is_zh else "PARTY"
-	_btn_pause.text = "菜单" if _is_zh else "MENU"
-	_btn_road.text = quick_slot_1_zh if _is_zh else quick_slot_1_en
-	_btn_battle.text = quick_slot_2_zh if _is_zh else quick_slot_2_en
+	_btn_pause.text = "行囊" if _is_zh else "MENU"
 	if _touch_active_mode:
 		_toggle_btn.text = "触控: 开" if _is_zh else "Touch: ON"
 	else:
@@ -292,15 +255,14 @@ func _update_visibility() -> void:
 		_root.visible = false
 		return
 	_root.visible = true
-	var show_controls := _overworld_enabled and _touch_active_mode
+	var show_controls := _overworld_enabled and _touch_active_mode and not _dialogue_open
 	_overworld_group.visible = show_controls
-	var hide_toggle_mobile := _is_small_mobile_screen() and _touch_active_mode and _manual_toggle_override == 0
-	var allow_toggle := show_desktop_toggle_chip or _touch_active_mode
-	_toggle_btn.visible = _overworld_enabled and allow_toggle and not hide_toggle_mobile
+	var vp := get_viewport()
+	var is_wide_desktop := vp != null and vp.get_visible_rect().size.x >= 1120.0 and not _is_small_mobile_screen()
+	_toggle_btn.visible = _overworld_enabled and not _dialogue_open and is_wide_desktop
 
 
 func _input(event: InputEvent) -> void:
-	# Auto-enable touch HUD immediately upon first real screen touch!
 	if event is InputEventScreenTouch and _manual_toggle_override == 0 and not _touch_active_mode:
 		_touch_active_mode = true
 		_refresh_labels()
@@ -315,7 +277,7 @@ func _notification(what: int) -> void:
 
 
 func _on_stick_vector_changed(vec: Vector2) -> void:
-	if not _overworld_enabled or not _touch_active_mode:
+	if not _overworld_enabled or not _touch_active_mode or _dialogue_open:
 		_release_all_directions()
 		return
 	_set_dir_action("move_left", maxf(0.0, -vec.x))
@@ -380,12 +342,12 @@ class _VirtualThumbstickPad extends Control:
 
 	var outer_radius: float = STICK_OUTER_RADIUS
 	var inner_radius: float = STICK_INNER_RADIUS
-	var left_inset: float = 126.0
-	var bottom_inset: float = 126.0
+	var left_inset: float = 112.0
+	var bottom_inset: float = 112.0
 
 	var _touch_index: int = -1
 	var _mouse_dragging: bool = false
-	var _base_center: Vector2 = Vector2(126.0, 126.0)
+	var _base_center: Vector2 = Vector2(112.0, 112.0)
 	var _knob_offset: Vector2 = Vector2.ZERO
 	var _is_pressed: bool = false
 
@@ -402,7 +364,7 @@ class _VirtualThumbstickPad extends Control:
 
 	func _update_rest_center() -> void:
 		if not _is_pressed:
-			var min_r := outer_radius + 18.0
+			var min_r := outer_radius + 16.0
 			_base_center = Vector2(maxf(min_r, left_inset), maxf(min_r, size.y - bottom_inset))
 			queue_redraw()
 
@@ -454,7 +416,7 @@ class _VirtualThumbstickPad extends Control:
 				accept_event()
 
 	func _clamp_base(pos: Vector2) -> Vector2:
-		var m := outer_radius + 16.0
+		var m := outer_radius + 14.0
 		var px: float = pos.x
 		var py: float = pos.y
 		return Vector2(
@@ -471,23 +433,22 @@ class _VirtualThumbstickPad extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var ring_alpha := 0.88 if _is_pressed else 0.56
-		var bg_col := Color(0.06, 0.09, 0.14, 0.54 if _is_pressed else 0.34)
-		var gold_col := Color(0.92, 0.74, 0.36, ring_alpha)
+		var ring_alpha := 0.88 if _is_pressed else 0.54
+		var bg_col := Color(0.05, 0.08, 0.14, 0.50 if _is_pressed else 0.30)
+		var gold_col := Color(0.94, 0.76, 0.38, ring_alpha)
 		var nub_col := Color(0.98, 0.86, 0.52, 0.92 if _is_pressed else 0.68)
 
 		draw_circle(_base_center, outer_radius, bg_col)
 		draw_arc(_base_center, outer_radius, 0.0, TAU, 48, gold_col, 2.5, true)
-		draw_arc(_base_center, outer_radius * 0.58, 0.0, TAU, 36, Color(0.86, 0.72, 0.42, ring_alpha * 0.35), 1.2, true)
+		draw_arc(_base_center, outer_radius * 0.56, 0.0, TAU, 36, Color(0.86, 0.72, 0.42, ring_alpha * 0.35), 1.2, true)
 
-		# 8-direction cardinal + diagonal compass notches
 		for i in range(8):
 			var ang := float(i) * (TAU / 8.0)
 			var dir := Vector2(cos(ang), sin(ang))
-			var inner_r := outer_radius - (10.0 if i % 2 == 0 else 6.0)
+			var inner_r := outer_radius - (9.0 if i % 2 == 0 else 5.0)
 			draw_line(_base_center + dir * inner_r, _base_center + dir * (outer_radius - 2.0), gold_col, 2.0, true)
 
 		var knob_pos := _base_center + _knob_offset
 		draw_circle(knob_pos, inner_radius, Color(0.14, 0.16, 0.22, 0.90))
 		draw_arc(knob_pos, inner_radius, 0.0, TAU, 32, nub_col, 3.0, true)
-		draw_circle(knob_pos, 8.0, nub_col)
+		draw_circle(knob_pos, 7.0, nub_col)

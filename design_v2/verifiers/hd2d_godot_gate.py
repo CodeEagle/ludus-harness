@@ -1247,20 +1247,34 @@ def audit_hd2d_godot_project(
             "(`hd2d_riverbed_caustics.gdshader`); render crystal-clear translucent water over a sculpted riverbed (HD2D-DAYNIGHT-WATER-REFLECTION-01)."
         )
 
-    # 31. HD2D-ROOF-NO-SCALE-POP-01 (v8.10 — Ban Jarring Cartoon Roof Scale-Shrink / Inflate Pop Animations):
-    #     Tweening a roof node's `scale` to ~0.01 when approaching a building porch looks cartoonish and breaks immersion;
-    #     keep exterior roofs 100% stationary and rely on `hd2d_occluded_silhouette.gdshader` for foreground occlusion.
+    # 31. HD2D-ROOF-CUTAWAY-01 (v8.10–v8.11 — Ban Jarring Roof Scale-Shrink & Require Opaque Shader Cutaway):
+    #     Tweening or clamping a roof node's `scale` to ~0.01 breaks immersion like a cartoon balloon;
+    #     instead, outdoor diorama buildings with `.glb` landmarks must use an opaque-pass spatial shader
+    #     cutaway (`hd2d_roof_cutaway.gdshader` + `HD2DRoofCutawayController` / `cutaway_amount`).
     roof_scale_shrink_files: List[str] = []
-    roof_scale_re = re.compile(r"""tween_property\s*\([^,\n]*roof[^,\n]*,\s*["']scale["']""", re.IGNORECASE)
+    roof_scale_re = re.compile(
+        r"""(?:tween_property\s*\([^,\n]*roof[^,\n]*,\s*["']scale["']|\b\w*roof\w*\.scale\s*=\s*Vector3)""",
+        re.IGNORECASE,
+    )
     for gd_path, gd_src in gd_files:
         clean_src = _strip_gd_comments(gd_src)
         if roof_scale_re.search(clean_src):
             roof_scale_shrink_files.append(gd_path.name)
     if roof_scale_shrink_files:
         (issues if (enforce_strict or enforce_commercial) else warnings).append(
-            "HD2D_ROOF_SCALE_SHRINK_BANNED: detected jarring roof scale-shrink/inflate tween ("
+            "HD2D_ROOF_SCALE_SHRINK_BANNED: detected jarring roof scale-shrink/inflate animation ("
             + ", ".join(roof_scale_shrink_files[:4])
-            + "); keep exterior roofs stationary and use 2-pass occluded silhouette rim (`hd2d_occluded_silhouette.gdshader`) instead (HD2D-ROOF-NO-SCALE-POP-01)."
+            + "); never scale roof meshes — use stationary opaque-pass radial cutaway shader (`hd2d_roof_cutaway.gdshader` + `HD2DRoofCutawayController`) (HD2D-ROOF-CUTAWAY-01)."
+        )
+
+    has_roof_cutaway_shader = (not (glb_count >= 2 and has_move_input)) or bool(
+        any(p.name == "hd2d_roof_cutaway.gdshader" for p in godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+        or (re.search(r"\bHD2DRoofCutawayController\b", all_gd_clean) and re.search(r"\bcutaway_amount\b", all_shaders_txt))
+    )
+    if glb_count >= 2 and has_move_input and not has_roof_cutaway_shader:
+        warnings.append(
+            "HD2D_ROOF_CUTAWAY_MISSING: outdoor diorama exploration with `.glb` buildings lacks an architectural roof cutaway shader "
+            "(`hd2d_roof_cutaway.gdshader` + `HD2DRoofCutawayController` with hysteresis AABB & IGN radial wipe per HD2D-ROOF-CUTAWAY-01)."
         )
 
     return {
@@ -1336,6 +1350,7 @@ def audit_hd2d_godot_project(
         "has_planar_puddle_reflection": has_planar_puddle_reflection,
         "has_translucent_clear_water": has_translucent_clear_water,
         "roof_scale_shrink_files": roof_scale_shrink_files,
+        "has_roof_cutaway_shader": has_roof_cutaway_shader,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

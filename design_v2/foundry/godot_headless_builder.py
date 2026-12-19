@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""
+LUDUS-HARNESS v8.11 — Universal Zero-Editor Godot 4.x Headless Importer & WebGL2 PCK v4 Builder
+(`foundry/godot_headless_builder.py`)
+
+Eliminates Godot Editor `--import` / `--export-release` hangs (e.g. macOS FUSE/SMB mounted-volume stalls
+or headless CI containers without EditorFileSystem) by building 100% native Godot 4.x imported binaries
+and standalone WebGL2 `dist/web/` bundles using pure Python + Godot Runtime (`--headless --script`):
+
+  1. `.godot/global_script_class_cache.cfg`: scans `class_name` / `extends` across `scripts/**/*.gd`.
+  2. `.png` -> `.godot/imported/<name>.png-<md5>.ctex` (`GST2` v1 lossless PNG mipmap chain for 3D env
+     textures; single crisp mip for 2D `sprites/`, `portraits/`, `ui/`) + `.png.import` compliant with
+     `HD2D-TEX-AA-01` (`mipmaps/generate=true`, `compress/normal_map=1`, `roughness/mode=2`).
+  3. `.glb` -> `.godot/imported/<name>.glb-<md5>.scn` + `.glb.import` via Godot Runtime `GLTFDocument`
+     (auto-building `-col` and `-colonly` `StaticBody3D` trimesh colliders identical to Godot Editor).
+  4. `.ttf`/`.ttc`/`.otf` -> `.godot/imported/<name>-<md5>.res` (`FontFile`) + `.import`.
+  5. Optional `--export-web <dist_web_dir>`: unpacks Godot 4.x `web_nothreads_release.zip`, writes PCK v4
+     `index.pck`, fills `$GODOT_CONFIG` with exact `fileSizes`, and patches mobile DPR cap + touch CSS.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from PIL import Image
+
+# Godot 4 GST2 CompressedTexture2D format bits & Image::Format enums
+FORMAT_BIT_HAS_MIPMAPS = 1 << 23
+DATA_FORMAT_PNG = 1
+IMG_FORMAT_RGB8 = 4
+IMG_FORMAT_RGBA8 = 5
+
+RUNTIME_IMPORT_GDSCRIPT = r'''extends SceneTree
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var manifest_path := ""
+	if args.size() > 0:
+		manifest_path = args[0]
+	if manifest_path.is_empty() or not FileAccess.file_exists(manifest_path):
+		push_error("LUDUS_IMPORT: missing manifest json")
+		quit(2)
+		return
+
+	var raw := FileAccess.get_file_as_string(manifest_path)
+	var data = JSON.parse_string(raw)
+	if typeof(data) != TYPE_DICTIONARY:
+		push_error("LUDUS_IMPORT: invalid manifest json")
+		quit(2)
+		return
+
+	var glb_list: Array = data.get("glbs", [])
+	for item in glb_list:
+		var abs_in: String = String(item["abs_in"])
+		var res_out: String = String(item["res_out"])
+		var gltf := GLTFDocument.new()
+		var st := GLTFState.new()
+		var err := gltf.append_from_file(abs_in, st)
+		if err != OK:
+			push_error("LUDUS_IMPORT GLB failed (%d): %s" % [err, abs_in])
+			quit(3)
+			return
+		var root := gltf.generate_scene(st)
+		if root == null:
+			push_error("LUDUS_IMPORT GLB null scene: %s" % abs_in)
+			quit(3)
+			return
+		_process_col_suffixes(root)
+		_assign_owners(root, root)
+		var ps := PackedScene.new()
+		var perr := ps.pack(root)
+		if perr != OK:
+			push_error("LUDUS_IMPORT pack failed (%d): %s" % [perr, res_out])
+			quit(3)
+			return
+		var serr := ResourceSaver.save(ps, res_out, ResourceSaver.FLAG_COMPRESS)
+		root.free()
+		if serr != OK:
+			push_error("LUDUS_IMPORT save scn failed (%d): %s" % [serr, res_out])
+			quit(3)
+			return
+
+	var font_list: Array = data.get("fonts", [])
+	for fitem in font_list:
+		var abs_f: String = String(fitem["abs_in"])
+		var res_f: String = String(fitem["res_out"])
+		var ff := FontFile.new()
+		var ferr := ff.load_dynamic_font(abs_f)
+		if ferr != OK:
+			push_error("LUDUS_IMPORT FontFile failed (%d): %s" % [ferr, abs_f])
+			quit(4)
+			return
+		var fserr := ResourceSaver.save(ff, res_f, ResourceSaver.FLAG_COMPRESS)
+		if fserr != OK:
+			push_error("LUDUS_IMPORT save font failed (%d): %s" % [fserr, res_f])
+			quit(4)
+			return
+
+	print("LUDUS_RUNTIME_IMPORT_OK glbs=%d fonts=%d" % [glb_list.size(), font_list.size()])
+	quit(0)
+
+
+func _process_col_suffixes(node: Node) -> void:
+	var children := node.get_children()
+	for ch in children:
+		_process_col_suffixes(ch)
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.name.ends_with("-colonly"):
+			mi.create_trimesh_collision()
+			var parent := mi.get_parent()
+			if parent != null:
+				for sub in mi.get_children():
+					if sub is StaticBody3D:
+						var sb := sub as StaticBody3D
+						sb.name = mi.name.replace("-colonly", "_colbody")
+						mi.remove_child(sb)
+						parent.add_child(sb)
+						sb.transform = mi.transform
+			mi.get_parent().remove_child(mi)
+			mi.free()
+		elif mi.name.ends_with("-col"):
+			mi.create_trimesh_collision()
+
+
+func _assign_owners(node: Node, owner_root: Node) -> void:
+	for ch in node.get_children():
+		ch.owner = owner_root
+		_assign_owners(ch, owner_root)
+'''
+
+
+def _res_md5(rel_posix: str) -> str:
+    return hashlib.md5(f"res://{rel_posix}".encode("utf-8")).hexdigest()
+
+
+def _is_env_3d_png(rel_posix: str) -> bool:
+    parts = Path(rel_posix).parts
+    if any(p in ("sprites", "portraits", "ui") for p in parts):
+        return False
+    return len(parts) >= 2 and parts[0] == "assets" and parts[1] in ("textures", "models")
+
+
+def compile_png_to_ctex(src_png: Path, out_ctex: Path, generate_mipmaps: bool) -> Tuple[int, int, int]:
+    """Writes a Godot 4.x `GST2` v1 CompressedTexture2D (DATA_FORMAT_PNG) with optional full mip chain."""
+    im = Image.open(src_png)
+    has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+    im = im.convert("RGBA" if has_alpha else "RGB")
+    w, h = im.size
+    img_fmt = IMG_FORMAT_RGBA8 if has_alpha else IMG_FORMAT_RGB8
+
+    levels: List[Image.Image] = [im]
+    if generate_mipmaps:
+        cw, ch = w, h
+        cur = im
+        while cw > 1 or ch > 1:
+            cw = max(1, cw // 2)
+            ch = max(1, ch // 2)
+            cur = cur.resize((cw, ch), Image.Resampling.LANCZOS)
+            levels.append(cur)
+
+    df = FORMAT_BIT_HAS_MIPMAPS if (generate_mipmaps and len(levels) > 1) else 0
+    mip_count = len(levels) - 1  # Godot stores additional mipmaps beyond level 0
+
+    buf = bytearray()
+    # 52-byte GST2 header matching Godot 4.x CompressedTexture2D::_load_data
+    buf.extend(
+        struct.pack(
+            "<4sIIIIIIIIIHHII",
+            b"GST2",
+            1,          # version
+            w,          # width
+            h,          # height
+            df,         # flags
+            0xFFFFFFFF, # mipmap_limit
+            0, 0, 0,    # reserved[3]
+            DATA_FORMAT_PNG,
+            w,          # mip0 width (uint16)
+            h,          # mip0 height (uint16)
+            mip_count,
+            img_fmt,
+        )
+    )
+    for lvl in levels:
+        bio = io.BytesIO()
+        lvl.save(bio, format="PNG", optimize=False)
+        payload = b"PNG " + bio.getvalue()
+        buf.extend(struct.pack("<I", len(payload)))
+        buf.extend(payload)
+
+    out_ctex.parent.mkdir(parents=True, exist_ok=True)
+    out_ctex.write_bytes(buf)
+    return w, h, len(levels)
+
+
+def generate_global_script_class_cache(godot_dir: Path) -> int:
+    """Builds `.godot/global_script_class_cache.cfg` by scanning `class_name` in all `.gd` files."""
+    entries: List[Dict[str, str]] = []
+    cn_re = re.compile(r"^\s*class_name\s+(\w+)", re.M)
+    ex_re = re.compile(r"^\s*extends\s+(\w+)", re.M)
+    for gd in sorted(godot_dir.rglob("*.gd")):
+        if ".godot" in gd.parts:
+            continue
+        txt = gd.read_text(encoding="utf-8", errors="ignore")
+        cm = cn_re.search(txt)
+        if not cm:
+            continue
+        em = ex_re.search(txt)
+        base = em.group(1) if em else "RefCounted"
+        rel = gd.relative_to(godot_dir).as_posix()
+        entries.append({"base": base, "class": cm.group(1), "path": f"res://{rel}"})
+
+    entries.sort(key=lambda e: e["class"])
+    blocks = []
+    for e in entries:
+        blocks.append(
+            '{\n'
+            f'"base": &"{e["base"]}",\n'
+            f'"class": &"{e["class"]}",\n'
+            '"icon": "",\n'
+            '"is_abstract": false,\n'
+            '"is_tool": false,\n'
+            '"language": &"GDScript",\n'
+            f'"path": "{e["path"]}"\n'
+            '}'
+        )
+    cfg_path = godot_dir / ".godot" / "global_script_class_cache.cfg"
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text("list=[" + ", ".join(blocks) + "]\n", encoding="utf-8")
+    return len(entries)
+
+
+def build_headless_imports(godot_dir: Path, godot_bin: str = "/opt/homebrew/bin/godot") -> Dict[str, int]:
+    """Generates `.godot/global_script_class_cache.cfg`, `.ctex`, `.scn`, `.res`, and `.import` files."""
+    godot_dir = godot_dir.resolve()
+    imported_dir = godot_dir / ".godot" / "imported"
+    imported_dir.mkdir(parents=True, exist_ok=True)
+
+    class_count = generate_global_script_class_cache(godot_dir)
+
+    png_count = 0
+    for png in sorted(godot_dir.rglob("*.png")):
+        if ".godot" in png.parts:
+            continue
+        rel = png.relative_to(godot_dir).as_posix()
+        h = _res_md5(rel)
+        is_3d = _is_env_3d_png(rel)
+        ctex_name = f"{png.name}-{h}.ctex"
+        ctex_path = imported_dir / ctex_name
+        compile_png_to_ctex(png, ctex_path, generate_mipmaps=is_3d)
+
+        norm_mode = 1 if (is_3d and png.name.endswith("_normal.png")) else 0
+        rough_mode = 2 if (is_3d and png.name.endswith("_roughness.png")) else 0
+        rough_src = ""
+        if rough_mode == 2:
+            norm_peer = png.with_name(png.name.replace("_roughness.png", "_normal.png"))
+            if norm_peer.exists():
+                rough_src = f"res://{norm_peer.relative_to(godot_dir).as_posix()}"
+
+        imp_txt = (
+            "[remap]\n\n"
+            'importer="texture"\n'
+            'type="CompressedTexture2D"\n'
+            f'path="res://.godot/imported/{ctex_name}"\n'
+            'metadata={\n"vram_texture": false\n}\n\n'
+            "[deps]\n\n"
+            f'source_file="res://{rel}"\n'
+            f'dest_files=["res://.godot/imported/{ctex_name}"]\n\n'
+            "[params]\n\n"
+            "compress/mode=0\n"
+            f"compress/normal_map={norm_mode}\n"
+            f"mipmaps/generate={'true' if is_3d else 'false'}\n"
+            f"roughness/mode={rough_mode}\n"
+            f'roughness/src_normal="{rough_src}"\n'
+        )
+        png.with_name(png.name + ".import").write_text(imp_txt, encoding="utf-8")
+        png_count += 1
+
+    glbs = []
+    for glb in sorted(godot_dir.rglob("*.glb")):
+        if ".godot" in glb.parts:
+            continue
+        rel = glb.relative_to(godot_dir).as_posix()
+        h = _res_md5(rel)
+        scn_name = f"{glb.name}-{h}.scn"
+        glbs.append({"rel": rel, "abs_in": str(glb), "res_out": f"res://.godot/imported/{scn_name}", "scn_name": scn_name})
+
+    fonts = []
+    for ext in ("*.ttf", "*.ttc", "*.otf"):
+        for fnt in sorted(godot_dir.rglob(ext)):
+            if ".godot" in fnt.parts:
+                continue
+            rel = fnt.relative_to(godot_dir).as_posix()
+            h = _res_md5(rel)
+            res_name = f"{fnt.name}-{h}.res"
+            fonts.append({"rel": rel, "abs_in": str(fnt), "res_out": f"res://.godot/imported/{res_name}", "res_name": res_name})
+
+    if glbs or fonts:
+        script_path = godot_dir / ".godot" / "_ludus_headless_import.gd"
+        manifest_path = godot_dir / ".godot" / "_ludus_headless_manifest.json"
+        script_path.write_text(RUNTIME_IMPORT_GDSCRIPT, encoding="utf-8")
+        manifest_path.write_text(json.dumps({"glbs": glbs, "fonts": fonts}, indent=2), encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [godot_bin, "--headless", "--path", str(godot_dir), "--script", str(script_path), "--", str(manifest_path)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError(f"Runtime import failed (rc={proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
+        finally:
+            script_path.unlink(missing_ok=True)
+            manifest_path.unlink(missing_ok=True)
+
+        for item in glbs:
+            rel = item["rel"]
+            scn_name = item["scn_name"]
+            imp_txt = (
+                "[remap]\n\n"
+                'importer="scene"\n'
+                "importer_version=1\n"
+                'type="PackedScene"\n'
+                f'path="res://.godot/imported/{scn_name}"\n\n'
+                "[deps]\n\n"
+                f'source_file="res://{rel}"\n'
+                f'dest_files=["res://.godot/imported/{scn_name}"]\n\n'
+                "[params]\n\n"
+                "nodes/use_name_suffixes=true\n"
+            )
+            (godot_dir / (rel + ".import")).write_text(imp_txt, encoding="utf-8")
+
+        for fitem in fonts:
+            rel = fitem["rel"]
+            res_name = fitem["res_name"]
+            imp_txt = (
+                "[remap]\n\n"
+                'importer="font_data_dynamic"\n'
+                'type="FontFile"\n'
+                f'path="res://.godot/imported/{res_name}"\n\n'
+                "[deps]\n\n"
+                f'source_file="res://{rel}"\n'
+                f'dest_files=["res://.godot/imported/{res_name}"]\n\n'
+                "[params]\n\n"
+                "compress=true\n"
+            )
+            (godot_dir / (rel + ".import")).write_text(imp_txt, encoding="utf-8")
+
+    return {"classes": class_count, "pngs": png_count, "glbs": len(glbs), "fonts": len(fonts)}
+
+
+def _align(val: int, boundary: int = 16) -> int:
+    rem = val % boundary
+    return val if rem == 0 else val + (boundary - rem)
+
+
+def _find_web_template_zip(explicit: Optional[Path] = None) -> Path:
+    if explicit is not None and explicit.is_file():
+        return explicit
+    candidates = [
+        Path.home() / "Library" / "Application Support" / "Godot" / "export_templates" / "4.8.stable" / "web_nothreads_release.zip",
+        Path.home() / ".local" / "share" / "godot" / "export_templates" / "4.8.stable" / "web_nothreads_release.zip",
+    ]
+    for base in (
+        Path.home() / "Library" / "Application Support" / "Godot" / "export_templates",
+        Path.home() / ".local" / "share" / "godot" / "export_templates",
+    ):
+        if base.is_dir():
+            for z in sorted(base.glob("4.*/web_nothreads_release.zip"), reverse=True):
+                candidates.append(z)
+    for c in candidates:
+        if c.is_file():
+            return c
+    raise FileNotFoundError("Godot 4.x web_nothreads_release.zip export template not found.")
+
+
+def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, int] = (4, 8, 0)) -> Tuple[int, int]:
+    """Packs a Godot 4.x PCK v4 (`flags=2, file_base=112`) from a headless-imported project directory."""
+    godot_dir = godot_dir.resolve()
+    files: Dict[str, bytes] = {}
+
+    proj_cfg = godot_dir / "project.godot"
+    if not proj_cfg.is_file():
+        raise FileNotFoundError(proj_cfg)
+    files["project.godot"] = proj_cfg.read_bytes()
+
+    gcache = godot_dir / ".godot" / "global_script_class_cache.cfg"
+    if gcache.is_file():
+        files[".godot/global_script_class_cache.cfg"] = gcache.read_bytes()
+
+    imported_dir = godot_dir / ".godot" / "imported"
+    if imported_dir.is_dir():
+        for p in sorted(imported_dir.rglob("*")):
+            if p.is_file():
+                files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
+
+    include_exts = {".gd", ".gdshader", ".tscn", ".tres", ".import", ".json", ".cfg", ".wav", ".ogg"}
+    for p in sorted(godot_dir.rglob("*")):
+        if not p.is_file() or ".godot" in p.parts:
+            continue
+        if p.name == "export_presets.cfg":
+            continue
+        if p.suffix.lower() in include_exts:
+            files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
+
+    out = bytearray(112)
+    entries: List[Tuple[str, int, int, bytes]] = []
+    file_base = 112
+
+    for path in sorted(files.keys()):
+        data = files[path]
+        pad = _align(len(out), 16) - len(out)
+        if pad:
+            out.extend(b"\x00" * pad)
+        rel_ofs = len(out) - file_base
+        out.extend(data)
+        entries.append((path, rel_ofs, len(data), hashlib.md5(data).digest()))
+
+    pad = _align(len(out), 16) - len(out)
+    if pad:
+        out.extend(b"\x00" * pad)
+    dir_ofs = len(out)
+
+    out.extend(struct.pack("<I", len(entries)))
+    for path, rel_ofs, sz, md5_b in entries:
+        pb = path.encode("utf-8") + b"\x00"
+        ppad = (4 - (len(pb) % 4)) % 4
+        pb += b"\x00" * ppad
+        out.extend(struct.pack("<I", len(pb)))
+        out.extend(pb)
+        out.extend(struct.pack("<QQ16sI", rel_ofs, sz, md5_b, 0))
+
+    maj, min_v, patch = godot_version
+    struct.pack_into("<4sIIIIIQQ", out, 0, b"GDPC", 4, maj, min_v, patch, 2, file_base, dir_ofs)
+
+    out_pck.parent.mkdir(parents=True, exist_ok=True)
+    tmp_p = out_pck.with_suffix(".pck.tmp")
+    tmp_p.write_bytes(out)
+    os.replace(tmp_p, out_pck)
+    return len(entries), len(out)
+
+
+def export_web_build(
+    godot_dir: Path,
+    dist_web: Path,
+    title: Optional[str] = None,
+    template_zip: Optional[Path] = None,
+) -> Dict[str, int]:
+    """Exports a complete standalone WebGL2 `dist/web/` directory without invoking Godot Editor."""
+    dist_web = dist_web.resolve()
+    dist_web.mkdir(parents=True, exist_ok=True)
+
+    pck_path = dist_web / "index.pck"
+    entry_count, pck_size = pack_pck_v4(godot_dir, pck_path)
+
+    tzip = _find_web_template_zip(template_zip)
+    wasm_size = 0
+    html_raw = ""
+    with zipfile.ZipFile(tzip, "r") as zf:
+        for name in zf.namelist():
+            data = zf.read(name)
+            if name == "godot.html":
+                html_raw = data.decode("utf-8")
+            elif name == "godot.js":
+                (dist_web / "index.js").write_bytes(data)
+            elif name == "godot.wasm":
+                (dist_web / "index.wasm").write_bytes(data)
+                wasm_size = len(data)
+            elif name.startswith("godot."):
+                (dist_web / ("index." + name[len("godot."):])).write_bytes(data)
+
+    if not title:
+        proj_txt = (godot_dir / "project.godot").read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r'config/name\s*=\s*"([^"]+)"', proj_txt)
+        title = m.group(1) if m else godot_dir.parent.name
+
+    cfg = {
+        "args": [],
+        "canvasResizePolicy": 2,
+        "emscriptenPoolSize": 8,
+        "ensureCrossOriginIsolationHeaders": True,
+        "executable": "index",
+        "experimentalVK": False,
+        "fileSizes": {"index.pck": pck_size, "index.wasm": wasm_size},
+        "focusCanvas": True,
+        "gdextensionLibs": [],
+        "godotPoolSize": 4,
+    }
+    html = (
+        html_raw.replace("$GODOT_PROJECT_NAME", title)
+        .replace("$GODOT_HEAD_INCLUDE", "")
+        .replace("$GODOT_URL", "index.js")
+        .replace("$GODOT_CONFIG", json.dumps(cfg))
+    )
+    html_path = dist_web / "index.html"
+    html_path.write_text(html, encoding="utf-8")
+
+    # Apply LUDUS-HARNESS mobile DPR cap & touch-safe CSS patch
+    prep_dir = Path(__file__).resolve().parent
+    if str(prep_dir) not in sys.path:
+        sys.path.insert(0, str(prep_dir))
+    import godot_web_and_import_prep as prep
+
+    prep.patch_web_html(html_path)
+    return {"entries": entry_count, "pck_bytes": pck_size, "wasm_bytes": wasm_size}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v8.11 Zero-Editor Godot 4.x Headless Importer & WebGL2 Builder")
+    ap.add_argument("--godot-dir", type=Path, required=True, help="Path to godot_project/ directory")
+    ap.add_argument("--export-web", type=Path, default=None, help="Optional output directory for WebGL2 dist/web/")
+    ap.add_argument("--title", type=str, default=None, help="Optional HTML title override")
+    ap.add_argument("--godot-bin", type=str, default="/opt/homebrew/bin/godot", help="Godot 4.x CLI binary")
+    ap.add_argument("--template-zip", type=Path, default=None, help="Optional web_nothreads_release.zip path")
+    args = ap.parse_args()
+
+    imp_res = build_headless_imports(args.godot_dir, godot_bin=args.godot_bin)
+    print(f"HEADLESS_IMPORTS_OK: {json.dumps(imp_res)}")
+    if args.export_web is not None:
+        web_res = export_web_build(args.godot_dir, args.export_web, title=args.title, template_zip=args.template_zip)
+        print(f"WEB_EXPORT_OK: {json.dumps(web_res)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,368 +1,642 @@
 class_name HD2DAnimatedActor
-extends AnimatedSprite3D
-## Universal Godot 4.8 HD-2D 8-Direction AnimatedSprite3D Actor Component (LUDUS-HARNESS v6.8)
-## Features:
-## - Crisp nearest-neighbor shading, Fixed-Y billboarding, bottom-center ground anchoring (y = 0)
-## - True 8-directional locomotion (`s/sw/w/nw/n/ne/e/se`) via `update_locomotion(move_xz, is_moving)`
-## - Uniform world-height normalization (`target_world_height`) across WebGL2-packed atlases
-## - Automatic GPU Depth-Tested Behind-Wall Glowing Outline (`enable_occluded_silhouette()`),
-##   synced every frame to the live 8-direction animation frame behind ANY 3D wall/bridge/tree!
+extends Node3D
+## Living HD-2D Sprite3D actor with crisp NEAREST pixel filtering (HD2D-MAT-01a),
+## 8-direction locomotion (`walk_s..walk_se`), kinetic stride + wind lean, grounded contact shadow,
+## WebGL2-safe 2-pass occluded rim silhouette (`HD2D-OCCLUSION-RIM-01`), one-shot action auto-return,
+## hit-flash support, AND deep physical weather coupling (`HD2D-WEATHER-INTERACTION-01`):
+##   - Wet clothing optical darkening, wet specular rim & dripping hem water in rain/storm
+##   - Roof/eave shelter detection (`is_sheltered`) with gradual drying & warm shelter steam wisps
+##   - Puddle footstep splash droplets, puddle ripple wave coupling & wet-boot hem soaking
+##   - Snow accumulation caps on head/hat/shoulders, rhythmic cold breath vapor (`哈气`) & snow powder kicks
 
-const DIR8_NAMES: Array[String] = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
-const OCCLUDE_SHADER_PATH := "res://shaders/occluded_silhouette.gdshader"
+const OCCLUSION_RIM_SHADER := "res://shaders/hd2d_occluded_silhouette.gdshader"
+const ACTOR_WEATHER_SHADER := "res://shaders/hd2d_actor_weather.gdshader"
+const PARTICLE_SHADER := "res://shaders/hd2d_vfx_particle.gdshader"
 
-var _base_modulate: Color = Color.WHITE
-var _pending_oneshot_anim: StringName = &""
-var _hit_flash_tween: Tween = null
-var current_dir8: String = "s"
-var is_8way_capable: bool = false
+@export var footsteps_enabled: bool = true
+@export var occlusion_rim_enabled: bool = true
+@export var occlusion_rim_color: Color = Color(1.0, 0.86, 0.44, 0.96)
+@export var occlusion_fill_color: Color = Color(0.18, 0.34, 0.56, 0.36)
 
-# Automatic GPU behind-wall silhouette glow overlay (synced to live AtlasTexture frame)
-var _silhouette_mesh: MeshInstance3D = null
-var _silhouette_mat: ShaderMaterial = null
-var _silhouette_enabled: bool = false
-var _last_sil_tex_id: int = -1
-var _last_walk_frame: int = -1
-var _stride_tilt_deg: float = 0.0
+var sprite := AnimatedSprite3D.new()
+var occlusion_sprite := AnimatedSprite3D.new()
+var shadow_caster_sprite := AnimatedSprite3D.new()
+var shadow_mesh := MeshInstance3D.new()
+var dust_particles := CPUParticles3D.new()
+var splash_particles := CPUParticles3D.new()
+var wet_drip_particles := CPUParticles3D.new()
+var drying_steam_particles := CPUParticles3D.new()
+var breath_particles := CPUParticles3D.new()
+
+# Physical Weather State (coupled live to HD2DWeatherController)
+var wetness: float = 0.0
+var puddle_splash_wet: float = 0.0
+var snow_frost: float = 0.0
+var is_sheltered: bool = false
+
+var _occlusion_mat: ShaderMaterial = null
+var _actor_weather_mat: ShaderMaterial = null
+var _dust_mat: ShaderMaterial = null
+var _last_synced_anim: StringName = &""
+var _last_synced_frame: int = -1
+
+var _dir8: String = "s"
+var _is_moving: bool = false
+var _stride_phase: float = 0.0
+var _step_timer: float = 0.0
+var _breath_timer: float = 0.8
+var _weather_clock: float = 0.0
+var _weather_initialized: bool = false
+var _stride_lean_rad: float = 0.0
+var _visual_lean_rad: float = 0.0
+var _has_dir8_anims: bool = false
+var _base_pixel_size: float = 0.0115
+var _base_tint: Color = Color.WHITE
+
+var _action_seq: int = 0
+var _active_action_anim: StringName = &""
+var _action_return_to_idle: bool = false
+var _flash_tween: Tween = null
 
 
-func _init() -> void:
-	_apply_hd2d_defaults()
+func setup(frames_res_path: String, pixel_size: float = 0.0115, shadow_radius: float = 0.52, tint: Color = Color.WHITE) -> void:
+	_base_pixel_size = pixel_size
+	_base_tint = tint
+	var frames := ResourceLoader.load(frames_res_path) as SpriteFrames
+	if frames == null:
+		push_error("HD2DAnimatedActor: failed to load SpriteFrames: " + frames_res_path)
+		return
+
+	sprite.name = "ActorSprite3D"
+	sprite.sprite_frames = frames
+	sprite.pixel_size = pixel_size
+	sprite.centered = false
+	# HD2D-MAT-01a: crisp nearest-neighbor pixel silhouette on 2D Sprite3D characters!
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.shaded = true
+	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.modulate = tint
+
+	# Bottom-center anchor so feet sit flush on ground y=0.0
+	var base_offset := Vector2.ZERO
+	var anim_names := frames.get_animation_names()
+	if anim_names.size() > 0:
+		var tex := frames.get_frame_texture(anim_names[0], 0)
+		if tex != null:
+			var sz := tex.get_size()
+			base_offset = Vector2(-sz.x * 0.5, 0.0)
+			sprite.offset = base_offset
+
+	var occ_sh := ResourceLoader.load(OCCLUSION_RIM_SHADER) as Shader if occlusion_rim_enabled else null
+	var actor_w_sh := ResourceLoader.load(ACTOR_WEATHER_SHADER) as Shader
+	if actor_w_sh != null:
+		_actor_weather_mat = ShaderMaterial.new()
+		_actor_weather_mat.shader = actor_w_sh
+		_actor_weather_mat.render_priority = 2 if occ_sh != null else 0
+		_actor_weather_mat.set_shader_parameter("modulate_tint", tint)
+		_actor_weather_mat.set_shader_parameter("wetness", 0.0)
+		_actor_weather_mat.set_shader_parameter("puddle_splash_wet", 0.0)
+		_actor_weather_mat.set_shader_parameter("snow_frost", 0.0)
+		_actor_weather_mat.set_shader_parameter("lightning_flash", 0.0)
+		_actor_weather_mat.set_shader_parameter("lean_rad", 0.0)
+		sprite.material_override = _actor_weather_mat
+
+	if occ_sh != null:
+		# HD2D-OCCLUSION-RIM-01: 2-pass render_priority silhouette locked pixel-for-pixel with ActorSprite3D!
+		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		sprite.transparent = true
+		sprite.render_priority = 2
+		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+		_occlusion_mat = ShaderMaterial.new()
+		_occlusion_mat.shader = occ_sh
+		_occlusion_mat.render_priority = 1
+		_occlusion_mat.set_shader_parameter("rim_color", occlusion_rim_color)
+		_occlusion_mat.set_shader_parameter("fill_color", occlusion_fill_color)
+		_occlusion_mat.set_shader_parameter("outline_px", 2.0)
+		_occlusion_mat.set_shader_parameter("lean_rad", 0.0)
+
+		occlusion_sprite.name = "OccludedSilhouetteSprite3D"
+		occlusion_sprite.sprite_frames = frames
+		occlusion_sprite.pixel_size = pixel_size
+		occlusion_sprite.centered = false
+		occlusion_sprite.offset = base_offset
+		occlusion_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		occlusion_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		occlusion_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		occlusion_sprite.layers = 2
+		occlusion_sprite.material_override = _occlusion_mat
+		if occlusion_sprite.get_parent() != self:
+			add_child(occlusion_sprite)
+
+		shadow_caster_sprite.name = "ActorShadowCaster3D"
+		shadow_caster_sprite.sprite_frames = frames
+		shadow_caster_sprite.pixel_size = pixel_size
+		shadow_caster_sprite.centered = false
+		shadow_caster_sprite.offset = base_offset
+		shadow_caster_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		shadow_caster_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		shadow_caster_sprite.alpha_scissor_threshold = 0.35
+		shadow_caster_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		shadow_caster_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		if shadow_caster_sprite.get_parent() != self:
+			add_child(shadow_caster_sprite)
+	else:
+		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sprite.alpha_scissor_threshold = 0.35
+		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	if sprite.get_parent() != self:
+		add_child(sprite)
+
+	if not sprite.animation_finished.is_connected(_on_sprite_animation_finished):
+		sprite.animation_finished.connect(_on_sprite_animation_finished)
+	if not sprite.frame_changed.is_connected(_sync_aux_sprites):
+		sprite.frame_changed.connect(_sync_aux_sprites)
+	if not sprite.animation_changed.is_connected(_sync_aux_sprites):
+		sprite.animation_changed.connect(_sync_aux_sprites)
+
+	_has_dir8_anims = frames.has_animation("walk_nw") and frames.has_animation("walk_se")
+
+	# Grounded dark contact occlusion shadow disc (HD2D-UI-01 / HD2D-GROUND-02)
+	var disc := CylinderMesh.new()
+	disc.top_radius = shadow_radius
+	disc.bottom_radius = shadow_radius
+	disc.height = 0.01
+	disc.radial_segments = 16
+	var smat := StandardMaterial3D.new()
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.albedo_color = Color(0.01, 0.02, 0.04, 0.52)
+	smat.roughness = 0.98
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.no_depth_test = false
+	shadow_mesh.name = "ContactShadow"
+	shadow_mesh.mesh = disc
+	shadow_mesh.material_override = smat
+	shadow_mesh.position = Vector3(0.0, 0.014, 0.0)
+	shadow_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if shadow_mesh.get_parent() != self:
+		add_child(shadow_mesh)
+
+	_setup_weather_particle_children()
+	play_idle("s")
+	_sync_aux_sprites()
 
 
-func _ready() -> void:
-	_apply_hd2d_defaults()
-	_detect_8way_capability()
-	_sync_bottom_anchor_offset()
-	if not animation_finished.is_connected(_on_animation_finished):
-		animation_finished.connect(_on_animation_finished)
+func _setup_weather_particle_children() -> void:
+	var psh := ResourceLoader.load(PARTICLE_SHADER) as Shader
+
+	# 1. Adaptive StrideDust / SnowPowder emitter
+	var dmesh := QuadMesh.new()
+	dmesh.size = Vector2(0.18, 0.18)
+	if psh != null:
+		_dust_mat = ShaderMaterial.new()
+		_dust_mat.shader = psh
+		_dust_mat.set_shader_parameter("shape_mode", 0)
+		_dust_mat.set_shader_parameter("tint_color", Color(0.84, 0.80, 0.72, 0.36))
+		_dust_mat.set_shader_parameter("core_color", Color(0.95, 0.92, 0.86, 0.36))
+		_dust_mat.set_shader_parameter("emission_boost", 0.85)
+		_dust_mat.set_shader_parameter("billboard_mode_flag", 1.0)
+		dmesh.material = _dust_mat
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	dust_particles.name = "StrideDust"
+	dust_particles.mesh = dmesh
+	dust_particles.color_ramp = grad
+	dust_particles.emitting = false
+	dust_particles.amount = 6
+	dust_particles.lifetime = 0.38
+	dust_particles.one_shot = false
+	dust_particles.direction = Vector3(0.0, 0.6, 0.0)
+	dust_particles.spread = 55.0
+	dust_particles.initial_velocity_min = 0.35
+	dust_particles.initial_velocity_max = 0.80
+	dust_particles.scale_amount_min = 0.7
+	dust_particles.scale_amount_max = 1.15
+	dust_particles.gravity = Vector3(0.0, -0.35, 0.0)
+	dust_particles.position = Vector3(0.0, 0.06, 0.0)
+	if dust_particles.get_parent() != self:
+		add_child(dust_particles)
+
+	# 2. Puddle Footstep Water-Splash Droplet Crown (bursts on wet/puddle steps!)
+	var sp_mesh := QuadMesh.new()
+	sp_mesh.size = Vector2(0.052, 0.095)
+	if psh != null:
+		var spm := ShaderMaterial.new()
+		spm.shader = psh
+		spm.set_shader_parameter("shape_mode", 4)
+		spm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, 0.82))
+		spm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.98))
+		spm.set_shader_parameter("emission_boost", 1.45)
+		spm.set_shader_parameter("billboard_mode_flag", 1.0)
+		sp_mesh.material = spm
+	splash_particles.name = "StrideWaterSplash"
+	splash_particles.mesh = sp_mesh
+	splash_particles.color_ramp = grad
+	splash_particles.one_shot = true
+	splash_particles.explosiveness = 0.85
+	splash_particles.emitting = false
+	splash_particles.amount = 10
+	splash_particles.lifetime = 0.30
+	splash_particles.direction = Vector3(0.0, 1.0, 0.0)
+	splash_particles.spread = 58.0
+	splash_particles.initial_velocity_min = 1.15
+	splash_particles.initial_velocity_max = 2.15
+	splash_particles.gravity = Vector3(0.0, -9.8, 0.0)
+	splash_particles.position = Vector3(0.0, 0.06, 0.0)
+	if splash_particles.get_parent() != self:
+		add_child(splash_particles)
+
+	# 3. Soaked Cloak Hem Dripping Water Droplets (drips downward when wetness > 0.30!)
+	var dr_mesh := QuadMesh.new()
+	dr_mesh.size = Vector2(0.036, 0.13)
+	if psh != null:
+		var drm := ShaderMaterial.new()
+		drm.shader = psh
+		drm.set_shader_parameter("shape_mode", 4)
+		drm.set_shader_parameter("tint_color", Color(0.84, 0.94, 1.0, 0.84))
+		drm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.98))
+		drm.set_shader_parameter("emission_boost", 1.55)
+		drm.set_shader_parameter("billboard_mode_flag", 2.0)
+		dr_mesh.material = drm
+	wet_drip_particles.name = "WetCloakDrips"
+	wet_drip_particles.mesh = dr_mesh
+	wet_drip_particles.color_ramp = grad
+	wet_drip_particles.emitting = false
+	wet_drip_particles.amount = 12
+	wet_drip_particles.lifetime = 0.36
+	wet_drip_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	wet_drip_particles.emission_box_extents = Vector3(0.20, 0.14, 0.06)
+	wet_drip_particles.position = Vector3(0.0, 0.52, 0.04)
+	wet_drip_particles.direction = Vector3(0.0, -1.0, 0.0)
+	wet_drip_particles.spread = 6.0
+	wet_drip_particles.initial_velocity_min = 0.55
+	wet_drip_particles.initial_velocity_max = 1.15
+	wet_drip_particles.gravity = Vector3(0.0, -8.5, 0.0)
+	if wet_drip_particles.get_parent() != self:
+		add_child(wet_drip_particles)
+
+	# 4. Warm Shelter Drying Steam Wisps (rises gently off soaked cloak when stepping under roof shelter!)
+	var st_mesh := QuadMesh.new()
+	st_mesh.size = Vector2(0.20, 0.20)
+	if psh != null:
+		var stm := ShaderMaterial.new()
+		stm.shader = psh
+		stm.set_shader_parameter("shape_mode", 3)
+		stm.set_shader_parameter("tint_color", Color(0.95, 0.94, 0.92, 0.28))
+		stm.set_shader_parameter("core_color", Color(1.0, 0.98, 0.94, 0.36))
+		stm.set_shader_parameter("emission_boost", 1.05)
+		stm.set_shader_parameter("billboard_mode_flag", 1.0)
+		st_mesh.material = stm
+	drying_steam_particles.name = "ShelterDryingSteam"
+	drying_steam_particles.mesh = st_mesh
+	var sramp := Gradient.new()
+	sramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	sramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+	drying_steam_particles.color_ramp = sramp
+	drying_steam_particles.emitting = false
+	drying_steam_particles.amount = 5
+	drying_steam_particles.lifetime = 0.95
+	drying_steam_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	drying_steam_particles.emission_box_extents = Vector3(0.18, 0.12, 0.06)
+	drying_steam_particles.position = Vector3(0.0, 0.78, 0.05)
+	drying_steam_particles.direction = Vector3(0.0, 1.0, 0.0)
+	drying_steam_particles.spread = 22.0
+	drying_steam_particles.initial_velocity_min = 0.28
+	drying_steam_particles.initial_velocity_max = 0.55
+	drying_steam_particles.gravity = Vector3(0.0, 0.15, 0.0)
+	if drying_steam_particles.get_parent() != self:
+		add_child(drying_steam_particles)
+
+	# 5. Rhythmic Cold Breath Vapor Puffs (`哈气` in snow weather!)
+	var br_mesh := QuadMesh.new()
+	br_mesh.size = Vector2(0.24, 0.19)
+	if psh != null:
+		var brm := ShaderMaterial.new()
+		brm.shader = psh
+		brm.set_shader_parameter("shape_mode", 3)
+		brm.set_shader_parameter("tint_color", Color(0.95, 0.98, 1.0, 0.68))
+		brm.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.85))
+		brm.set_shader_parameter("emission_boost", 1.32)
+		brm.set_shader_parameter("billboard_mode_flag", 1.0)
+		br_mesh.material = brm
+	breath_particles.name = "ColdBreathVapor"
+	breath_particles.mesh = br_mesh
+	breath_particles.color_ramp = sramp
+	breath_particles.one_shot = true
+	breath_particles.explosiveness = 0.58
+	breath_particles.emitting = false
+	breath_particles.amount = 7
+	breath_particles.lifetime = 1.25
+	breath_particles.position = Vector3(0.14, 1.06, 0.12)
+	breath_particles.direction = Vector3(0.45, 0.35, 0.35).normalized()
+	breath_particles.spread = 24.0
+	breath_particles.initial_velocity_min = 0.26
+	breath_particles.initial_velocity_max = 0.54
+	breath_particles.gravity = Vector3(0.0, 0.28, 0.0)
+	var bsc := Curve.new()
+	bsc.add_point(Vector2(0.0, 0.35))
+	bsc.add_point(Vector2(0.45, 1.05))
+	bsc.add_point(Vector2(1.0, 1.55))
+	breath_particles.scale_amount_curve = bsc
+	if breath_particles.get_parent() != self:
+		add_child(breath_particles)
+
+
+func set_occlusion_rim_colors(rim_col: Color, fill_col: Color) -> void:
+	occlusion_rim_color = rim_col
+	occlusion_fill_color = fill_col
+	if _occlusion_mat != null:
+		_occlusion_mat.set_shader_parameter("rim_color", rim_col)
+		_occlusion_mat.set_shader_parameter("fill_color", fill_col)
+
+
+func _get_weather_controller() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_tree().get_first_node_in_group("hd2d_weather_controllers")
+
+
+func _dir8_to_vec3(d: String) -> Vector3:
+	match d:
+		"e": return Vector3(1.0, 0.0, 0.0)
+		"w": return Vector3(-1.0, 0.0, 0.0)
+		"n": return Vector3(0.0, 0.0, -1.0)
+		"ne": return Vector3(0.7, 0.0, -0.7)
+		"nw": return Vector3(-0.7, 0.0, -0.7)
+		"se": return Vector3(0.7, 0.0, 0.7)
+		"sw": return Vector3(-0.7, 0.0, 0.7)
+		_: return Vector3(0.25, 0.0, 0.95)
 
 
 func _process(delta: float) -> void:
-	if _silhouette_enabled:
-		_sync_silhouette_frame()
-	# HD2D-LOCO-STRIDE-01 (v7.8): Subtle stride-synced contact dust & kinetic lean during horizontal walks
-	var anim_s := String(animation)
-	var is_walking := anim_s.begins_with("walk") and is_playing()
-	var target_tilt := 0.0
-	if is_walking:
-		var fidx := frame
-		if current_dir8 in ["e", "se", "ne"]:
-			target_tilt = -2.2 if (fidx % 2 == 0) else -0.6
-		elif current_dir8 in ["w", "sw", "nw"]:
-			target_tilt = 2.2 if (fidx % 2 == 0) else 0.6
-		if fidx != _last_walk_frame:
-			_last_walk_frame = fidx
-			if fidx == 0 or fidx == 2:
-				_spawn_stride_dust(fidx == 0)
+	_weather_clock += delta
+	_update_weather_interaction(delta)
+
+	if _actor_weather_mat != null:
+		_actor_weather_mat.set_shader_parameter("modulate_tint", sprite.modulate)
+		_actor_weather_mat.set_shader_parameter("lean_rad", _visual_lean_rad)
+	if _occlusion_mat != null:
+		_occlusion_mat.set_shader_parameter("lean_rad", _visual_lean_rad)
+		occlusion_sprite.position = sprite.position
+		occlusion_sprite.rotation = sprite.rotation
+		occlusion_sprite.scale = sprite.scale
+		occlusion_sprite.flip_h = sprite.flip_h
+		shadow_caster_sprite.position = sprite.position
+		shadow_caster_sprite.rotation = sprite.rotation
+		shadow_caster_sprite.scale = sprite.scale
+		shadow_caster_sprite.flip_h = sprite.flip_h
+	if sprite.animation != _last_synced_anim or sprite.frame != _last_synced_frame:
+		_sync_aux_sprites()
+
+
+func _update_weather_interaction(delta: float) -> void:
+	var wc := _get_weather_controller()
+	if wc == null:
+		_visual_lean_rad = lerpf(_visual_lean_rad, _stride_lean_rad, minf(1.0, delta * 12.0))
+		return
+
+	var wid := String(wc.get("current_weather"))
+	var w_str := float(wc.get("wind_strength"))
+	var l_flash := float(wc.get("lightning_flash_strength"))
+	is_sheltered = bool(wc.call("is_position_sheltered", global_position)) if wc.has_method("is_position_sheltered") else false
+
+	# Snap initial outdoor state cleanly on first frame after boot so rain/snow scenes start naturally coupled
+	if not _weather_initialized:
+		_weather_initialized = true
+		if not is_sheltered:
+			if wid == "rain":
+				wetness = 0.88
+			elif wid == "storm":
+				wetness = 1.0
+			elif wid == "snow":
+				snow_frost = 0.86
+		else:
+			wetness = 0.0
+			snow_frost = 0.0
+		_breath_timer = 0.35 + fposmod(absf(global_position.x * 0.37), 0.75)
+
+	# 1. Wet Clothing & Roof-Shelter Drying Physics
+	var is_raining := (wid == "rain" or wid == "storm")
+	if is_raining and not is_sheltered:
+		var target_w := 1.0 if wid == "storm" else 0.92
+		wetness = move_toward(wetness, target_w, delta * (0.48 if wid == "storm" else 0.38))
 	else:
-		_last_walk_frame = -1
-	_stride_tilt_deg = lerpf(_stride_tilt_deg, target_tilt, clampf(delta * 16.0, 0.0, 1.0))
-	rotation_degrees.z = _stride_tilt_deg
+		var dry_rate := 0.36 if is_sheltered else (0.45 if wid == "wind" else 0.24)
+		wetness = move_toward(wetness, 0.0, delta * dry_rate)
+	puddle_splash_wet = move_toward(puddle_splash_wet, 0.0, delta * 0.26)
+
+	wet_drip_particles.emitting = (wetness > 0.30 or puddle_splash_wet > 0.35)
+	drying_steam_particles.emitting = (is_sheltered and wetness > 0.22)
+
+	# 2. Snow Hat/Shoulder Accumulation & Rhythmic Cold Breath Vapor (`哈气`)
+	if wid == "snow" and not is_sheltered:
+		var target_snow := 0.52 if _is_moving else 0.96
+		snow_frost = move_toward(snow_frost, target_snow, delta * 0.36)
+	else:
+		snow_frost = move_toward(snow_frost, 0.0, delta * (0.50 if is_sheltered else 0.42))
+
+	if wid == "snow":
+		_breath_timer -= delta
+		if _breath_timer <= 0.0:
+			_breath_timer = 1.45 if _is_moving else 1.85
+			var fdir := _dir8_to_vec3(_dir8)
+			breath_particles.position = Vector3(fdir.x * 0.18, 1.08, maxf(0.12, fdir.z * 0.18))
+			breath_particles.direction = Vector3(fdir.x * 0.72 - 0.16, 0.42, maxf(0.24, fdir.z * 0.6)).normalized()
+			breath_particles.restart()
+			breath_particles.emitting = true
+
+	# 3. Wind-Gust Posture & Cloak Lean (coupled to live gust sway!)
+	var wind_lean := 0.0
+	if not is_sheltered and w_str > 0.35:
+		var sway := float(wc.call("get_wind_sway", _weather_clock, 2.4, global_position.x * 0.35)) if wc.has_method("get_wind_sway") else sin(_weather_clock * 2.2) * w_str
+		wind_lean = clampf(-w_str * 0.032 + sway * 0.022, -0.09, 0.05)
+	var target_lean := clampf(_stride_lean_rad + wind_lean, -0.11, 0.11)
+	_visual_lean_rad = lerpf(_visual_lean_rad, target_lean, minf(1.0, delta * 10.0))
+
+	if _actor_weather_mat != null:
+		_actor_weather_mat.set_shader_parameter("wetness", wetness)
+		_actor_weather_mat.set_shader_parameter("puddle_splash_wet", puddle_splash_wet)
+		_actor_weather_mat.set_shader_parameter("snow_frost", snow_frost)
+		_actor_weather_mat.set_shader_parameter("lightning_flash", l_flash)
 
 
-func _spawn_stride_dust(is_first_step: bool) -> void:
-	if not is_inside_tree() or get_parent() == null:
+func _sync_aux_sprites() -> void:
+	if sprite.sprite_frames == null:
 		return
-	var puff := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.08
-	sm.bottom_radius = 0.09
-	sm.height = 0.035
-	sm.radial_segments = 6
-	puff.mesh = sm
-	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.84, 0.78, 0.68, 0.42)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff.material_override = mat
-	var side_off := 0.14 if is_first_step else -0.14
-	var trail_x := -0.12 if current_dir8 in ["e", "se", "ne"] else (0.12 if current_dir8 in ["w", "sw", "nw"] else 0.0)
-	puff.position = Vector3(trail_x + side_off * 0.35, 0.05, 0.06 if is_first_step else -0.06)
-	add_child(puff)
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(puff, "position", puff.position + Vector3(trail_x * 1.4, 0.14, 0.0), 0.24)
-	tw.tween_property(puff, "scale", Vector3(1.85, 1.35, 1.85), 0.24)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
-	tw.chain().tween_callback(puff.queue_free)
+	var anim := sprite.animation
+	var frm := sprite.frame
+	_last_synced_anim = anim
+	_last_synced_frame = frm
+	if _occlusion_mat != null:
+		if occlusion_sprite.animation != anim:
+			occlusion_sprite.animation = anim
+		occlusion_sprite.frame = frm
+		if shadow_caster_sprite.animation != anim:
+			shadow_caster_sprite.animation = anim
+		shadow_caster_sprite.frame = frm
+
+	if sprite.sprite_frames.has_animation(anim) and frm >= 0 and frm < sprite.sprite_frames.get_frame_count(anim):
+		var ftex := sprite.sprite_frames.get_frame_texture(anim, frm)
+		var tex_to_bind: Texture2D = null
+		var bounds := Vector4(0.0, 0.0, 1.0, 1.0)
+		if ftex is AtlasTexture:
+			var atex := ftex as AtlasTexture
+			if atex.atlas != null:
+				var asz := atex.atlas.get_size()
+				var reg := atex.region
+				tex_to_bind = atex.atlas
+				bounds = Vector4(
+					reg.position.x / maxf(1.0, asz.x),
+					reg.position.y / maxf(1.0, asz.y),
+					(reg.position.x + reg.size.x) / maxf(1.0, asz.x),
+					(reg.position.y + reg.size.y) / maxf(1.0, asz.y)
+				)
+		elif ftex != null:
+			tex_to_bind = ftex
+
+		if tex_to_bind != null:
+			if _occlusion_mat != null:
+				_occlusion_mat.set_shader_parameter("sprite_tex", tex_to_bind)
+				_occlusion_mat.set_shader_parameter("uv_bounds", bounds)
+			if _actor_weather_mat != null:
+				_actor_weather_mat.set_shader_parameter("sprite_tex", tex_to_bind)
+				_actor_weather_mat.set_shader_parameter("uv_bounds", bounds)
 
 
-func _apply_hd2d_defaults() -> void:
-	texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	shaded = true
-	alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	double_sided = true
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	centered = true
-
-
-func _detect_8way_capability() -> void:
-	is_8way_capable = (
-		sprite_frames != null
-		and sprite_frames.has_animation(&"walk_s")
-		and sprite_frames.has_animation(&"walk_n")
-		and sprite_frames.has_animation(&"walk_w")
-		and sprite_frames.has_animation(&"walk_e")
-	)
-
-
-func _sync_bottom_anchor_offset() -> void:
-	if sprite_frames == null:
-		return
-	var frame_h: float = _detect_frame_height()
-	if frame_h > 0.0:
-		offset = Vector2(0.0, frame_h * 0.5)
-
-
-func _attach_contact_shadow() -> void:
-	## Octopath grounded dark contact occlusion ellipse directly under every actor's boots!
-	if get_node_or_null("GroundedContactShadow") != null:
-		return
-	var sh := MeshInstance3D.new()
-	sh.name = "GroundedContactShadow"
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.52
-	cm.bottom_radius = 0.52
-	cm.height = 0.015
-	cm.radial_segments = 14
-	sh.mesh = cm
-	sh.position = Vector3(0.0, 0.015, 0.0)
-	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.02, 0.03, 0.06, 0.56)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.98
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sh.material_override = mat
-	add_child(sh)
-
-
-func _detect_frame_height() -> float:
-	if sprite_frames == null:
-		return 0.0
-	var probe_anim: StringName = &"idle_s" if sprite_frames.has_animation(&"idle_s") else &"idle"
-	if not sprite_frames.has_animation(probe_anim):
-		var names := sprite_frames.get_animation_names()
-		if names.is_empty():
-			return 0.0
-		probe_anim = names[0]
-	if sprite_frames.get_frame_count(probe_anim) <= 0:
-		return 0.0
-	var tex: Texture2D = sprite_frames.get_frame_texture(probe_anim, 0)
-	if tex == null:
-		return 0.0
-	return float(tex.get_height())
-
-
-static func vector_to_dir8(move_xz: Vector2) -> String:
-	## Maps XZ screen-aligned movement vector (x: +East/-West, y: +South/-North) to 8 compass sectors.
-	if move_xz.length_squared() < 0.0004:
+static func vector_to_dir8(vec: Vector2) -> String:
+	if vec.length_squared() < 0.001:
 		return "s"
-	var ang := atan2(move_xz.y, move_xz.x)
-	var sector := int(round(ang / (PI * 0.25)))
-	return DIR8_NAMES[posmod(sector, 8)]
+	var ang := rad_to_deg(atan2(vec.y, vec.x))
+	# Screen/world XZ: +X=e, -X=w, +Z=s (toward camera), -Z=n (away)
+	if ang >= -22.5 and ang < 22.5:
+		return "e"
+	elif ang >= 22.5 and ang < 67.5:
+		return "se"
+	elif ang >= 67.5 and ang < 112.5:
+		return "s"
+	elif ang >= 112.5 and ang < 157.5:
+		return "sw"
+	elif ang >= 157.5 or ang < -157.5:
+		return "w"
+	elif ang >= -157.5 and ang < -112.5:
+		return "nw"
+	elif ang >= -112.5 and ang < -67.5:
+		return "n"
+	return "ne"
 
 
-static func create_from_frames(tres_path: String, px_size: float = 0.0096, target_world_height: float = 0.0) -> HD2DAnimatedActor:
-	var actor := HD2DAnimatedActor.new()
-	actor.pixel_size = px_size
-	var loaded := ResourceLoader.load(tres_path)
-	var frames := loaded as SpriteFrames
-	if frames == null:
-		push_warning("HD2DAnimatedActor: failed to load SpriteFrames at %s" % tres_path)
-		return actor
-	actor.sprite_frames = frames
-	actor._apply_hd2d_defaults()
-	actor._detect_8way_capability()
-	if target_world_height > 0.0:
-		var fh := actor._detect_frame_height()
-		if fh > 8.0:
-			actor.pixel_size = target_world_height / fh
-	actor._sync_bottom_anchor_offset()
-	actor._attach_contact_shadow()
-	if not actor.animation_finished.is_connected(actor._on_animation_finished):
-		actor.animation_finished.connect(actor._on_animation_finished)
-	if actor.is_8way_capable:
-		actor.play_directional("idle", "s", true)
-	elif frames.has_animation(&"idle"):
-		actor.play_state("idle", true)
+func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "stone") -> void:
+	if sprite.sprite_frames == null:
+		return
+	var wc := _get_weather_controller()
+	var w_wet := float(wc.get("weather_wet")) if wc != null else 0.0
+	var w_snow := float(wc.get("weather_snow")) if wc != null else 0.0
+	var in_puddle := float(wc.call("is_position_in_puddle", global_position)) if (wc != null and wc.has_method("is_position_in_puddle")) else 0.0
+
+	var spd := vel_xz.length()
+	if spd > 0.12:
+		_is_moving = true
+		_active_action_anim = &""
+		_action_return_to_idle = false
+		_dir8 = vector_to_dir8(vel_xz)
+		var anim := ("walk_" + _dir8) if (_has_dir8_anims and sprite.sprite_frames.has_animation("walk_" + _dir8)) else "walk"
+		if sprite.animation != StringName(anim) or not sprite.is_playing():
+			sprite.play(anim)
+		# Kinetic stride lean (applied via synchronized billboard shader lean_rad!) & vertical stride bob
+		_stride_phase += delta * 10.5
+		_stride_lean_rad = clampf(-vel_xz.x * 0.015, -0.055, 0.055)
+		sprite.rotation.z = 0.0
+		sprite.position.y = absf(sin(_stride_phase)) * 0.032
+
+		# Adapt stride kick particles to live weather: water splashes in wet/puddles, white powder in snow, tan dust when dry!
+		var is_wet_ground := (in_puddle > 0.12) or (w_wet > 0.45 and not is_sheltered)
+		var is_snow_ground := (w_snow > 0.38 and not is_sheltered)
+		if is_wet_ground:
+			dust_particles.emitting = false
+		else:
+			if _dust_mat != null:
+				if is_snow_ground:
+					_dust_mat.set_shader_parameter("tint_color", Color(0.90, 0.95, 1.0, 0.62))
+					_dust_mat.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0, 0.78))
+				else:
+					_dust_mat.set_shader_parameter("tint_color", Color(0.84, 0.80, 0.72, 0.36))
+					_dust_mat.set_shader_parameter("core_color", Color(0.95, 0.92, 0.86, 0.36))
+			dust_particles.emitting = true
+
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.32
+			var eff_surface := surface_type
+			if wc != null and wc.has_method("notify_actor_footstep"):
+				var w_surf := String(wc.call("notify_actor_footstep", global_position, vel_xz))
+				if not w_surf.is_empty():
+					eff_surface = w_surf
+			if eff_surface == "water" or in_puddle > 0.12 or (w_wet > 0.55 and not is_sheltered):
+				puddle_splash_wet = minf(1.0, puddle_splash_wet + (0.36 if in_puddle > 0.12 else 0.14))
+				splash_particles.restart()
+				splash_particles.emitting = true
+			if footsteps_enabled and has_node("/root/AudioManager"):
+				get_node("/root/AudioManager").play_footstep(eff_surface)
 	else:
-		var names := frames.get_animation_names()
-		if not names.is_empty():
-			actor.play_state(String(names[0]), true)
-	return actor
+		if _is_moving:
+			_is_moving = false
+			play_idle(_dir8)
+		_stride_lean_rad = lerpf(_stride_lean_rad, 0.0, minf(1.0, delta * 10.0))
+		sprite.rotation.z = 0.0
+		sprite.position.y = lerpf(sprite.position.y, 0.0, minf(1.0, delta * 10.0))
+		dust_particles.emitting = false
 
 
-func enable_occluded_silhouette(rim_color: Color = Color(1.0, 0.82, 0.34, 0.92), outline_px: float = 2.0) -> void:
-	## Enables true GPU depth-tested behind-wall glowing outline synced to every live animation frame!
-	## On mobile WebGL2 tile GPUs, skip expensive mid-frame hint_depth_texture copy to hold smooth 60 FPS.
-	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
-	if gs != null and bool(gs.get("is_mobile_web")):
+func play_idle(dir8: String = "") -> void:
+	if not dir8.is_empty():
+		_dir8 = dir8
+	_action_seq += 1
+	_active_action_anim = &""
+	_action_return_to_idle = false
+	var anim := ("idle_" + _dir8) if (_has_dir8_anims and sprite.sprite_frames != null and sprite.sprite_frames.has_animation("idle_" + _dir8)) else "idle"
+	if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(anim):
+		if sprite.animation != StringName(anim) or not sprite.is_playing():
+			sprite.play(anim)
+
+
+func play_action(anim_name: String, return_to_idle: bool = true) -> void:
+	if sprite.sprite_frames == null or not sprite.sprite_frames.has_animation(anim_name):
 		return
-	var sh := ResourceLoader.load(OCCLUDE_SHADER_PATH) as Shader
-	if sh == null:
-		return
-	if _silhouette_mesh == null:
-		_silhouette_mesh = MeshInstance3D.new()
-		_silhouette_mesh.name = "GPUOccludedSilhouette"
-		_silhouette_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var qm := QuadMesh.new()
-		qm.size = Vector2(2.0, 2.2)
-		_silhouette_mesh.mesh = qm
-		_silhouette_mat = ShaderMaterial.new()
-		_silhouette_mat.shader = sh
-		_silhouette_mat.render_priority = 6
-		_silhouette_mesh.material_override = _silhouette_mat
-		add_child(_silhouette_mesh)
-	_silhouette_mat.set_shader_parameter("rim_color", rim_color)
-	_silhouette_mat.set_shader_parameter("outline_px", outline_px)
-	_silhouette_enabled = true
-	_last_sil_tex_id = -1
-	_sync_silhouette_frame()
-
-
-func _sync_silhouette_frame() -> void:
-	if _silhouette_mesh == null or _silhouette_mat == null or sprite_frames == null:
-		return
-	if not sprite_frames.has_animation(animation):
-		return
-	var fc := sprite_frames.get_frame_count(animation)
-	if fc <= 0:
-		return
-	var fidx := clampi(frame, 0, fc - 1)
-	var ftex := sprite_frames.get_frame_texture(animation, fidx)
-	if ftex == null:
-		return
-	var tid := ftex.get_instance_id()
-	if tid == _last_sil_tex_id:
-		_silhouette_mat.set_shader_parameter("flip_x", 1.0 if flip_h else 0.0)
-		return
-	_last_sil_tex_id = tid
-
-	var world_w := float(ftex.get_width()) * pixel_size
-	var world_h := float(ftex.get_height()) * pixel_size
-	var qm := _silhouette_mesh.mesh as QuadMesh
-	if qm != null:
-		qm.size = Vector2(world_w, world_h)
-	_silhouette_mesh.position = Vector3(0.0, world_h * 0.5, 0.0)
-
-	if ftex is AtlasTexture:
-		var at := ftex as AtlasTexture
-		if at.atlas != null:
-			var aw := maxf(1.0, float(at.atlas.get_width()))
-			var ah := maxf(1.0, float(at.atlas.get_height()))
-			var reg := at.region
-			_silhouette_mat.set_shader_parameter("sprite_tex", at.atlas)
-			_silhouette_mat.set_shader_parameter(
-				"atlas_rect",
-				Vector4(reg.position.x / aw, reg.position.y / ah, reg.size.x / aw, reg.size.y / ah)
-			)
-	else:
-		_silhouette_mat.set_shader_parameter("sprite_tex", ftex)
-		_silhouette_mat.set_shader_parameter("atlas_rect", Vector4(0.0, 0.0, 1.0, 1.0))
-	_silhouette_mat.set_shader_parameter("flip_x", 1.0 if flip_h else 0.0)
-
-
-func set_facing_dir8(dir_name: String, state_base: String = "idle", force_restart: bool = false) -> void:
-	var d := dir_name.to_lower()
-	if d in DIR8_NAMES:
-		current_dir8 = d
-	play_directional(state_base, current_dir8, force_restart)
-
-
-func update_locomotion(move_xz: Vector2, is_moving: bool) -> void:
-	## Unified 8-direction locomotion driver: updates facing direction from XZ velocity
-	## and seamlessly switches between `walk_<dir8>` and `idle_<dir8>` (with graceful 2-way fallback).
-	if move_xz.length_squared() >= 0.0025:
-		current_dir8 = vector_to_dir8(move_xz)
-	if is_8way_capable:
-		flip_h = false
-		play_directional("walk" if is_moving else "idle", current_dir8, false)
-	else:
-		if absf(move_xz.x) > 0.04:
-			flip_h = move_xz.x < 0.0
-		play_state("walk" if is_moving else "idle", false)
-
-
-func play_directional(state_base: String, dir_name: String = "", force_restart: bool = false) -> void:
-	if sprite_frames == null:
-		return
-	var d := dir_name.to_lower() if not dir_name.is_empty() else current_dir8
-	if d in DIR8_NAMES:
-		current_dir8 = d
-	var candidate := "%s_%s" % [state_base, current_dir8]
-	if sprite_frames.has_animation(StringName(candidate)):
-		flip_h = false
-		play_state(candidate, force_restart)
-		return
-	play_state(state_base, force_restart)
-
-
-func play_state(anim_name: String, force_restart: bool = false) -> void:
-	if sprite_frames == null:
-		return
+	_action_seq += 1
 	var target := StringName(anim_name)
-	if not sprite_frames.has_animation(target):
-		if is_8way_capable and (anim_name == "idle" or anim_name == "walk"):
-			var dir_target := StringName("%s_%s" % [anim_name, current_dir8])
-			if sprite_frames.has_animation(dir_target):
-				target = dir_target
-		if not sprite_frames.has_animation(target):
-			if sprite_frames.has_animation(&"idle_s"):
-				target = &"idle_s"
-			elif sprite_frames.has_animation(&"idle"):
-				target = &"idle"
-			else:
-				push_warning("HD2DAnimatedActor: animation '%s' not found." % anim_name)
-				return
-	_pending_oneshot_anim = &""
-	if not force_restart and is_playing() and animation == target:
+	var is_loop := sprite.sprite_frames.get_animation_loop(target)
+	if anim_name == "idle" or anim_name.begins_with("idle_") or is_loop:
+		_active_action_anim = &""
+		_action_return_to_idle = false
+	else:
+		_active_action_anim = target
+		_action_return_to_idle = return_to_idle
+	sprite.stop()
+	sprite.frame = 0
+	sprite.play(target)
+
+
+func _on_sprite_animation_finished() -> void:
+	if _active_action_anim == &"":
 		return
-	if force_restart:
-		stop()
-		animation = target
-		frame = 0
-		frame_progress = 0.0
-	play(target)
-
-
-func play_oneshot_then_idle(anim_name: String) -> void:
-	if sprite_frames == null:
+	if sprite.animation != _active_action_anim:
 		return
-	var target := StringName(anim_name)
-	if not sprite_frames.has_animation(target):
-		push_warning("HD2DAnimatedActor: oneshot animation '%s' not found." % anim_name)
-		return
-	if not animation_finished.is_connected(_on_animation_finished):
-		animation_finished.connect(_on_animation_finished)
-	_pending_oneshot_anim = target
-	stop()
-	animation = target
-	frame = 0
-	frame_progress = 0.0
-	play(target)
+	var seq_at_start := _action_seq
+	var should_return := _action_return_to_idle
+	_active_action_anim = &""
+	_action_return_to_idle = false
+	if should_return and seq_at_start == _action_seq:
+		play_idle(_dir8)
 
 
-func flash_hit(color: Color = Color(2.5, 2.5, 2.5, 1.0), duration: float = 0.12) -> void:
-	if _hit_flash_tween != null and is_instance_valid(_hit_flash_tween):
-		_hit_flash_tween.kill()
-		_hit_flash_tween = null
-	modulate = color
+func apply_hit_flash(flash_color: Color = Color(1.0, 0.85, 0.78, 1.0), duration: float = 0.16) -> void:
 	if not is_inside_tree():
-		modulate = _base_modulate
+		sprite.modulate = _base_tint
 		return
-	var safe_dur := maxf(0.02, duration)
-	_hit_flash_tween = create_tween()
-	_hit_flash_tween.tween_property(self, "modulate", _base_modulate, safe_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-
-func _on_animation_finished() -> void:
-	if _pending_oneshot_anim != &"" and animation == _pending_oneshot_anim:
-		_pending_oneshot_anim = &""
-		if is_8way_capable:
-			play_directional("idle", current_dir8, true)
-		elif sprite_frames != null and sprite_frames.has_animation(&"idle"):
-			play_state("idle", true)
+	if _flash_tween != null and is_instance_valid(_flash_tween):
+		_flash_tween.kill()
+	sprite.modulate = flash_color
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(sprite, "modulate", _base_tint, maxf(0.04, duration)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

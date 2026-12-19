@@ -1083,31 +1083,62 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_PUDDLE_PLANAR_REFLECTION_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_WATER_OPAQUE_MURKY" in w for w in good["warnings"]))
 
-    def test_v810_ban_jarring_roof_scale_shrink_animation(self) -> None:
-        """Verifies HD2D-ROOF-NO-SCALE-POP-01 rejects cartoon roof scale-shrink tweens and passes when roofs remain stationary."""
+    def test_v811_roof_cutaway_gate_and_headless_builder(self) -> None:
+        """Verifies HD2D-ROOF-CUTAWAY-01 bans roof scale shrink, requires opaque cutaway shader for .glb worlds, and tests godot_headless_builder GST2/PCK v4."""
+        import struct
+        sys.path.insert(0, str(FOUNDRY_DIR))
+        import godot_headless_builder as ghb
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             gp = _build_minimal_godot_project(root)
+            (gp / "assets" / "models").mkdir(parents=True, exist_ok=True)
+            (gp / "assets" / "models" / "inn.glb").write_bytes(b"glTF")
+            (gp / "assets" / "models" / "stall.glb").write_bytes(b"glTF")
             (gp / "scripts" / "town.gd").write_text(
-                'extends Node3D\nvar _inn_roof_node: Node3D = null\nfunc _fade():\n\tvar tw := create_tween()\n\ttw.tween_property(_inn_roof_node, "scale", Vector3.ONE * 0.01, 0.45)\n',
+                'extends Node3D\nvar _inn_roof_node: Node3D = null\nfunc _physics_process(_d):\n\tvar _v := Input.get_vector("move_left", "move_right", "move_up", "move_down")\nfunc _fade():\n\tvar tw := create_tween()\n\ttw.tween_property(_inn_roof_node, "scale", Vector3.ONE * 0.01, 0.45)\n',
                 encoding="utf-8",
             )
-            bad_warn = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
-            self.assertEqual(bad_warn["roof_scale_shrink_files"], ["town.gd"])
-            self.assertTrue(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in w for w in bad_warn["warnings"]))
-
-            bad_strict = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
-            self.assertFalse(bad_strict["hd2d_godot_ok"])
-            self.assertEqual(bad_strict["roof_scale_shrink_files"], ["town.gd"])
-            self.assertTrue(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in e for e in bad_strict["issues"]))
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["hd2d_godot_ok"])
+            self.assertEqual(bad["roof_scale_shrink_files"], ["town.gd"])
+            self.assertFalse(bad["has_roof_cutaway_shader"])
+            self.assertTrue(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in e for e in bad["issues"]))
+            self.assertTrue(any("HD2D_ROOF_CUTAWAY_MISSING" in w for w in bad["warnings"]))
 
             (gp / "scripts" / "town.gd").write_text(
-                "extends Node3D\nfunc _ready(): pass\n",
+                'class_name TownWorld\nextends Node3D\nvar rc := HD2DRoofCutawayController.new()\nfunc _physics_process(_d):\n\tvar _v := Input.get_vector("move_left", "move_right", "move_up", "move_down")\n',
+                encoding="utf-8",
+            )
+            (gp / "shaders").mkdir(parents=True, exist_ok=True)
+            (gp / "shaders" / "hd2d_roof_cutaway.gdshader").write_text(
+                "shader_type spatial;\nuniform float cutaway_amount = 0.0;\n",
                 encoding="utf-8",
             )
             good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
             self.assertEqual(good["roof_scale_shrink_files"], [])
+            self.assertTrue(good["has_roof_cutaway_shader"])
             self.assertFalse(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in x for x in good["issues"] + good["warnings"]))
+            self.assertFalse(any("HD2D_ROOF_CUTAWAY_MISSING" in w for w in good["warnings"]))
+
+            # Test godot_headless_builder GST2 .ctex + global_script_class_cache + PCK v4
+            (gp / "assets" / "textures").mkdir(parents=True, exist_ok=True)
+            img = Image.new("RGBA", (32, 32), (120, 150, 180, 255))
+            png_p = gp / "assets" / "textures" / "stone.png"
+            img.save(png_p)
+            ctex_p = gp / ".godot" / "imported" / "stone.ctex"
+            w, h, lvls = ghb.compile_png_to_ctex(png_p, ctex_p, generate_mipmaps=True)
+            self.assertEqual((w, h, lvls), (32, 32, 6))
+            raw_ctex = ctex_p.read_bytes()
+            self.assertEqual(raw_ctex[:4], b"GST2")
+            cc = ghb.generate_global_script_class_cache(gp)
+            self.assertGreaterEqual(cc, 1)
+            pck_p = root / "dist" / "index.pck"
+            n_ent, n_sz = ghb.pack_pck_v4(gp, pck_p)
+            self.assertGreaterEqual(n_ent, 3)
+            self.assertEqual(pck_p.read_bytes()[:4], b"GDPC")
+            _, ver, _, _, _, flags, fbase, _ = struct.unpack("<4sIIIIIQQ", pck_p.read_bytes()[:40])
+            self.assertEqual((ver, flags, fbase), (4, 2, 112))
 
 
 if __name__ == "__main__":

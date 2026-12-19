@@ -6,7 +6,7 @@ extends CanvasLayer
 ##   2. Resolution-independent blur fractions (% of viewport height) look identical on 720p, 1440p & mobile!
 ##   3. True 12-tap golden-angle Vogel disk + elliptical radial vignette match Octopath miniature optics.
 
-@export var shader_path: String = "res://shaders/tilt_shift_dof.gdshader"
+const SHADER_PATH := "res://shaders/tilt_shift_dof.gdshader"
 
 var _rect := ColorRect.new()
 var _mat: ShaderMaterial = null
@@ -15,9 +15,8 @@ var _mode: String = "overworld"
 
 func _ready() -> void:
 	layer = 0
-	var sh := ResourceLoader.load(shader_path) as Shader
+	var sh := ResourceLoader.load(SHADER_PATH) as Shader
 	if sh == null:
-		push_warning("HD2DTiltShiftLens: shader not found at %s; copy tilt_shift_dof.gdshader or set shader_path." % shader_path)
 		return
 
 	_rect.name = "TiltShiftBokehPass"
@@ -38,13 +37,13 @@ func set_lens_mode(mode: String, is_mobile: bool = false, _is_web: bool = false)
 
 	match mode:
 		"overworld":
-			_mat.set_shader_parameter("top_blur_end", 0.33 if is_mobile else 0.35)
-			_mat.set_shader_parameter("bottom_blur_start", 0.73 if is_mobile else 0.71)
-			_mat.set_shader_parameter("top_blur_frac", 0.025 if is_mobile else 0.028)
-			_mat.set_shader_parameter("bottom_blur_frac", 0.027 if is_mobile else 0.030)
-			_mat.set_shader_parameter("bokeh_highlight_boost", 0.24)
-			_mat.set_shader_parameter("edge_vignette", 0.22)
-			_mat.set_shader_parameter("radial_vignette", 0.36)
+			_mat.set_shader_parameter("top_blur_end", 0.21 if is_mobile else 0.24)
+			_mat.set_shader_parameter("bottom_blur_start", 0.83 if is_mobile else 0.81)
+			_mat.set_shader_parameter("top_blur_frac", 0.0085 if is_mobile else 0.0105)
+			_mat.set_shader_parameter("bottom_blur_frac", 0.0090 if is_mobile else 0.0110)
+			_mat.set_shader_parameter("bokeh_highlight_boost", 0.36)
+			_mat.set_shader_parameter("edge_vignette", 0.09)
+			_mat.set_shader_parameter("radial_vignette", 0.22)
 			_rect.visible = true
 		"battle":
 			_mat.set_shader_parameter("top_blur_end", 0.24)

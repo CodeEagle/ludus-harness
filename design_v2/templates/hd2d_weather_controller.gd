@@ -23,11 +23,11 @@ const LIGHTNING_BOLT_SHADER := "res://shaders/hd2d_lightning_bolt.gdshader"
 
 const WEATHER_ORDER: Array[String] = ["rain", "wind", "storm", "snow", "clear"]
 const WEATHER_LABELS := {
-	"rain": "暮雨秋风",
-	"wind": "朔风卷叶",
+	"rain": "细雨微风",
+	"wind": "长风卷叶",
 	"storm": "疾风雷暴",
-	"snow": "寒江飞雪",
-	"clear": "雨霁晴光",
+	"snow": "微雪初霁",
+	"clear": "天朗气清",
 }
 
 const TIME_ORDER: Array[String] = ["dawn", "day", "dusk", "night"]
@@ -35,7 +35,7 @@ const TIME_LABELS := {
 	"dawn": "晨曦微露",
 	"day": "晴昼天光",
 	"dusk": "落日熔金",
-	"night": "青灯宵夜",
+	"night": "星月夜色",
 }
 
 var current_weather: String = "rain"
@@ -465,12 +465,12 @@ func _update_planar_reflection_camera() -> void:
 
 func get_weather_label(wid: String = "") -> String:
 	var k := current_weather if wid.is_empty() else wid
-	return String(WEATHER_LABELS.get(k, "暮雨秋风"))
+	return String(WEATHER_LABELS.get(k, "细雨微风"))
 
 
 func get_time_of_day_label(tid: String = "") -> String:
 	var k := current_time_of_day if tid.is_empty() else tid
-	return String(TIME_LABELS.get(k, "青灯宵夜"))
+	return String(TIME_LABELS.get(k, "星月夜色"))
 
 
 func cycle_weather() -> String:
