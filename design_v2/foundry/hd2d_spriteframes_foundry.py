@@ -1350,6 +1350,67 @@ def enhance_frozen_side_walk_stride(frames: List[np.ndarray], facing_sign: int, 
     return out_frames
 
 
+def enhance_frozen_front_back_walk_stride(frames: List[np.ndarray], ground_y: int) -> List[np.ndarray]:
+    """
+    HD2D-LOCO-STRIDE-02 (v8.2): Universal 4-Phase Front/Back (`walk_s` / `walk_n`) Stride Repair.
+    When an AI-generated front or back walk row has nearly identical static boots across all 4 frames,
+    cleanly separates left/right boots below the auto-detected hem and alternates crisp heel lifts
+    (Left step up -> Passing body bob -> Right step up -> Passing body bob) with zero upper-body warp.
+    """
+    if len(frames) < 4:
+        return frames
+    base = frames[0]
+    a = base[..., 3] > ALPHA_SOLID_THRESHOLD
+    ys, xs = np.where(a)
+    if len(ys) == 0:
+        return frames
+    y0, y1 = int(ys.min()), int(ys.max())
+    h = max(16, y1 - y0 + 1)
+    cell_h, cell_w = base.shape[:2]
+    boot_y0 = max(y0, y1 - max(6, int(round(h * 0.16))))
+
+    # Measure lower-boot motion across the 4 frames; skip if artist already drew alternating feet!
+    diffs: List[float] = []
+    b0 = (frames[0][boot_y0 : y1 + 1, :, 3] > ALPHA_SOLID_THRESHOLD).astype(np.float32)
+    area0 = max(1.0, float(b0.sum()))
+    for fr in frames[1:4]:
+        bi = (fr[boot_y0 : y1 + 1, :, 3] > ALPHA_SOLID_THRESHOLD).astype(np.float32)
+        diffs.append(float(np.abs(bi - b0).sum()) / area0)
+    if max(diffs) >= 0.22:
+        return frames
+
+    _, bxs = np.where(a[boot_y0 : y1 + 1, :])
+    if len(bxs) < 6:
+        return frames
+    mid_x = 0.5 * (int(bxs.min()) + int(bxs.max()))
+    yy, xx = np.mgrid[0:cell_h, 0:cell_w]
+    raw_boots = a & (yy >= boot_y0)
+    left_boot = raw_boots & (xx <= mid_x)
+    right_boot = raw_boots & (xx > mid_x)
+    lift_px = max(3, int(round(h * 0.036)))
+    body_mask = a & (yy < boot_y0)
+
+    # 4-Phase Front/Back Cycle: (body_dy, left_dy, left_shade, right_dy, right_shade)
+    phases = [
+        (0, -lift_px, 0.88, 0, 1.04),
+        (-1, 0, 1.0, 0, 1.0),
+        (0, 0, 1.04, -lift_px, 0.88),
+        (-1, 0, 1.0, 0, 1.0),
+    ]
+    out_frames: List[np.ndarray] = []
+    for idx, (bdy, ldy, lsh, rdy, rsh) in enumerate(phases):
+        src_f = frames[idx % len(frames)]
+        canvas = np.zeros_like(base)
+        _composite_shifted(canvas, base, left_boot, 0, ldy, shade=lsh)
+        _composite_shifted(canvas, base, right_boot, 0, rdy, shade=rsh)
+        _composite_shifted(canvas, src_f, body_mask, 0, bdy, shade=1.0)
+        _, fy1 = _measure_foot_anchor(canvas)
+        if fy1 != ground_y:
+            canvas = _shift_frame_int(canvas, 0, int(ground_y - fy1))
+        out_frames.append(canvas)
+    return out_frames
+
+
 def _ingest_directional_sheet(
     sheet_path: Path,
     mode: str,
@@ -1407,11 +1468,13 @@ def _ingest_directional_sheet(
     side_facing = {"e": 1, "se": 1, "ne": 1, "w": -1, "sw": -1, "nw": -1}
     for dname in DIR8_ORDER:
         wframes = walk_by_dir[dname]
-        # HD2D-LOCO-STRIDE-01: Auto-detect and repair frozen AI side/diagonal walk cycles!
+        # HD2D-LOCO-STRIDE-01 & 02: Auto-detect and repair frozen AI side/diagonal AND front/back walk cycles!
         if dname in side_facing and len(wframes) >= 4:
             span_ratio, _ = measure_stride_span_ratio(wframes)
             if span_ratio > 0.76:
                 wframes = enhance_frozen_side_walk_stride(wframes, side_facing[dname], ground_y)
+        elif dname in ("s", "n") and len(wframes) >= 4:
+            wframes = enhance_frozen_front_back_walk_stride(wframes, ground_y)
         dir_clips[f"walk_{dname}"] = wframes
         idle_key = wframes[1] if len(wframes) >= 2 else wframes[0]
         dir_clips[f"idle_{dname}"] = _synthesize_idle_from_keyframe(idle_key, ground_y)

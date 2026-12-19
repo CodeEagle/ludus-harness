@@ -1065,6 +1065,30 @@ def audit_hd2d_godot_project(
             + "); this crashes at runtime in Godot 4 with 'String formatting error: not all arguments converted'."
         )
 
+    # 23. HD2D-CHAR-STYLE-01 (v8.2 — Single-Medium Character Purity / Anti Blender-Doll Style Clash):
+    #     Bans rendering 2D pixel-art character sprites from blocky primitive Blender meshes (cubes/spheres/cones)
+    #     alongside hand-pixelled heroes. All characters must share ONE cohesive 2D pixel-art medium.
+    blender_doll_sprite_scripts: List[str] = []
+    for py_p in sorted(project_root.glob("scripts/*.py")):
+        if not py_p.is_file():
+            continue
+        py_txt = py_p.read_text(encoding="utf-8", errors="ignore")
+        uses_bpy_prims = bool(
+            re.search(r"bpy\.ops\.mesh\.primitive_(?:cube|uv_sphere|ico_sphere|cone|cylinder)_add", py_txt)
+        )
+        targets_char_sprites = bool(
+            re.search(r"(?:sprites/animated|sprite_?sheet|portrait|render_sprites)", py_txt, re.IGNORECASE)
+        )
+        if uses_bpy_prims and targets_char_sprites:
+            blender_doll_sprite_scripts.append(py_p.name)
+
+    if blender_doll_sprite_scripts:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_CHAR_BLENDER_DOLL_STYLE_CLASH: detected crude Blender primitive-mesh character sprite renderer ("
+            + ", ".join(blender_doll_sprite_scripts[:4])
+            + "); never mix blocky 3D primitive doll sprites with hand-pixelled 2D HD-2D heroes (HD2D-CHAR-STYLE-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1124,6 +1148,7 @@ def audit_hd2d_godot_project(
         "small_font_locations": small_font_locations,
         "emoji_glyph_locations": emoji_glyph_locations,
         "format_ternary_mismatch_locations": format_ternary_mismatch_locations,
+        "blender_doll_sprite_scripts": blender_doll_sprite_scripts,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

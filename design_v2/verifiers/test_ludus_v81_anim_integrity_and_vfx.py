@@ -840,6 +840,36 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertEqual(rep_bad_strict["format_ternary_mismatch_locations"], ["ui_fmt.gd:3"])
             self.assertTrue(any("HD2D_FORMAT_TERNARY_MISMATCH" in e for e in rep_bad_strict["issues"]))
 
+    def test_v82_char_style_blender_doll_ban_and_front_back_walk_stride(self) -> None:
+        """Verifies HD2D-CHAR-STYLE-01 blocks Blender primitive-doll sprite renderers and HD2D-LOCO-STRIDE-02 repairs frozen front/back walk rows."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_minimal_godot_project(root)
+            scripts_dir = root / "scripts"
+            scripts_dir.mkdir(parents=True, exist_ok=True)
+            (scripts_dir / "render_sprites_blender.py").write_text(
+                "import bpy\n"
+                "bpy.ops.mesh.primitive_uv_sphere_add()\n"
+                "OUT = 'godot_project/assets/sprites/animated/npc_sheet.png'\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["hd2d_godot_ok"])
+            self.assertIn("render_sprites_blender.py", bad["blender_doll_sprite_scripts"])
+            self.assertTrue(any("HD2D_CHAR_BLENDER_DOLL_STYLE_CLASH" in e for e in bad["issues"]))
+
+            # Verify front/back frozen stride repair creates real alternating boot lift
+            cw, ch = 80, 120
+            fr = np.zeros((ch, cw, 4), dtype=np.uint8)
+            fr[16:96, 24:56] = (180, 200, 220, 255)   # Torso
+            fr[96:116, 26:37] = (60, 45, 35, 255)     # Left boot
+            fr[96:116, 43:54] = (60, 45, 35, 255)     # Right boot
+            repaired = foundry.enhance_frozen_front_back_walk_stride([fr.copy() for _ in range(4)], ground_y=115)
+            self.assertEqual(len(repaired), 4)
+            # Frame 0 lifts left boot, Frame 2 lifts right boot -> distinct boot silhouettes!
+            diff_0_2 = float(np.abs((repaired[0][94:117, :, 3] > 24).astype(np.float32) - (repaired[2][94:117, :, 3] > 24).astype(np.float32)).sum())
+            self.assertGreater(diff_0_2, 20.0)
+
 
 if __name__ == "__main__":
     unittest.main()
