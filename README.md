@@ -1,4 +1,4 @@
-# LUDUS-HARNESS (`v7.3`)
+# LUDUS-HARNESS (`v8.0`)
 
 **An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Diorama), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
@@ -49,7 +49,7 @@
 |---|---|---|
 | **`LOOP-V62-01`** | [`ludus_v6_triangulation_audit.py`](design_v2/verifiers/ludus_v6_triangulation_audit.py) | Single-command 23-Book Closed-Loop Triangulation Auditor across all 7 pillars (Color/Light, Composition/Silhouettes/Skeletal Rigs, Feel/VFX/Audio, UX/BGM/A11y, Engine/Fair-AI, Balance/Level Arch, and Track-D HD-2D/Steam Readiness) emitting `V6_TRIANGULATION_REPORT.md` |
 | **`HD2D-PARITY-LOOP-01`** | [`hd2d_visual_parity_loop.py`](design_v2/verifiers/hd2d_visual_parity_loop.py) | Reference-driven visual parity closed loop comparing live renders against target art-direction frames across 3-band luminance architecture, focal-vs-border vignette hierarchy, dynamic range, tilt-shift DoF sharpness gradient, and shadow crush — emitting side-by-side diagnostic sheets (`PASS >= 78/100`) |
-| **`HD2D-GODOT-V72-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost (`HD2D-JRPG-01`), Steam checklist (`STEAM-REL-01`), texel coherence (`HD2D-TEXEL-01`), commercial polish (`HD2D-AUDIO-01`/`HD2D-JUICE-01`), Web/Steam `.pck` + CJK font safety, pixel PBR/volumetrics (`HD2D-PBR-01`), shader-driven combat VFX (`HD2D-VFX-SHADER-01`), **Zero Invisible Walls physics-first boundaries (`HD2D-ENV-BOUNDARY-01`)**, and **Mobile Touch compatibility (`HD2D-MOBILE-TOUCH-01`)** |
+| **`HD2D-GODOT-V80-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), anisotropic/mipmap anti-aliasing (`HD2D-TEX-AA-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost (`HD2D-JRPG-01`), Steam checklist (`STEAM-REL-01`), texel coherence (`HD2D-TEXEL-01`), commercial polish (`HD2D-AUDIO-01`/`HD2D-JUICE-01`), Web/Steam `.pck` + CJK font safety, pixel PBR/volumetrics (`HD2D-PBR-01`), shader-driven combat VFX (`HD2D-VFX-SHADER-01`), **Zero Invisible Walls physics-first boundaries (`HD2D-ENV-BOUNDARY-01`)**, **Mobile Touch & 60fps Web DPR/WAV perf (`HD2D-MOBILE-TOUCH-01`/`HD2D-WEB-AUDIO-PERF-01`)**, **Walkable Path Affordance & 4-Phase Side-Walk Stride (`HD2D-WAYFIND-01`/`HD2D-LOCO-STRIDE-01`)**, and **Book-Grounded SDF Particle & 4-Layer Hurt VFX Craft (`HD2D-PARTICLE-CRAFT-01`)** |
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Franken-Vector stage overlays, AI dark-box HUD slop, Track-C pixel blur/smoothing leaks, and runs optional Gurney Gamut Mask + Chromatic Shadow + Framed Ink CV audits |
 | **`COMP-V60-01` / `SILH-V60-01`** | [`composition_and_silhouette_gate.py`](design_v2/verifiers/composition_and_silhouette_gate.py) | Enforces *Framed Ink* 3-mass Notan coherence, Focal Contrast Concentration (`FCCR`), Gurney edge hierarchy, Disney silhouette solidity & Anti-"Twins" / Mattesi *Force* Line-of-Action checks |
 | **`BAL-MATH-V60-01` / `ARCH-LVL-V60-01`** | [`balance_and_level_gate.py`](design_v2/verifiers/balance_and_level_gate.py) | Transitive cost-curve OLS outlier & God/Dump stat checks, intransitive payoff-matrix dominance pruning + mixed Nash equilibrium + Yomi 3-cycle, and Totten level topology (Prospect–Refuge, Arrival contrast, Molecule cyclomatic complexity, zero blind leaps, Safe Sandbox) |
@@ -83,7 +83,7 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (49 tests)
+# 1. Run full design_v2 regression suite (55 tests)
 cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py test_ludus_v63_hd2d_animation.py test_ludus_v64_hd2d_commercial_polish.py test_ludus_v67_multi_biome_foundry.py test_ludus_v68_8dir_animation.py test_ludus_v70_pbr_and_volumetrics.py test_ludus_v71_bridge_and_vfx.py test_ludus_v72_zero_invisible_walls.py test_ludus_v73_visual_parity_loop.py -v
 
 # 2. Run design v1 baseline verifier suite (9 tests)

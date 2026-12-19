@@ -538,6 +538,47 @@ def audit_hd2d_godot_project(
             "run `hd2d_spriteframes_foundry.py` v7.8 seamless 4-phase stride repair (HD2D-LOCO-STRIDE-01)."
         )
 
+    # 18. HD2D-PARTICLE-CRAFT-01 (v8.0 — Book-Grounded Particle & Hurt-Impact VFX Craft):
+    #     - Ban raw unshaded square BoxMesh/QuadMesh ambient particles without radial SDF / alpha texture
+    #     - Require 4-layer hurt/hit VFX stack (Contact Starburst + Dark Smoke Contrast Backing +
+    #       Directional Exponential-Drag Sparks + Floor-Bouncing Shards + Hurt Recoil) when combat exists
+    all_gd_clean = "\n".join(_strip_gd_comments(src) for _, src in gd_files)
+    all_shaders_txt = "\n".join(shader_texts)
+    has_sdf_particle_shader = bool(
+        any(p.name == "hd2d_vfx_particle.gdshader" for p in godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+        or re.search(r"\bshape_mode\b[\s\S]{0,600}?smoothstep\s*\(", all_shaders_txt)
+    )
+    has_layered_hurt_particles = bool(
+        re.search(r"\bHD2DParticleVFXKit\b", all_gd_clean)
+        or (
+            re.search(r"\bspawn_hurt_impact\b", all_gd_clean)
+            and re.search(r"\bapply_hurt_recoil\b", all_gd_clean)
+        )
+    )
+    raw_cube_ambient_particles = bool(
+        re.search(
+            r"\b(?:ember|mote|firefly|spore|wisp)[\w]*_mesh\s*(?::\s*\w+\s*)?:?=\s*BoxMesh\.new\s*\(",
+            all_gd_clean,
+            re.IGNORECASE,
+        )
+        or re.search(
+            r"motes\.name\s*=[\s\S]{0,420}?StandardMaterial3D\.new\s*\(\)(?![\s\S]{0,240}?(?:albedo_texture|ShaderMaterial))",
+            all_gd_clean,
+            re.IGNORECASE,
+        )
+    )
+    if raw_cube_ambient_particles:
+        warnings.append(
+            "HD2D_PARTICLE_RAW_SQUARE_BAN: detected raw BoxMesh/untextured-QuadMesh ambient particles; "
+            "replace with SDF soft-bokeh particles via `hd2d_vfx_particle.gdshader` / `HD2DParticleVFXKit.make_ambient_bokeh_motes()` (HD2D-PARTICLE-CRAFT-01)."
+        )
+    if has_3d_combat_juice and not (has_sdf_particle_shader and has_layered_hurt_particles):
+        warnings.append(
+            "HD2D_PARTICLE_MISSING_HURT_STACK: combat VFX lacks the 4-layer book-grounded hurt/hit stack "
+            "(Contact Starburst + Dark Smoke Contrast Backing + Directional Exponential-Drag Needle Sparks + Floor-Bouncing Shards + Hurt Recoil); "
+            "wire `HD2DParticleVFXKit` + `hd2d_vfx_particle.gdshader` (HD2D-PARTICLE-CRAFT-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -586,6 +627,9 @@ def audit_hd2d_godot_project(
         "has_walkable_path_affordance": has_walkable_path_affordance,
         "has_side_walk_stride_alternation": has_side_walk_stride_alternation,
         "frozen_side_walk_actors": frozen_side_walk_actors,
+        "has_sdf_particle_shader": has_sdf_particle_shader,
+        "has_layered_hurt_particles": has_layered_hurt_particles,
+        "raw_cube_ambient_particles": raw_cube_ambient_particles,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
@@ -595,7 +639,7 @@ def audit_hd2d_godot_project(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v7.9 Godot 4 HD-2D, Zero-Invisible-Walls, Anti-Aliasing & Steam Readiness Gate")
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v8.0 Godot 4 HD-2D, Zero-Invisible-Walls, Anti-Aliasing, Particle Craft & Steam Readiness Gate")
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--commercial", action="store_true", help="Enforce commercial & Zero-Invisible-Walls physics checks as hard errors.")

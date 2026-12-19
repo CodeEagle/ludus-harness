@@ -250,6 +250,57 @@ class TestLudusV72ZeroInvisibleWalls(unittest.TestCase):
             self.assertTrue(Path(p_res["roughness"]).is_file())
             self.assertTrue(Path(p_res["ao"]).is_file())
 
+    def test_v80_particle_craft_gate_and_hurt_vfx_kit(self) -> None:
+        """Verifies HD2D-PARTICLE-CRAFT-01 catches raw square ambient cubes & missing hurt stack, and passes once v8.0 kit is wired."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = root / "godot_project"
+            (gp / "scripts").mkdir(parents=True)
+            (gp / "shaders").mkdir(parents=True)
+            (gp / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+
+            # Bad project: combat with raw BoxMesh ambient embers and no SDF particle shader / hurt kit
+            (gp / "scripts" / "battle.gd").write_text(
+                "extends Node3D\n"
+                "func spawn_damage_number():\n"
+                "\tvar lbl = Label3D.new()\n"
+                "\tvar p = CPUParticles3D.new()\n"
+                "\tvar ember_mesh := BoxMesh.new()\n"
+                "\tember_mesh.size = Vector3(0.06, 0.06, 0.06)\n",
+                encoding="utf-8",
+            )
+            bad = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(bad["raw_cube_ambient_particles"])
+            self.assertFalse(bad["has_sdf_particle_shader"])
+            self.assertFalse(bad["has_layered_hurt_particles"])
+            warn_str = "\n".join(bad["warnings"])
+            self.assertIn("HD2D_PARTICLE_RAW_SQUARE_BAN", warn_str)
+            self.assertIn("HD2D_PARTICLE_MISSING_HURT_STACK", warn_str)
+
+            # Good project: wire v8.0 hd2d_vfx_particle.gdshader + HD2DParticleVFXKit
+            harness_rt = Path(__file__).resolve().parent.parent / "runtime" / "godot"
+            (gp / "shaders" / "hd2d_vfx_particle.gdshader").write_text(
+                (harness_rt / "shaders" / "hd2d_vfx_particle.gdshader").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "battle.gd").write_text(
+                "extends Node3D\n"
+                "var kit := HD2DParticleVFXKit.new()\n"
+                "func _ready():\n"
+                "\tvar lbl = Label3D.new()\n"
+                "\tvar motes = HD2DParticleVFXKit.make_ambient_bokeh_motes('res://shaders/hd2d_vfx_particle.gdshader')\n"
+                "\tkit.spawn_hurt_impact(Vector3.ZERO, Vector3(-1, 0.2, 0.1), 'blade', 1.0)\n"
+                "\tHD2DParticleVFXKit.apply_hurt_recoil(self, Vector3(-1, 0, 0))\n",
+                encoding="utf-8",
+            )
+            good = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(good["raw_cube_ambient_particles"])
+            self.assertTrue(good["has_sdf_particle_shader"])
+            self.assertTrue(good["has_layered_hurt_particles"])
+            good_warn_str = "\n".join(good["warnings"])
+            self.assertNotIn("HD2D_PARTICLE_RAW_SQUARE_BAN", good_warn_str)
+            self.assertNotIn("HD2D_PARTICLE_MISSING_HURT_STACK", good_warn_str)
+
 
 if __name__ == "__main__":
     unittest.main()
