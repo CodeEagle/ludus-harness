@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.25.0`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.26.0`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -42,7 +42,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.25.0`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.26.0`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -68,7 +68,7 @@ python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
 - **Multi-Chapter Consolidation & Connected Continent Atlas (`HD2D-MULTI-SCENE-DEDUP-01`, `HD2D-WORLD-MAP-ATLAS-01`, `HD2D-MINIMAP-RADAR-01`)**:
   - Use ONE parameterized scene script per zone archetype driven by a declarative `ChapterRegistry` + namespaced `chapters_state[chapter_id]` save state — never clone `overworld_1.gd` / `overworld_2.gd`.
   - Pair multi-chapter campaigns with a connected 3D continent (`GrandWorldContinentScene`), declarative `WorldAtlasRegistry` (`WORLD_NODES` / `WORLD_ROUTES` / `discover_world_node` / `activate_world_shrine`), interactive painted World Map overlay (`world_map_overlay.gd`), and live exploration corner Mini-Map & Compass Radar (`HD2DMiniMapRadar` + `get_minimap_markers` + `get_world_bounds`).
-  - Ship per-chapter illustrated story CG panels + codex lore gallery (`assets/**/cg_*.png` + `get_chapter_cg_path` + `CHAPTER_CG_CAPTIONS`, `HD2D-STORY-CG-LORE-GALLERY-01`), per-macro-region BGM moods & endgame sovereign overlord floors (`HD2D-REGIONAL-BGM-OVERLORDS-01`), and a bespoke 3D weapon `.glb` arsenal (`assets/models/wpn_*.glb`) with a hero/equipment lookup manifest (`resolve_weapon_path`, `HD2D-WEAPON-ARSENAL-MANIFEST-01`).
+  - Ship per-chapter illustrated story CG panels + codex lore gallery (`assets/**/cg_*.png` + `get_chapter_cg_path` + `CHAPTER_CG_CAPTIONS`, `HD2D-STORY-CG-LORE-GALLERY-01`), per-macro-region BGM moods & endgame sovereign overlord floors (`HD2D-REGIONAL-BGM-OVERLORDS-01`), and a bespoke 3D weapon `.glb` arsenal (`assets/models/wpn_*.glb`) with a hero/equipment lookup manifest (`resolve_weapon_path`, `HD2D-WEAPON-ARSENAL-MANIFEST-01`), plus chapter epilogue CG panels (`cg_epilogue_*.png` + `get_chapter_epilogue_cg_path`) and regional inn banquet meal buffs (`BANQUET_DISHES` / `order_banquet_dish` + `active_banquet_buff`, `HD2D-EPILOGUE-CG-BANQUET-01`).
 - **Long-Form JRPG Campaign, Bond Ranks & Moral Choices (`HD2D-LONGFORM-PROGRESSION-01`, `HD2D-LONGFORM-EXPLORATION-01`, `HD2D-CHAR-BONDS-CHOICES-01`)**:
   - Wire `hd2d_jrpg_campaign_kit.gd` (`HD2DJRPGCampaignKit`) for Lv.1–75 quadratic EXP curves, 8-stat RPG math (`max_hp`, `max_sp`, `atk`, `matk`, `def`, `edef`, `spd`, `crit`, `eva`), weapon `+1..+5` forging & permanent stat nuts (`weapon_plus`, `nut_bonuses`), JP battle awards & JP skill learning (`compute_battle_jp_gain`, `get_unlocked_skills(..., learned_skill_ids)`), companion bond rank scaling (`compute_bond_rank`, `compute_bond_stat_bonus` Ranks 1–5 + dual-strike assist chance), 3-slot equipment (`weapon`, `armor`, `accessory`) + shop economy, active+bench (75%) EXP sharing, HH:MM:SS playtime formatting, and deterministic campaign-hour estimation; pair with branching chapter moral choices (`record_story_choice` / `moral_alignment`) and character bond/banter episodes.
   - Enable `--long-form` on `hd2d_godot_gate.py` for full commercial campaigns (`>= 10` chapters, roaming packs + persistent treasure chests, side quests + bestiary + endgame tower/gauntlet, multi-slot playtime saves, local `battle_speed_mult` + `battle_auto_mode` without mutating global `Engine.time_scale`, and `>= 12.0h` estimated campaign length).

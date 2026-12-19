@@ -1948,6 +1948,49 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_STORY_CG_LORE_GALLERY_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_WEAPON_ARSENAL_MANIFEST_MISSING" in w for w in good["warnings"]))
 
+    def test_v826_epilogue_cgs_and_culinary_buffs(self) -> None:
+        """Verifies v8.26 Rule 63: HD2D-EPILOGUE-CG-BANQUET-01 (chapter epilogue CG panels & regional banquet meal buffs)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bad_root = tmp_dir / "bad_v826"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            cg_dir = gp_bad / "assets" / "textures" / "cg"
+            cg_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (60, 90, 120, 255)).save(cg_dir / f"cg_ch{idx:02d}_demo.png")
+            (gp_bad / "scripts" / "story_no_epilogue.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                'const SLOTS := ["weapon", "armor", "accessory"]\n'
+                "const CHAPTER_CG_CAPTIONS := {}\n"
+                "func buy_shop_item(_id: String) -> bool: return true\n"
+                "func get_chapter_cg_path(idx: int) -> String: return 'res://assets/textures/cg/cg_ch%02d_demo.png' % idx\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(bad["has_illustrated_story_cg_and_lore_gallery"])
+            self.assertFalse(bad["has_epilogue_cgs_and_culinary_buff_system"])
+            self.assertTrue(any("HD2D_EPILOGUE_CG_OR_BANQUET_MISSING" in w for w in bad["warnings"]))
+
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 36), (120, 90, 60, 255)).save(cg_dir / f"cg_epilogue_ch{idx:02d}_demo.png")
+            ico_dir = gp_bad / "assets" / "icons"
+            ico_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 5):
+                Image.new("RGBA", (64, 64), (190, 130, 70, 255)).save(ico_dir / f"icon_food_{idx:02d}.png")
+            (gp_bad / "scripts" / "epilogue_banquet.gd").write_text(
+                "extends Node\n"
+                "const BANQUET_DISHES := []\n"
+                "var active_banquet_buff: Dictionary = {}\n"
+                "func get_chapter_epilogue_cg_path(idx: int) -> String: return 'res://assets/textures/cg/cg_epilogue_ch%02d_demo.png' % idx\n"
+                "func order_banquet_dish(_id: String) -> Dictionary: return {'ok': true}\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_epilogue_cgs_and_culinary_buff_system"])
+            self.assertFalse(any("HD2D_EPILOGUE_CG_OR_BANQUET_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

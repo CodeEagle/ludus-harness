@@ -8,7 +8,100 @@ extends Node3D
 ## Headless-safe, spawns zero dynamic 3D lights (WebGL2 8-light safe), and strictly caps additive alpha.
 
 const ENERGY_BEAM_SHADER_PATH := "res://shaders/vfx_energy_beam.gdshader"
+const WEAPON_MANIFEST_SCRIPT_PATH := "res://scripts/hd2d_weapon_arsenal_manifest.gd"
 const MAX_PEAK_ALPHA := 0.50
+
+@export var use_glb_weapon_meshes: bool = true
+
+static var _glb_scene_cache: Dictionary = {}
+static var _manifest_script: Script = null
+static var _manifest_checked: bool = false
+
+var last_mounted_glb_path: String = ""
+
+
+static func _get_manifest_script() -> Script:
+	if not _manifest_checked:
+		_manifest_checked = true
+		if ResourceLoader.exists(WEAPON_MANIFEST_SCRIPT_PATH):
+			_manifest_script = ResourceLoader.load(WEAPON_MANIFEST_SCRIPT_PATH) as Script
+	return _manifest_script
+
+
+static func resolve_glb_weapon_path(weapon_kind: String, explicit_model_path: String = "") -> String:
+	if not explicit_model_path.is_empty() and ResourceLoader.exists(explicit_model_path):
+		return explicit_model_path
+	var manifest := _get_manifest_script()
+	if manifest == null:
+		return ""
+	var p := ""
+	if manifest.has_method("resolve_weapon_path"):
+		p = String(manifest.call("resolve_weapon_path", weapon_kind, weapon_kind, weapon_kind))
+	elif manifest.has_method("get_model_path_by_type"):
+		p = String(manifest.call("get_model_path_by_type", weapon_kind))
+	if not p.is_empty() and ResourceLoader.exists(p):
+		return p
+	return ""
+
+
+static func _load_cached_glb_scene(glb_path: String) -> PackedScene:
+	if glb_path.is_empty():
+		return null
+	if _glb_scene_cache.has(glb_path):
+		return _glb_scene_cache[glb_path] as PackedScene
+	if not ResourceLoader.exists(glb_path):
+		return null
+	var scene := ResourceLoader.load(glb_path) as PackedScene
+	if scene != null:
+		_glb_scene_cache[glb_path] = scene
+	return scene
+
+
+static func _disable_shadows_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for ch in node.get_children():
+		_disable_shadows_recursive(ch)
+
+
+func _try_mount_glb_weapon(
+	arm_pivot: Node3D,
+	kind: String,
+	dir_x: float,
+	sc: float,
+	aura_col: Color,
+	out_mats: Array[StandardMaterial3D],
+	explicit_model_path: String = ""
+) -> bool:
+	last_mounted_glb_path = ""
+	if not use_glb_weapon_meshes:
+		return false
+	if kind == "claw" or kind == "void" or kind == "dark":
+		if explicit_model_path.is_empty():
+			return false
+	var glb_path := resolve_glb_weapon_path(kind, explicit_model_path)
+	if glb_path.is_empty():
+		return false
+	var scene := _load_cached_glb_scene(glb_path)
+	if scene == null:
+		return false
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return false
+	inst.name = "MountedWeaponGLB"
+	_disable_shadows_recursive(inst)
+	# Weapons are authored upright along +Y in glTF; tilt horizontally along swing arm direction dir_x
+	inst.rotation_degrees = Vector3(0.0, 0.0, 90.0 if dir_x < 0.0 else -90.0)
+	inst.position = Vector3(dir_x * 0.34 * sc, 0.0, 0.0)
+	inst.scale = Vector3.ONE * (1.08 * sc)
+	arm_pivot.add_child(inst)
+	var edge_glow := _make_additive_mat(aura_col, 0.42, 5)
+	out_mats.append(edge_glow)
+	var aura_quad := _make_quad_mesh_instance(Vector2(1.12 * sc, 0.22 * sc), edge_glow, 5)
+	aura_quad.position = Vector3(dir_x * 0.86 * sc, 0.0, 0.03)
+	arm_pivot.add_child(aura_quad)
+	last_mounted_glb_path = glb_path
+	return true
 
 
 func spawn_weapon_windup_glint(
@@ -81,7 +174,8 @@ func spawn_melee_weapon_swing(
 	facing_x: float = -1.0,
 	slash_angle_deg: float = -32.0,
 	scale_mul: float = 1.0,
-	dur: float = 0.18
+	dur: float = 0.18,
+	model_path: String = ""
 ) -> void:
 	if not is_inside_tree():
 		return
@@ -112,7 +206,9 @@ func spawn_melee_weapon_swing(
 	swing_root.add_child(arm_pivot)
 
 	var weapon_mats: Array[StandardMaterial3D] = []
-	_build_weapon_construct(arm_pivot, kind, dir_x, sc, core_col, aura_col, accent_col, weapon_mats)
+	var mounted_glb := _try_mount_glb_weapon(arm_pivot, kind, dir_x, sc, aura_col, weapon_mats, model_path)
+	if not mounted_glb:
+		_build_weapon_construct(arm_pivot, kind, dir_x, sc, core_col, aura_col, accent_col, weapon_mats)
 
 	# Curved 145-degree ribbon trail using vfx_energy_beam.gdshader
 	var r_inner := 0.56 * sc
@@ -231,6 +327,45 @@ func spawn_finisher_cross_cleave(
 	tw.chain().tween_callback(func() -> void:
 		if is_instance_valid(cleave_root):
 			cleave_root.queue_free()
+	)
+
+
+func spawn_spell_weapon_cast(
+	actor_pos: Vector3,
+	weapon_kind: String = "staff",
+	facing_x: float = -1.0,
+	dur: float = 0.24,
+	model_path: String = ""
+) -> void:
+	if not is_inside_tree():
+		return
+	var safe_dur := clampf(dur, 0.08, 1.20)
+	var dir_x := -1.0 if facing_x < 0.0 else 1.0
+	var kind := weapon_kind.strip_edges().to_lower()
+	var pal := _weapon_palette(kind)
+	var aura_col: Color = pal["aura"]
+
+	var cast_root := Node3D.new()
+	cast_root.name = "SpellWeaponCast"
+	cast_root.position = actor_pos + Vector3(dir_x * 0.42, 1.24, 0.24)
+	cast_root.scale = Vector3.ONE * 0.32
+	add_child(cast_root)
+
+	var weapon_mats: Array[StandardMaterial3D] = []
+	var mounted_glb := _try_mount_glb_weapon(cast_root, kind, dir_x, 0.92, aura_col, weapon_mats, model_path)
+	if not mounted_glb:
+		_build_weapon_construct(cast_root, kind, dir_x, 0.88, pal["core"], aura_col, pal["accent"], weapon_mats)
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(cast_root, "scale", Vector3.ONE * 1.02, safe_dur * 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(cast_root, "position:y", actor_pos.y + 1.48, safe_dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(cast_root, "rotation_degrees:z", dir_x * -24.0, safe_dur).set_ease(Tween.EASE_OUT)
+	tw.tween_property(cast_root, "scale", Vector3.ONE * 0.12, safe_dur * 0.35).set_delay(safe_dur * 0.65).set_ease(Tween.EASE_IN)
+	for wm in weapon_mats:
+		tw.tween_property(wm, "albedo_color:a", 0.0, safe_dur * 0.38).set_delay(safe_dur * 0.62).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(cast_root):
+			cast_root.queue_free()
 	)
 
 

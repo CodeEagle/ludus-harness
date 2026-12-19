@@ -784,6 +784,29 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-WEAPON-ARSENAL-MANIFEST-01)."
         )
 
+    # 63. HD2D-EPILOGUE-CG-BANQUET-01 (v8.26 — Epilogue Story CG Panels & Regional Banquet Meal Buffs)
+    epilogue_cg_files = (
+        [p for p in assets_dir.rglob("cg_epilogue_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    food_icon_files = [p for p in icon_png_files if "food" in p.name.lower()]
+    has_epilogue_cgs = len(epilogue_cg_files) >= 4 and bool(
+        re.search(r"\b(get_chapter_epilogue_cg_path|EPILOGUE_CG_CAPTIONS|get_epilogue_cg_caption)\b", ctx.all_gd_clean)
+    )
+    has_culinary_buffs = len(food_icon_files) >= 4 and bool(
+        re.search(r"\b(BANQUET_DISHES|order_banquet_dish|CULINARY_TEA_LORE)\b", ctx.all_gd_clean)
+        and re.search(r"\bactive_banquet_buff\b", ctx.all_gd_clean)
+    )
+    has_epilogue_cgs_and_culinary_buff_system = has_epilogue_cgs and has_culinary_buffs
+    if has_illustrated_story_cg_and_lore_gallery and has_equipment_and_shop and chapter_count >= 5 and not has_epilogue_cgs_and_culinary_buff_system:
+        ctx.warnings.append(
+            "HD2D_EPILOGUE_CG_OR_BANQUET_MISSING: story-CG JRPG lacks chapter epilogue CG panels "
+            "(`cg_epilogue_*.png` >= 4 + `get_chapter_epilogue_cg_path`) or regional inn banquet meal buffs "
+            "(`BANQUET_DISHES`/`order_banquet_dish` + `active_banquet_buff` + `icon_food_*.png`) "
+            "(HD2D-EPILOGUE-CG-BANQUET-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -838,5 +861,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_illustrated_story_cg_and_lore_gallery": has_illustrated_story_cg_and_lore_gallery,
             "has_regional_bgm_and_endgame_overlords": has_regional_bgm_and_endgame_overlords,
             "has_weapon_glb_arsenal_manifest": has_weapon_glb_arsenal_manifest,
+            "has_epilogue_cgs_and_culinary_buff_system": has_epilogue_cgs_and_culinary_buff_system,
         }
     )
