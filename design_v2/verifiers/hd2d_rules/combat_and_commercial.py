@@ -1037,6 +1037,48 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "`icon_seed_*`/`icon_silk_*`/`icon_keepsake_*` >= 4) (HD2D-HOMESTEAD-KEEPSAKE-01)."
         )
 
+    # 71. HD2D-CARAVAN-MOUNT-FORMATION-01 (v8.34 — Caravan Trade Routes, Sacred Spirit Mounts & Tactical Battle Formations)
+    caravan_cg_files = (
+        [p for p in assets_dir.rglob("cg_caravan_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    caravan_icon_files = [
+        p
+        for p in icon_png_files
+        if ("mount" in p.name.lower() or "trade" in p.name.lower() or "formation" in p.name.lower())
+    ]
+    has_caravan_trade = len(caravan_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(CARAVAN_TRADE_ROUTES|dispatch_caravan_trade|completed_caravan_trades)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_tactical_formations = len(caravan_icon_files) >= 4 and bool(
+        re.search(
+            r"\b(TACTICAL_FORMATION_CATALOG|set_tactical_formation|active_tactical_formation)\b",
+            ctx.all_gd_clean,
+        )
+        and re.search(
+            r"\b(SACRED_MOUNT_CATALOG|equip_sacred_mount|active_sacred_mount)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_caravan_trade_and_tactical_formations = has_caravan_trade and has_tactical_formations
+    if (
+        has_spirit_homestead_and_companion_keepsakes
+        and has_woodblock_folio_and_lantern_riddle_system
+        and chapter_count >= 5
+        and not has_caravan_trade_and_tactical_formations
+    ):
+        ctx.warnings.append(
+            "HD2D_CARAVAN_OR_FORMATION_MISSING: grand-continent JRPG lacks caravan trade contracts "
+            "(`CARAVAN_TRADE_ROUTES`/`dispatch_caravan_trade` + `cg_caravan_*.png` >= 4) or sacred mounts & "
+            "tactical battle formations (`SACRED_MOUNT_CATALOG`/`equip_sacred_mount` + "
+            "`TACTICAL_FORMATION_CATALOG`/`set_tactical_formation` + `icon_mount_*`/`icon_trade_*`/`icon_formation_*` >= 4) "
+            "(HD2D-CARAVAN-MOUNT-FORMATION-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -1099,5 +1141,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_celestial_divination_and_expedition_realms": has_celestial_divination_and_expedition_realms,
             "has_woodblock_folio_and_lantern_riddle_system": has_woodblock_folio_and_lantern_riddle_system,
             "has_spirit_homestead_and_companion_keepsakes": has_spirit_homestead_and_companion_keepsakes,
+            "has_caravan_trade_and_tactical_formations": has_caravan_trade_and_tactical_formations,
         }
     )
