@@ -1689,6 +1689,74 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_COMBAT_DASH_CHOREO_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_WEAPON_PROJECTILE_VFX_MISSING" in w for w in good["warnings"]))
 
+    def test_v822_seamless_signal_guard_follower_facing_and_rpg_depth(self) -> None:
+        """Verifies v8.22 canonical actor/campaign kits & Rules 53-55 (suspended signal guard, follower facing & 8-stat/JP tactical depth)."""
+        # 1. Verify canonical v8.22 runtime kits contracts
+        actor_src = (RUNTIME_GODOT_DIR / "hd2d_animated_actor.gd").read_text(encoding="utf-8")
+        for sym in ("func get_facing_dir8(", "static func dir8_to_vec3(", "func clear_combat_transients("):
+            self.assertIn(sym, actor_src)
+
+        camp_src = (RUNTIME_GODOT_DIR / "hd2d_jrpg_campaign_kit.gd").read_text(encoding="utf-8")
+        for sym in ("static func compute_battle_jp_gain(", "weapon_plus", "nut_bonuses", '"edef"', '"crit"', '"eva"', "learned_skill_ids"):
+            self.assertIn(sym, camp_src)
+
+        # 2. Negative & Positive gate checks for Rules 53-55
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bad_root = tmp_dir / "bad_v822"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "world_plain.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "var boost_level := 0\n"
+                "var shield := 4\n"
+                "var revealed_weaknesses := []\n"
+                "var follower_actors: Array = []\n"
+                "func spawn_damage_num():\n"
+                "\tvar _l := Label3D.new()\n"
+                "\tvar _p := CPUParticles3D.new()\n"
+                "func suspend_for_seamless_battle() -> Dictionary: return {}\n"
+                "func resume_from_seamless_battle(_v: bool, _t: String) -> void: pass\n"
+                "func _refresh_active_party_visuals() -> void: pass\n"
+                "func _update_followers(_dt: float) -> void: pass\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_suspended_battle_signal_guard"])
+            self.assertFalse(bad["has_directional_follower_alignment"])
+            self.assertFalse(bad["has_tactical_rpg_stat_and_command_depth"])
+            self.assertTrue(any("HD2D_SEAMLESS_SIGNAL_GUARD_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_FOLLOWER_FACING_UNALIGNED" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_RPG_STAT_CMD_DEPTH_MISSING" in w for w in bad["warnings"]))
+
+            (gp_bad / "scripts" / "world_v822.gd").write_text(
+                "extends Node3D\n"
+                "var _battle_suspended: bool = false\n"
+                "var _pending_party_refresh: bool = false\n"
+                "func _refresh_active_party_visuals() -> void:\n"
+                "\tif _battle_suspended:\n"
+                "\t\t_pending_party_refresh = true\n"
+                "\t\treturn\n"
+                "func _align_followers(hero: Node3D) -> Vector3:\n"
+                "\tvar d: String = hero.get_facing_dir8()\n"
+                "\treturn -HD2DAnimatedActor.dir8_to_vec3(d)\n"
+                "func _tactical_step(u: Dictionary) -> void:\n"
+                '\tvar _s := {"edef": 24, "crit": 16, "eva": 10}\n'
+                "\tvar _jp := HD2DJRPGCampaignKit.compute_battle_jp_gain(120, false)\n"
+                '\tu["defending"] = true\n'
+                '\tu["limit"] = 100\n'
+                "\tvar _synergy_pips := 2\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_suspended_battle_signal_guard"])
+            self.assertTrue(good["has_directional_follower_alignment"])
+            self.assertTrue(good["has_tactical_rpg_stat_and_command_depth"])
+            self.assertFalse(any("HD2D_SEAMLESS_SIGNAL_GUARD_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_FOLLOWER_FACING_UNALIGNED" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_RPG_STAT_CMD_DEPTH_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,12 +1,13 @@
 class_name HD2DJRPGCampaignKit
 extends RefCounted
-## LUDUS-HARNESS v8.19 — Universal Long-Form JRPG Campaign, Progression & Economy Kit
+## LUDUS-HARNESS v8.22 — Universal Long-Form JRPG Campaign, Progression & Economy Kit
 ## (`HD2D-LONGFORM-PROGRESSION-01` / `HD2D-LONGFORM-EXPLORATION-01` / `SYS-GATE-03`)
 ## Pure, game-agnostic RPG math & campaign architecture helpers:
 ##   - Smooth Lv.1..75 quadratic-polynomial EXP curve for 12-20+ hour campaigns
-##   - 3-slot Equipment (`weapon`, `armor`, `accessory`) + level/rank effective stat aggregator
-##   - Active + Bench (75%) EXP sharing with automatic level-up HP/SP delta top-up
-##   - Level-gated skill unlocking, HH:MM:SS playtime formatting, and content-hour estimator
+##   - 8-Stat RPG sheet (`max_hp`, `max_sp`, `atk`, `matk`, `def`, `edef`, `spd`, `crit`, `eva`)
+##   - 3-slot Equipment (`weapon`, `armor`, `accessory`), weapon forging (+1..+5), & stat nuts
+##   - Active + Bench (75%) EXP & JP sharing with automatic level-up HP/SP delta top-up
+##   - Level- or JP-unlocked skill progression, HH:MM:SS playtime formatting, and content-hour estimator
 ##   - Kramarzewski 5-Tier MBT Formula-Derived Stat Pyramid (`derive_mbt_five_tier_stats`)
 
 const MAX_LEVEL := 75
@@ -37,6 +38,10 @@ static func exp_for_next_level(level: int) -> int:
 	return int(40 + 22 * lv + 5 * lv * lv)
 
 
+static func compute_battle_jp_gain(exp_gain: int, is_boss: bool = false) -> int:
+	return maxi(14, int(round(sqrt(float(maxi(1, exp_gain))) * 2.6)) + (38 if is_boss else 0))
+
+
 static func compute_effective_stats(
 	base: Dictionary,
 	level: int,
@@ -54,6 +59,11 @@ static func compute_effective_stats(
 	var b_matk := float(base.get("base_matk", base.get("matk", 36)))
 	var b_def := float(base.get("base_def", base.get("def", 20)))
 	var b_spd := float(base.get("base_spd", base.get("spd", 28)))
+	var b_edef := 0.85 * b_def + 0.25 * b_matk
+	if base.has("base_edef"):
+		b_edef = float(base["base_edef"])
+	elif not base.has("base_def") and base.has("edef"):
+		b_edef = float(base["edef"])
 
 	var is_lead := bool(base.get("is_protagonist", false))
 	var r_hp := (24.0 * rank_off) if is_lead else (8.0 * rank_off)
@@ -65,7 +75,13 @@ static func compute_effective_stats(
 	var atk := int(round(b_atk * (1.0 + 0.068 * lv_off) + r_off))
 	var matk := int(round(b_matk * (1.0 + 0.068 * lv_off) + r_off))
 	var def_v := int(round(b_def * (1.0 + 0.062 * lv_off) + r_off * 0.7))
+	var edef_v := int(round(b_edef * (1.0 + 0.062 * lv_off) + r_off * 0.7))
 	var spd := int(round(b_spd * (1.0 + 0.022 * lv_off)))
+	var crit_v := 10 + int(b_spd * 0.15)
+	var eva_v := 6 + int(b_spd * 0.14)
+
+	var weapon_plus := clampi(int(base.get("weapon_plus", 0)), 0, 5)
+	var has_weapon_equip := false
 
 	for slot_key in ["weapon", "armor", "accessory"]:
 		var eq_id := String(equip_map.get(slot_key, ""))
@@ -74,10 +90,40 @@ static func compute_effective_stats(
 		var eq: Dictionary = equip_db[eq_id]
 		max_hp += int(eq.get("hp", 0))
 		max_sp += int(eq.get("sp", 0))
-		atk += int(eq.get("atk", 0))
-		matk += int(eq.get("matk", 0))
-		def_v += int(eq.get("def", 0))
+		if slot_key == "weapon":
+			has_weapon_equip = true
+			var w_mult := 1.0 + 0.12 * float(weapon_plus)
+			atk += int(round(float(eq.get("atk", 0)) * w_mult)) + 3 * weapon_plus
+			matk += int(round(float(eq.get("matk", 0)) * w_mult)) + 3 * weapon_plus
+		else:
+			atk += int(eq.get("atk", 0))
+			matk += int(eq.get("matk", 0))
+		var eq_def := int(eq.get("def", 0))
+		def_v += eq_def
+		if eq.has("edef"):
+			edef_v += int(eq.get("edef", 0))
+		elif slot_key == "armor" or slot_key == "accessory":
+			edef_v += int(round(0.8 * float(eq_def)))
 		spd += int(eq.get("spd", 0))
+		crit_v += int(eq.get("crit", 0))
+		eva_v += int(eq.get("eva", 0))
+
+	if weapon_plus > 0 and not has_weapon_equip:
+		atk += 4 * weapon_plus
+		matk += 4 * weapon_plus
+
+	var nuts_v: Variant = base.get("nut_bonuses", {})
+	if typeof(nuts_v) == TYPE_DICTIONARY:
+		var nuts: Dictionary = nuts_v
+		max_hp += int(nuts.get("hp", 0))
+		max_sp += int(nuts.get("sp", 0))
+		atk += int(nuts.get("atk", 0))
+		matk += int(nuts.get("matk", 0))
+		def_v += int(nuts.get("def", 0))
+		edef_v += int(nuts.get("edef", 0))
+		spd += int(nuts.get("spd", 0))
+		crit_v += int(nuts.get("crit", 0))
+		eva_v += int(nuts.get("eva", 0))
 
 	return {
 		"level": lv,
@@ -86,7 +132,10 @@ static func compute_effective_stats(
 		"atk": maxi(12, atk),
 		"matk": maxi(12, matk),
 		"def": maxi(8, def_v),
+		"edef": maxi(8, edef_v),
 		"spd": maxi(10, spd),
+		"crit": clampi(crit_v, 8, 48),
+		"eva": clampi(eva_v, 5, 38),
 	}
 
 
@@ -106,7 +155,10 @@ static func sync_actor_stats_inplace(
 	actor["atk"] = int(eff["atk"])
 	actor["matk"] = int(eff["matk"])
 	actor["def"] = int(eff["def"])
+	actor["edef"] = int(eff["edef"])
 	actor["spd"] = int(eff["spd"])
+	actor["crit"] = int(eff["crit"])
+	actor["eva"] = int(eff["eva"])
 	if refill_delta:
 		var d_hp := maxi(0, int(actor["max_hp"]) - old_max_hp)
 		var d_sp := maxi(0, int(actor["max_sp"]) - old_max_sp)
@@ -167,13 +219,15 @@ static func award_party_exp(
 	return level_ups
 
 
-static func get_unlocked_skills(all_skills: Array, level: int) -> Array:
+static func get_unlocked_skills(all_skills: Array, level: int, learned_skill_ids: Array = []) -> Array:
 	var out: Array = []
 	for sk in all_skills:
 		if typeof(sk) == TYPE_DICTIONARY:
-			var req_lv := int((sk as Dictionary).get("unlock_lv", 1))
-			if level >= req_lv:
-				out.append(sk)
+			var sk_dict: Dictionary = sk
+			var req_lv := int(sk_dict.get("unlock_lv", 1))
+			var sk_id := String(sk_dict.get("id", ""))
+			if level >= req_lv or (not sk_id.is_empty() and learned_skill_ids.has(sk_id)):
+				out.append(sk_dict)
 	if out.is_empty() and not all_skills.is_empty():
 		out.append(all_skills[0])
 	return out

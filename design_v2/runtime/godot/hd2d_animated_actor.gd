@@ -426,6 +426,23 @@ func _get_weather_controller() -> Node:
 	return get_tree().get_first_node_in_group("hd2d_weather_controllers")
 
 
+func get_facing_dir8() -> String:
+	return _dir8
+
+
+static func dir8_to_vec3(dir8: String) -> Vector3:
+	match dir8:
+		"e": return Vector3(1.0, 0.0, 0.0)
+		"w": return Vector3(-1.0, 0.0, 0.0)
+		"s": return Vector3(0.0, 0.0, 1.0)
+		"n": return Vector3(0.0, 0.0, -1.0)
+		"ne": return Vector3(1.0, 0.0, -1.0).normalized()
+		"nw": return Vector3(-1.0, 0.0, -1.0).normalized()
+		"se": return Vector3(1.0, 0.0, 1.0).normalized()
+		"sw": return Vector3(-1.0, 0.0, 1.0).normalized()
+		_: return Vector3(0.0, 0.0, 1.0)
+
+
 func _dir8_to_vec3(d: String) -> Vector3:
 	match d:
 		"e": return Vector3(1.0, 0.0, 0.0)
@@ -734,6 +751,14 @@ func _kill_combat_motion_tween() -> void:
 	if _hurt_tween != null and is_instance_valid(_hurt_tween):
 		_hurt_tween.kill()
 	_hurt_tween = null
+
+
+func clear_combat_transients() -> void:
+	_kill_combat_motion_tween()
+	if sprite != null:
+		sprite.position = Vector3.ZERO
+		sprite.scale = _base_sprite_scale
+	_stride_lean_rad = 0.0
 
 
 func spawn_dash_afterimage(tint_col: Color = Color(0.42, 0.88, 1.0, 0.52), lifetime: float = 0.24) -> void:

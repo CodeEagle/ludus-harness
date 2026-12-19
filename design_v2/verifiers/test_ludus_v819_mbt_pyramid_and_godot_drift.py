@@ -236,7 +236,9 @@ class TestLudusV819MbtFiveTierPyramid(unittest.TestCase):
         godot_bin = shutil.which("godot")
         assert godot_bin is not None
         kit_src = GODOT_DIR / "hd2d_jrpg_campaign_kit.gd"
-        self.assertIn("LUDUS-HARNESS v8.19", kit_src.read_text(encoding="utf-8"))
+        kit_text = kit_src.read_text(encoding="utf-8")
+        self.assertIn("LUDUS-HARNESS v8.", kit_text)
+        self.assertIn("derive_mbt_five_tier_stats", kit_text)
 
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "mbt_godot"

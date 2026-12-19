@@ -608,6 +608,61 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-WEAPON-PROJ-VFX-01)."
         )
 
+    # 53. HD2D-SEAMLESS-SIGNAL-GUARD-01 (v8.22 — Suspended-Battle Party Refresh Guard)
+    has_world_party_followers = bool(
+        re.search(r"\b(_refresh_active_party_visuals|_on_party_updated|follower_actors)\b", ctx.all_gd_clean)
+    )
+    has_suspended_battle_signal_guard = bool(
+        re.search(r"\b_pending_party_refresh\b", ctx.all_gd_clean)
+        and re.search(r"\b_battle_suspended\b", ctx.all_gd_clean)
+        and re.search(
+            r"\b(_refresh_active_party_visuals|_on_party_updated|resume_from_seamless_battle)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    if has_seamless_battle_transition and has_world_party_followers and not has_suspended_battle_signal_guard:
+        ctx.warnings.append(
+            "HD2D_SEAMLESS_SIGNAL_GUARD_MISSING: seamless-battle world scene lacks suspended-state party-refresh guard "
+            "(`_pending_party_refresh` + `_battle_suspended` deferred flush inside `resume_from_seamless_battle`) "
+            "(HD2D-SEAMLESS-SIGNAL-GUARD-01)."
+        )
+
+    # 54. HD2D-FOLLOWER-FACING-01 (v8.22 — Directional Follower Trail & Facing Alignment)
+    has_follower_locomotion = bool(
+        re.search(r"\b(follower_actors|_update_followers)\b", ctx.all_gd_clean)
+    )
+    has_directional_follower_alignment = bool(
+        re.search(r"\bget_facing_dir8\b", ctx.all_gd_clean)
+        and re.search(r"\bdir8_to_vec3\b", ctx.all_gd_clean)
+        and re.search(r"\b(follower_actors|_update_followers|_breadcrumbs)\b", ctx.all_gd_clean)
+    )
+    if has_follower_locomotion and not has_directional_follower_alignment:
+        ctx.warnings.append(
+            "HD2D_FOLLOWER_FACING_UNALIGNED: exploration party followers lack directional facing & behind-hero alignment "
+            "(`get_facing_dir8` + `dir8_to_vec3` + synchronized idle facing & breadcrumbs) (HD2D-FOLLOWER-FACING-01)."
+        )
+
+    # 55. HD2D-RPG-STAT-CMD-DEPTH-01 (v8.22 — 8-Stat RPG Math, JP Skill Learning & Tactical Battle Commands)
+    has_8stat_rpg_math = bool(
+        re.search(r'["\']edef["\']|\bedef\b', ctx.all_gd_clean)
+        and re.search(r'["\']crit["\']|\bcrit\b', ctx.all_gd_clean)
+        and re.search(r'["\']eva["\']|\beva\b', ctx.all_gd_clean)
+    )
+    has_jp_progression = bool(
+        re.search(r"\b(compute_battle_jp_gain|learn_skill_with_jp|learned_skill_ids)\b", ctx.all_gd_clean)
+    )
+    has_tactical_cmds = bool(
+        re.search(r'["\']defending["\']|\b(defending|_exec_defend|_on_defend|defend_action)\b', ctx.all_gd_clean, re.IGNORECASE)
+        and re.search(r'["\']limit["\']|\b(assess|synergy|synergy_pips|limit_break|limit_gauge)\b', ctx.all_gd_clean, re.IGNORECASE)
+    )
+    has_tactical_rpg_stat_and_command_depth = has_8stat_rpg_math and has_jp_progression and has_tactical_cmds
+    if has_break_boost and has_3d_combat_juice and chapter_count >= 5 and not has_tactical_rpg_stat_and_command_depth:
+        ctx.warnings.append(
+            "HD2D_RPG_STAT_CMD_DEPTH_MISSING: multi-chapter JRPG lacks 8-stat combat math (`edef`/`crit`/`eva`), "
+            "JP skill progression (`compute_battle_jp_gain`/`learn_skill_with_jp`), or tactical Defend/Assess/Synergy/Limit commands "
+            "(HD2D-RPG-STAT-CMD-DEPTH-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -652,5 +707,8 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_bust_sprite_palette_parity": has_bust_sprite_palette_parity,
             "has_forward_dash_attack_choreo": has_forward_dash_attack_choreo,
             "has_weapon_and_projectile_vfx": has_weapon_and_projectile_vfx,
+            "has_suspended_battle_signal_guard": has_suspended_battle_signal_guard,
+            "has_directional_follower_alignment": has_directional_follower_alignment,
+            "has_tactical_rpg_stat_and_command_depth": has_tactical_rpg_stat_and_command_depth,
         }
     )
