@@ -59,3 +59,24 @@ Every brand-new Track-D HD-2D JRPG built from scratch using `ludus-harness` MUST
    - Headless real-player E2E playthrough (`Title → Prologue → Quests → Zone Return → Combat → Boss → Epilogue → Save/Load`).
    - Headless 8-direction `5.5 m/s` perimeter stress probe across every exploration scene (`min_y >= -0.10`, `ALL_PERIMETERS_SEALED=true`).
    - Live Playwright WebGL2 visual audit (`0 console/page/WebGL errors`) inspecting Day Clear, Roof Cutaway, Night Rain Puddle Reflections, Snow/Storm, Boss Battle, and `390×844` Mobile Portrait via `read_file`.
+
+---
+
+## 4. v8.12 Clean-Room Blind Replication Introspection & Hardening Axioms
+Distilled directly from side-by-side live WebGL2 comparison between a zero-to-one clean-room blind replica (`:8093`) and the `:8092` benchmark (`AGENTS.md` Law 2):
+
+1. **Establishing Town Camera Framing (`HD2D-OVERWORLD-CAM-FRAMING-01`) & Spawn Sightline Clearance**:
+   - Configure town hub `HD2DCameraRig.configure_mode("overworld", -21.5, 26.5, 20.6, ...)` (`dist >= 19.5m`, never `< 18.0m`!) so curved building roofs, arched bridge, canal water, and upper mountain sky horizon (`HorizonPanorama` at `y ≈ 3.0, z ≈ -16.8`) all frame cohesively on Frame 1.
+   - Never spawn the Hero or Act-1 quest NPCs directly behind a foreground stall's south-to-north camera sightline; keep Frame 1 Hero & primary quest NPCs 100% unobstructed in the sunlit plaza while leaving foreground stalls positioned to showcase `OccludedSilhouetteSprite3D` when the player walks past them.
+2. **Daylight PBR Albedo Ceiling (Zero Blown-Out White Roads)**:
+   - Under crisp midday sunlight (`key_energy ~1.56`, `exposure ~1.04`), walkable stone road ribbons & stepping stones MUST cap `albedo_color` value at `0.62–0.76` (warm sandstone, `roughness >= 0.92`, zero emission) so sunlit paths never clip to flat `#FFFFFF`.
+3. **Calm Battle Arena Ground (`HD2D-BATTLE-FLOOR-01`) & Deep-Link Overlay Hygiene**:
+   - Combat arenas MUST bind calm organic ground (`px_sanctum_floor.png` or `px_cavern_floor.png`) rather than town cobblestone (`px_stone_flag.png`), keep battle camera `dist >= 15.2m` so Boss + Party sit comfortably within `[12%..88%]` horizontal safe margins, and hide Title overlays immediately on `?scene=battle` deep links.
+4. **GDScript 4 Typed-Array Ternary Static Guard (`HD2D-GDSCRIPT-TYPED-ARR-01`)**:
+   - `var arr: Array[T] = [a] if cond else [b]` passes Godot 4 syntax checks but crashes at runtime (`Cannot assign Array to Array[T]`). Enforced statically as a hard error in `hd2d_godot_gate.py --strict --commercial`.
+5. **Runtime Kit & GLB Footprint Contracts**:
+   - `HD2DWeatherController.register_water_material(water_mat, riverbed_mat)` exposes clean post-setup water binding.
+   - `HD2DParticleVFXKit.make_ambient_bokeh_motes(shader_path, bounds_extents, color_core, color_fade, count: int)` takes an integer particle count as arg 5.
+   - `hd2d_teahouse_inn.glb` exported local dimensions (Y-up Godot space): foundation top `y = 0.58m` (`6.3 × 5.2m`), open front doorway `x in [-0.82, +0.82]` at `z = +2.35m`, front porch steps `z in [+2.65, +3.35]`, roof eaves `y = 3.14..5.45m` (`Roof` node).
+   - `godot_headless_builder.py` expands all `$GODOT_*` HTML tokens (`$GODOT_THREADS_ENABLED`, `$GODOT_SPLASH*`), skips `**/raw/**` staging folders, and hard-asserts zero leftover `$GODOT_` placeholders.
+

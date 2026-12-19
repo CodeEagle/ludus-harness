@@ -1277,6 +1277,57 @@ def audit_hd2d_godot_project(
             "(`hd2d_roof_cutaway.gdshader` + `HD2DRoofCutawayController` with hysteresis AABB & IGN radial wipe per HD2D-ROOF-CUTAWAY-01)."
         )
 
+    # 32. HD2D-GDSCRIPT-TYPED-ARR-01 (v8.12 — Ban Runtime-Crashing Typed-Array Ternary Assignments):
+    #     In Godot 4 GDScript, `var x: Array[T] = [...] if cond else [...]` passes static parse checks
+    #     but crashes at runtime because ternary expressions infer untyped `Array`.
+    typed_array_ternary_locations: List[str] = []
+    typed_arr_tern_re = re.compile(r":\s*Array\[[^\]]+\]\s*=\s*[^\n]*\bif\b[^\n]*\belse\b")
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        for line_no, ln in enumerate(clean_src.splitlines(), 1):
+            if typed_arr_tern_re.search(ln):
+                typed_array_ternary_locations.append(f"{gd_path.name}:{line_no}")
+    if typed_array_ternary_locations:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_TYPED_ARRAY_TERNARY_CRASH: detected typed `Array[T] = ... if ... else ...` assignment ("
+            + ", ".join(typed_array_ternary_locations[:6])
+            + "); Godot 4 ternary expressions evaluate to untyped `Array` and crash at runtime. Assign via `if/else` block or untyped `Array` (HD2D-GDSCRIPT-TYPED-ARR-01)."
+        )
+
+    # 33. HD2D-BATTLE-FLOOR-01 (v8.12 — Calm Organic Battle Arena Ground):
+    #     Battle scripts should use calm dusty/sandstone arena floors (`px_sanctum_floor` / `px_cavern_floor`),
+    #     never high-frequency town cobblestone (`px_stone_flag`) that competes with 2D battle sprites.
+    battle_brick_floor_files: List[str] = []
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        if re.search(r"\b(weakness|revealed_weaknesses|boost_level|shield_break)\b", clean_src):
+            uses_cobble = bool(re.search(r"px_stone_flag", clean_src))
+            uses_calm_floor = bool(re.search(r"(px_sanctum_floor|px_cavern_floor|arena_floor)", clean_src, re.IGNORECASE))
+            if uses_cobble and not uses_calm_floor:
+                battle_brick_floor_files.append(gd_path.name)
+    if battle_brick_floor_files:
+        warnings.append(
+            "HD2D_BATTLE_ARENA_BRICK_FLOOR: combat arena script loads town cobblestone `px_stone_flag` instead of calm organic ground "
+            "(" + ", ".join(battle_brick_floor_files[:4]) + "); use `px_sanctum_floor.png` or `px_cavern_floor.png` so fighters & shadows read cleanly (HD2D-BATTLE-FLOOR-01)."
+        )
+
+    # 34. HD2D-OVERWORLD-CAM-FRAMING-01 (v8.12 — Establishing Town Diorama Camera Distance):
+    #     Town overworld scenes using `HD2DCameraRig.configure_mode("overworld", ...)` should keep camera distance >= 18.0m
+    #     so building curved roofs, bridge span, canal water, and horizon sky all frame cohesively without tight cropping.
+    tight_overworld_cam_files: List[str] = []
+    ow_cam_re = re.compile(r"""configure_mode\s*\(\s*["']overworld["']\s*,\s*-?[0-9.]+\s*,\s*[0-9.]+\s*,\s*([0-9.]+)""")
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        for m in ow_cam_re.finditer(clean_src):
+            if float(m.group(1)) < 18.0:
+                tight_overworld_cam_files.append(f"{gd_path.name}(dist={m.group(1)})")
+    if tight_overworld_cam_files:
+        warnings.append(
+            "HD2D_TOWN_CAM_TOO_TIGHT: overworld camera distance < 18.0m ("
+            + ", ".join(tight_overworld_cam_files[:4])
+            + "); recommend dist >= 19.5m and pitch ~ -21.5 deg so curved roofs, bridge, river & sky horizon all frame together (HD2D-OVERWORLD-CAM-FRAMING-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1351,6 +1402,9 @@ def audit_hd2d_godot_project(
         "has_translucent_clear_water": has_translucent_clear_water,
         "roof_scale_shrink_files": roof_scale_shrink_files,
         "has_roof_cutaway_shader": has_roof_cutaway_shader,
+        "typed_array_ternary_locations": typed_array_ternary_locations,
+        "battle_brick_floor_files": battle_brick_floor_files,
+        "tight_overworld_cam_files": tight_overworld_cam_files,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

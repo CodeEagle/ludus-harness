@@ -1140,6 +1140,41 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             _, ver, _, _, _, flags, fbase, _ = struct.unpack("<4sIIIIIQQ", pck_p.read_bytes()[:40])
             self.assertEqual((ver, flags, fbase), (4, 2, 112))
 
+    def test_v812_cleanroom_introspection_gates(self) -> None:
+        """Verifies v8.12 gates: HD2D-GDSCRIPT-TYPED-ARR-01, HD2D-BATTLE-FLOOR-01, and HD2D-OVERWORLD-CAM-FRAMING-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "overworld.gd").write_text(
+                'extends Node3D\nfunc _ready():\n\tvar arr: Array[String] = ["a"] if true else ["b"]\n\tcamera_rig.configure_mode("overworld", -24.0, 26.0, 14.5)\n',
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "battle.gd").write_text(
+                'extends Node3D\nconst FLOOR := "res://assets/textures/hd2d/px_stone_flag.png"\nvar boost_level := 0\nvar revealed_weaknesses := []\n',
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["hd2d_godot_ok"])
+            self.assertEqual(bad["typed_array_ternary_locations"], ["overworld.gd:3"])
+            self.assertEqual(bad["battle_brick_floor_files"], ["battle.gd"])
+            self.assertEqual(bad["tight_overworld_cam_files"], ["overworld.gd(dist=14.5)"])
+            self.assertTrue(any("HD2D_TYPED_ARRAY_TERNARY_CRASH" in e for e in bad["issues"]))
+            self.assertTrue(any("HD2D_BATTLE_ARENA_BRICK_FLOOR" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_TOWN_CAM_TOO_TIGHT" in w for w in bad["warnings"]))
+
+            (gp / "scripts" / "overworld.gd").write_text(
+                'extends Node3D\nfunc _ready():\n\tvar arr: Array[String] = ["a"]\n\tcamera_rig.configure_mode("overworld", -21.5, 26.5, 20.6)\n',
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "battle.gd").write_text(
+                'extends Node3D\nconst FLOOR := "res://assets/textures/hd2d/px_sanctum_floor.png"\nvar boost_level := 0\nvar revealed_weaknesses := []\n',
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertEqual(good["typed_array_ternary_locations"], [])
+            self.assertEqual(good["battle_brick_floor_files"], [])
+            self.assertEqual(good["tight_overworld_cam_files"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

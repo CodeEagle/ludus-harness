@@ -30,13 +30,14 @@ func _ready() -> void:
 	_desired_distance = camera_distance
 	_desired_pitch = pitch_degrees
 
-	cam_attrs.dof_blur_near_enabled = true
-	cam_attrs.dof_blur_near_distance = 7.5
-	cam_attrs.dof_blur_near_transition = 3.5
-	cam_attrs.dof_blur_far_enabled = true
-	cam_attrs.dof_blur_far_distance = 22.0
-	cam_attrs.dof_blur_far_transition = 8.0
-	cam_attrs.dof_blur_amount = 0.14
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		cam_attrs.dof_blur_near_enabled = true
+		cam_attrs.dof_blur_near_distance = 7.5
+		cam_attrs.dof_blur_near_transition = 3.5
+		cam_attrs.dof_blur_far_enabled = true
+		cam_attrs.dof_blur_far_distance = 22.0
+		cam_attrs.dof_blur_far_transition = 8.0
+		cam_attrs.dof_blur_amount = 0.14
 
 	camera.name = "TelephotoCamera3D"
 	camera.fov = default_fov

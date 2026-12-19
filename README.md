@@ -1,6 +1,6 @@
-# LUDUS-HARNESS (`v8.0`)
+# LUDUS-HARNESS (`v8.12`)
 
-**An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Diorama), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
+**An AI-Agent Game Development Harness distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Diorama with Dynamic Day/Night Cycle, Real-Time Planar Reflections, Clear Translucent Water, Stationary Architectural Roof Cutaway & Zero-Editor WebGL2 Builder), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
 > 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
 

@@ -181,6 +181,14 @@ func register_night_only_nodes(nodes: Array[Node3D]) -> void:
 	_sync_night_elements()
 
 
+func register_water_material(water_mat: ShaderMaterial, riverbed_mat: ShaderMaterial = null) -> void:
+	## Allows scenes that construct canal water after `weather.setup()` to bind water & riverbed shaders cleanly.
+	_water_mat = water_mat
+	if riverbed_mat != null:
+		_riverbed_mat = riverbed_mat
+	_sync_all_shaders()
+
+
 func register_horizon_and_beams(horizon_mat: Material, beams: Array[MeshInstance3D], riverbed_mat: ShaderMaterial = null) -> void:
 	_horizon_mat = horizon_mat
 	_beam_nodes = beams

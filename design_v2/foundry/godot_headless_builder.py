@@ -251,7 +251,7 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "/opt/homebrew/bin/
 
     png_count = 0
     for png in sorted(godot_dir.rglob("*.png")):
-        if ".godot" in png.parts:
+        if ".godot" in png.parts or "raw" in png.parts:
             continue
         rel = png.relative_to(godot_dir).as_posix()
         h = _res_md5(rel)
@@ -407,7 +407,7 @@ def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, i
 
     include_exts = {".gd", ".gdshader", ".tscn", ".tres", ".import", ".json", ".cfg", ".wav", ".ogg"}
     for p in sorted(godot_dir.rglob("*")):
-        if not p.is_file() or ".godot" in p.parts:
+        if not p.is_file() or ".godot" in p.parts or "raw" in p.parts:
             continue
         if p.name == "export_presets.cfg":
             continue
@@ -502,7 +502,14 @@ def export_web_build(
         .replace("$GODOT_HEAD_INCLUDE", "")
         .replace("$GODOT_URL", "index.js")
         .replace("$GODOT_CONFIG", json.dumps(cfg))
+        .replace("$GODOT_THREADS_ENABLED", "false")
+        .replace("$GODOT_SPLASH_COLOR", "#0d1322")
+        .replace("$GODOT_SPLASH_CLASSES", "show-image--false fullsize--true use-filter--true")
+        .replace("$GODOT_SPLASH", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
     )
+    leftover = re.findall(r"\$GODOT_[A-Z0-9_]+", html)
+    if leftover:
+        raise RuntimeError(f"Unexpanded Godot HTML placeholders remain: {sorted(set(leftover))}")
     html_path = dist_web / "index.html"
     html_path.write_text(html, encoding="utf-8")
 
