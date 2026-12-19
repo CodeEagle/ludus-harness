@@ -1247,6 +1247,22 @@ def audit_hd2d_godot_project(
             "(`hd2d_riverbed_caustics.gdshader`); render crystal-clear translucent water over a sculpted riverbed (HD2D-DAYNIGHT-WATER-REFLECTION-01)."
         )
 
+    # 31. HD2D-ROOF-NO-SCALE-POP-01 (v8.10 — Ban Jarring Cartoon Roof Scale-Shrink / Inflate Pop Animations):
+    #     Tweening a roof node's `scale` to ~0.01 when approaching a building porch looks cartoonish and breaks immersion;
+    #     keep exterior roofs 100% stationary and rely on `hd2d_occluded_silhouette.gdshader` for foreground occlusion.
+    roof_scale_shrink_files: List[str] = []
+    roof_scale_re = re.compile(r"""tween_property\s*\([^,\n]*roof[^,\n]*,\s*["']scale["']""", re.IGNORECASE)
+    for gd_path, gd_src in gd_files:
+        clean_src = _strip_gd_comments(gd_src)
+        if roof_scale_re.search(clean_src):
+            roof_scale_shrink_files.append(gd_path.name)
+    if roof_scale_shrink_files:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_ROOF_SCALE_SHRINK_BANNED: detected jarring roof scale-shrink/inflate tween ("
+            + ", ".join(roof_scale_shrink_files[:4])
+            + "); keep exterior roofs stationary and use 2-pass occluded silhouette rim (`hd2d_occluded_silhouette.gdshader`) instead (HD2D-ROOF-NO-SCALE-POP-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1319,6 +1335,7 @@ def audit_hd2d_godot_project(
         "has_day_night_cycle": has_day_night_cycle,
         "has_planar_puddle_reflection": has_planar_puddle_reflection,
         "has_translucent_clear_water": has_translucent_clear_water,
+        "roof_scale_shrink_files": roof_scale_shrink_files,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,

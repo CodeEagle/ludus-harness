@@ -1,7 +1,7 @@
 shader_type spatial;
-render_mode unshaded, depth_draw_opaque, cull_back;
-// LUDUS-HARNESS v8.9 — Time-of-Day Dynamic Horizon Mountain & Sky Backdrop (`HD2D-DAYNIGHT-CYCLE-01`)
-// Blends distant mountain ridge silhouettes smoothly across Dawn, Azure Day, Crimson-Gold Dusk & Indigo Night!
+render_mode unshaded, depth_draw_opaque, cull_back, fog_disabled;
+// LUDUS-HARNESS v8.10 — Time-of-Day Dynamic Horizon Mountain & Sky Backdrop (`HD2D-DAYNIGHT-CYCLE-01`)
+// `fog_disabled` guarantees crisp azure sky & alpine mountain silhouettes free of distance-fog smog!
 
 uniform sampler2D horizon_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 sky_top_color : source_color = vec3(0.05, 0.08, 0.18);
@@ -42,7 +42,7 @@ void fragment() {
 	vec3 cloud_col = mix(sky_horizon_color * 1.15, vec3(0.98, 0.98, 1.0), 0.55 * daylight_factor);
 	sky = mix(sky, cloud_col, cloud * (0.45 * daylight_factor + 0.18));
 
-	vec3 far_r_col = mix(ridge_color, sky_horizon_color, 0.45);
+	vec3 far_r_col = mix(ridge_color, sky_horizon_color, 0.34);
 	vec3 col = mix(sky, far_r_col, is_far_ridge);
 	col = mix(col, ridge_color, is_near_ridge);
 	// Blend subtle hand-painted night horizon texture detail at night while keeping vivid daytime/sunset sky!

@@ -575,7 +575,7 @@ func set_weather(weather_id: String, immediate_showcase: bool = true) -> void:
 			_target_cloud_opacity = 0.0
 			_target_frost_lens = 0.0
 			_target_rain_lens = 0.0
-			_target_sun_lens = 0.75
+			_target_sun_lens = 0.0
 
 	var slant := -0.36 if is_storm else -0.15
 	var rain_angle := Vector3(sin(slant), -cos(slant), 0.04).normalized()
@@ -810,7 +810,8 @@ func _sync_all_shaders() -> void:
 	if _lens_mat != null:
 		_lens_mat.set_shader_parameter("frost_amount", _cur_frost_lens)
 		_lens_mat.set_shader_parameter("rain_mist_amount", _cur_rain_lens)
-		_lens_mat.set_shader_parameter("sun_warmth_amount", maxf(_cur_sun_lens * daylight_factor, 0.38 if current_time_of_day == "dusk" else 0.0))
+		var lens_sun := 0.10 if current_time_of_day == "dusk" else (0.06 if current_time_of_day == "dawn" else 0.0)
+		_lens_mat.set_shader_parameter("sun_warmth_amount", lens_sun)
 		_lens_mat.set_shader_parameter("lightning_flash", lightning_flash_strength)
 	if _water_mat != null:
 		var is_rain := current_weather == "rain" or current_weather == "storm"
@@ -836,9 +837,9 @@ func _sync_all_shaders() -> void:
 		var rdg_c := Color(0.06, 0.10, 0.18)
 		match current_time_of_day:
 			"day":
-				top_c = Color(0.24, 0.52, 0.86)
-				hor_c = Color(0.68, 0.84, 0.96)
-				rdg_c = Color(0.30, 0.44, 0.58)
+				top_c = Color(0.12, 0.38, 0.80)
+				hor_c = Color(0.42, 0.70, 0.95)
+				rdg_c = Color(0.13, 0.26, 0.40)
 			"dawn":
 				top_c = Color(0.36, 0.38, 0.62)
 				hor_c = Color(0.96, 0.70, 0.62)
@@ -853,13 +854,21 @@ func _sync_all_shaders() -> void:
 		hm.set_shader_parameter("daylight_factor", daylight_factor)
 		hm.set_shader_parameter("storm_dim", 1.0 if current_weather == "storm" else (0.35 if current_weather == "rain" else 0.0))
 
+	# Fade volumetric smog-like additive shafts out during crisp midday while preserving night/dusk/dawn mood!
+	var beam_inten := lerpf(0.14, 0.015, daylight_factor)
+	for bm in _beam_nodes:
+		if is_instance_valid(bm):
+			bm.visible = daylight_factor < 0.85
+			if bm.material_override is ShaderMaterial:
+				(bm.material_override as ShaderMaterial).set_shader_parameter("intensity", beam_inten)
+
 
 func _apply_atmosphere_grade(immediate: bool = false) -> void:
 	if _world_env == null or _world_env.environment == null:
 		return
 	var env := _world_env.environment
 
-	# 1. Base Time-of-Day Solar/Lunar Arc, Sky, Ambient & Fog
+	# 1. Base Time-of-Day Solar/Lunar Arc, Sky, Ambient, Fog & Per-Phase HDR/Bloom Grade
 	var tod_bg := Color(0.055, 0.085, 0.165)
 	var tod_amb := Color(0.20, 0.32, 0.56)
 	var tod_amb_e := 0.44
@@ -867,6 +876,12 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 	var tod_dens := 0.0115
 	var tod_kcol := Color(0.84, 0.88, 1.0)
 	var tod_keng := 0.98
+	var tod_exp := 1.10
+	var tod_con := 1.03
+	var tod_sat := 1.05
+	var tod_glow_i := 0.66
+	var tod_glow_b := 0.22
+	var tod_glow_thr := 1.02
 	var sun_elev_deg := -32.0
 	var sun_azimuth_deg := 38.0
 	var hor_tint := Color(0.90, 0.94, 1.08)
@@ -875,42 +890,60 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 
 	match current_time_of_day:
 		"dawn":
-			tod_bg = Color(0.54, 0.46, 0.62)
-			tod_amb = Color(0.76, 0.64, 0.68)
-			tod_amb_e = 0.82
-			tod_fog = Color(0.74, 0.60, 0.62)
-			tod_dens = 0.0082
-			tod_kcol = Color(1.0, 0.80, 0.62)
-			tod_keng = 1.62
+			tod_bg = Color(0.36, 0.38, 0.62)
+			tod_amb = Color(0.42, 0.40, 0.58)
+			tod_amb_e = 0.50
+			tod_fog = Color(0.56, 0.48, 0.58)
+			tod_dens = 0.0014
+			tod_kcol = Color(1.0, 0.78, 0.54)
+			tod_keng = 1.42
+			tod_exp = 1.05
+			tod_con = 1.07
+			tod_sat = 1.10
+			tod_glow_i = 0.40
+			tod_glow_b = 0.09
+			tod_glow_thr = 1.20
 			sun_elev_deg = -21.0
 			sun_azimuth_deg = 56.0
-			hor_tint = Color(1.16, 0.94, 0.90)
+			hor_tint = Color(1.10, 0.92, 0.90)
 			beam_col = Color(1.0, 0.84, 0.64)
 			beam_rot = -22.0
 		"day":
-			tod_bg = Color(0.38, 0.58, 0.84)
-			tod_amb = Color(0.82, 0.86, 0.92)
-			tod_amb_e = 1.08
-			tod_fog = Color(0.68, 0.78, 0.90)
-			tod_dens = 0.0046
-			tod_kcol = Color(1.0, 0.96, 0.88)
-			tod_keng = 2.15
+			tod_bg = Color(0.20, 0.48, 0.84)
+			tod_amb = Color(0.38, 0.52, 0.74)
+			tod_amb_e = 0.56
+			tod_fog = Color(0.46, 0.66, 0.88)
+			tod_dens = 0.0004
+			tod_kcol = Color(1.0, 0.95, 0.85)
+			tod_keng = 1.56
+			tod_exp = 1.04
+			tod_con = 1.09
+			tod_sat = 1.13
+			tod_glow_i = 0.28
+			tod_glow_b = 0.04
+			tod_glow_thr = 1.30
 			sun_elev_deg = -48.0
 			sun_azimuth_deg = 32.0
-			hor_tint = Color(1.42, 1.42, 1.38)
+			hor_tint = Color(1.12, 1.14, 1.18)
 			beam_col = Color(1.0, 0.96, 0.82)
 			beam_rot = -10.0
 		"dusk":
-			tod_bg = Color(0.24, 0.15, 0.20)
-			tod_amb = Color(0.56, 0.36, 0.36)
-			tod_amb_e = 0.72
-			tod_fog = Color(0.50, 0.30, 0.28)
-			tod_dens = 0.0095
+			tod_bg = Color(0.22, 0.14, 0.22)
+			tod_amb = Color(0.36, 0.24, 0.34)
+			tod_amb_e = 0.44
+			tod_fog = Color(0.44, 0.26, 0.28)
+			tod_dens = 0.0018
 			tod_kcol = Color(1.0, 0.56, 0.24)
-			tod_keng = 1.72
+			tod_keng = 1.46
+			tod_exp = 1.04
+			tod_con = 1.08
+			tod_sat = 1.10
+			tod_glow_i = 0.42
+			tod_glow_b = 0.10
+			tod_glow_thr = 1.18
 			sun_elev_deg = -18.0
 			sun_azimuth_deg = -54.0
-			hor_tint = Color(1.22, 0.76, 0.62)
+			hor_tint = Color(1.18, 0.76, 0.62)
 			beam_col = Color(1.0, 0.62, 0.28)
 			beam_rot = 20.0
 		_: # night
@@ -921,6 +954,12 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 			tod_dens = 0.0120
 			tod_kcol = Color(0.86, 0.84, 0.96)
 			tod_keng = 0.96
+			tod_exp = 1.10
+			tod_con = 1.03
+			tod_sat = 1.05
+			tod_glow_i = 0.66
+			tod_glow_b = 0.22
+			tod_glow_thr = 1.02
 			sun_elev_deg = -32.0
 			sun_azimuth_deg = 38.0
 			hor_tint = Color(0.90, 0.94, 1.08)
@@ -932,7 +971,7 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 		"rain":
 			tod_bg = tod_bg.lerp(Color(0.14, 0.20, 0.30), 0.30)
 			tod_keng *= 0.82
-			tod_dens += 0.0022
+			tod_dens += 0.0016
 		"storm":
 			tod_bg = tod_bg.lerp(Color(0.04, 0.06, 0.12), 0.62)
 			tod_amb = tod_amb.lerp(Color(0.16, 0.24, 0.44), 0.55)
@@ -950,8 +989,8 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 			tod_keng *= 0.84
 			tod_dens += 0.0038
 		"clear":
-			tod_keng *= 1.08
-			tod_dens = maxf(0.0036, tod_dens * 0.72)
+			tod_keng *= 1.02
+			tod_dens = maxf(0.0002, tod_dens * 0.45)
 
 	var target_rot := Vector3(sun_elev_deg, sun_azimuth_deg, 0.0)
 	if not immediate and is_inside_tree():
@@ -961,6 +1000,12 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 		tw.tween_property(env, "ambient_light_energy", tod_amb_e, 0.82)
 		tw.tween_property(env, "fog_light_color", tod_fog, 0.82)
 		tw.tween_property(env, "fog_density", tod_dens, 0.82)
+		tw.tween_property(env, "tonemap_exposure", tod_exp, 0.82)
+		tw.tween_property(env, "adjustment_contrast", tod_con, 0.82)
+		tw.tween_property(env, "adjustment_saturation", tod_sat, 0.82)
+		tw.tween_property(env, "glow_intensity", tod_glow_i, 0.82)
+		tw.tween_property(env, "glow_bloom", tod_glow_b, 0.82)
+		tw.tween_property(env, "glow_hdr_threshold", tod_glow_thr, 0.82)
 		if _key_light != null:
 			tw.tween_property(_key_light, "light_color", tod_kcol, 0.82)
 			tw.tween_property(_key_light, "light_energy", tod_keng, 0.82)
@@ -973,6 +1018,12 @@ func _apply_atmosphere_grade(immediate: bool = false) -> void:
 		env.ambient_light_energy = tod_amb_e
 		env.fog_light_color = tod_fog
 		env.fog_density = tod_dens
+		env.tonemap_exposure = tod_exp
+		env.adjustment_contrast = tod_con
+		env.adjustment_saturation = tod_sat
+		env.glow_intensity = tod_glow_i
+		env.glow_bloom = tod_glow_b
+		env.glow_hdr_threshold = tod_glow_thr
 		if _key_light != null:
 			_key_light.light_color = tod_kcol
 			_key_light.light_energy = tod_keng

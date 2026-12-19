@@ -1083,6 +1083,32 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_PUDDLE_PLANAR_REFLECTION_MISSING" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_WATER_OPAQUE_MURKY" in w for w in good["warnings"]))
 
+    def test_v810_ban_jarring_roof_scale_shrink_animation(self) -> None:
+        """Verifies HD2D-ROOF-NO-SCALE-POP-01 rejects cartoon roof scale-shrink tweens and passes when roofs remain stationary."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "town.gd").write_text(
+                'extends Node3D\nvar _inn_roof_node: Node3D = null\nfunc _fade():\n\tvar tw := create_tween()\n\ttw.tween_property(_inn_roof_node, "scale", Vector3.ONE * 0.01, 0.45)\n',
+                encoding="utf-8",
+            )
+            bad_warn = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertEqual(bad_warn["roof_scale_shrink_files"], ["town.gd"])
+            self.assertTrue(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in w for w in bad_warn["warnings"]))
+
+            bad_strict = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad_strict["hd2d_godot_ok"])
+            self.assertEqual(bad_strict["roof_scale_shrink_files"], ["town.gd"])
+            self.assertTrue(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in e for e in bad_strict["issues"]))
+
+            (gp / "scripts" / "town.gd").write_text(
+                "extends Node3D\nfunc _ready(): pass\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertEqual(good["roof_scale_shrink_files"], [])
+            self.assertFalse(any("HD2D_ROOF_SCALE_SHRINK_BANNED" in x for x in good["issues"] + good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
