@@ -196,6 +196,60 @@ class TestLudusV72ZeroInvisibleWalls(unittest.TestCase):
             self.assertTrue(good["has_side_walk_stride_alternation"])
             self.assertFalse(any("HD2D_LOCO_FROZEN_SIDE_WALK" in w for w in good["warnings"]))
 
+    def test_v79_blind_replica_fixes_typed_exports_comment_ignore_despill_and_web_prep(self) -> None:
+        """Verifies all v7.9 blind-replica fixes: typed @export cam, # SphereMesh comments, .ttc font, web prep & PBR presets."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "foundry"))
+        from godot_web_and_import_prep import ensure_web_export_preset, fix_env_texture_imports, patch_web_html
+        from hd2d_pbr_pixel_foundry import build_anti_aliased_preset
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = root / "godot_project"
+            (gp / "scripts").mkdir(parents=True)
+            (gp / "assets" / "fonts").mkdir(parents=True)
+            (gp / "assets" / "textures" / "hd2d").mkdir(parents=True)
+            (root / "dist" / "web").mkdir(parents=True)
+
+            # 1. Verify godot_web_and_import_prep fixes mipmaps, creates Web preset & patches HTML with DPR cap
+            (gp / "assets" / "textures" / "hd2d" / "px_stone.png.import").write_text(
+                "[params]\nmipmaps/generate=false\n", encoding="utf-8"
+            )
+            imp_res = fix_env_texture_imports(gp)
+            self.assertEqual(imp_res["updated"], 1)
+            self.assertTrue(ensure_web_export_preset(gp))
+            html_p = root / "dist" / "web" / "index.html"
+            html_p.write_text('<html><head><meta name="viewport" content="width=device-width"></head><body></body></html>', encoding="utf-8")
+            self.assertTrue(patch_web_html(html_p))
+            self.assertIn("devicePixelRatio", html_p.read_text(encoding="utf-8"))
+
+            # 2. Verify typed @export camera vars, `# ZERO SphereMesh` comments & `.ttc` CJK fonts pass cleanly
+            (gp / "assets" / "fonts" / "ui.ttc").write_bytes(b"ttcf")
+            (gp / "project.godot").write_text(
+                'config_version=5\n[gui]\ntheme/custom_font="res://assets/fonts/ui.ttc"\n'
+                '[display]\nwindow/dpi/allow_hidpi.web=true\n'
+                '[rendering]\ntextures/default_filters/anisotropic_filtering_level=3\n',
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "cam.gd").write_text(
+                "extends Node3D\n# Bowl-card tree canopy (ZERO SphereMesh!)\n"
+                "@export var pitch_degrees: float = -24.0\n@export var default_fov: float = 25.0\n"
+                "func _ready():\n\tvar c = '中文界面'\n",
+                encoding="utf-8",
+            )
+            res = audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(res["clay_sphere_tree_detected"])
+            self.assertEqual(res["camera_pitch_deg"], [-24.0])
+            self.assertEqual(res["camera_fov_deg"], [25.0])
+            self.assertTrue(res["has_bundled_cjk_font"])
+            self.assertEqual(res["env_tex_imports_missing_mips"], [])
+
+            # 3. Verify built-in v7.9 anti-aliased PBR preset generator produces all 4 maps cleanly
+            p_res = build_anti_aliased_preset(gp / "assets" / "textures" / "hd2d", "sanctum_floor", size=64)
+            self.assertTrue(Path(p_res["albedo"]).is_file())
+            self.assertTrue(Path(p_res["normal"]).is_file())
+            self.assertTrue(Path(p_res["roughness"]).is_file())
+            self.assertTrue(Path(p_res["ao"]).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

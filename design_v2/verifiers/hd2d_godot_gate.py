@@ -150,18 +150,21 @@ def audit_hd2d_godot_project(
     if len(plastic_roughness) >= 3:
         warnings.append(f"HD2D_MAT_PLASTIC_SHEEN_RISK: found {len(plastic_roughness)} low-roughness values ({plastic_roughness[:4]}); keep HD-2D terrain/buildings matte.")
 
-    # 2. HD2D-FOLIAGE-01: Per-file ban on clay-ball SphereMesh trees; verify .glb or leaf-card foliage
+    # 2. HD2D-FOLIAGE-01: Per-file ban on clay-ball SphereMesh trees (strip `#` comments first so doc notes never false-positive!)
+    def _strip_gd_comments(code: str) -> str:
+        return "\n".join(re.sub(r"#.*$", "", ln) for ln in code.splitlines())
+
     clay_sphere_tree = any(
-        bool(re.search(r"\b(?:tree|canopy|foliage)\b[\s\S]{0,160}?SphereMesh", src, re.IGNORECASE))
+        bool(re.search(r"(?<!inside_)(?<!get_)(?:tree|canopy|foliage)[\s\S]{0,160}?SphereMesh", _strip_gd_comments(src), re.IGNORECASE))
         for _, src in gd_files
     )
     glb_count = len(list(godot_dir.rglob("*.glb")))
     if clay_sphere_tree:
         issues.append("HD2D_FOLIAGE_CLAY_SPHERE_BANNED: detected SphereMesh tree canopy; use Blender curved bowl-shaped pixel-leaf alpha-scissor cards (`blender_hd2d_asset_foundry.py`).")
 
-    # 3. HD2D-CAM-01: Fixed pitch (-35..-15 deg for telephoto horizon dioramas), telephoto FOV (18..32)
-    pitch_matches = [float(m.group(1)) for m in re.finditer(r"pitch_degrees\s*:?=\s*(-?[0-9]+\.?[0-9]*)", all_gd)]
-    fov_matches = [float(m.group(1)) for m in re.finditer(r"(?:default_fov|fov)\s*:?=\s*([0-9]+\.?[0-9]*)", all_gd)]
+    # 3. HD2D-CAM-01: Fixed pitch (-36..-15 deg) & telephoto FOV (18..34) — supports typed `@export var pitch_degrees: float = -24.0`!
+    pitch_matches = [float(m.group(1)) for m in re.finditer(r"pitch_degrees\s*(?::\s*float\s*)?:?=\s*(-?[0-9]+\.?[0-9]*)", all_gd)]
+    fov_matches = [float(m.group(1)) for m in re.finditer(r"(?:default_fov|fov)\s*(?::\s*float\s*)?:?=\s*([0-9]+\.?[0-9]*)", all_gd)]
     pitch_ok = bool(pitch_matches) and all(-36.0 <= p <= -15.0 for p in pitch_matches)
     fov_ok = bool(fov_matches) and any(18.0 <= f <= 34.0 for f in fov_matches)
     has_roof_or_rim = bool(re.search(r"(roof_dissolve|dissolve|occluded_silhouette|silhouette_rim|fade_roof|Roof)", all_code, re.IGNORECASE))
@@ -282,10 +285,10 @@ def audit_hd2d_godot_project(
         )
 
     has_cjk_ui = bool(re.search(r"[\u4e00-\u9fff]", all_gd))
-    has_custom_font_cfg = bool(re.search(r"custom_font\s*=\s*\"res://[^\"]+\.(?:ttf|otf|woff2?)\"", proj_txt, re.IGNORECASE))
+    has_custom_font_cfg = bool(re.search(r"custom_font\s*=\s*\"res://[^\"]+\.(?:ttf|ttc|otf|woff2?)\"", proj_txt, re.IGNORECASE))
     bundled_font_files = [
         p for p in godot_dir.rglob("*")
-        if p.is_file() and ".godot" not in p.parts and p.suffix.lower() in {".ttf", ".otf", ".woff", ".woff2"}
+        if p.is_file() and ".godot" not in p.parts and p.suffix.lower() in {".ttf", ".ttc", ".otf", ".woff", ".woff2"}
     ]
     has_bundled_cjk_font = has_custom_font_cfg and len(bundled_font_files) > 0
     if has_cjk_ui and not has_bundled_cjk_font:
@@ -420,11 +423,15 @@ def audit_hd2d_godot_project(
         for p in project_root.glob("scripts/*.py")
         if p.is_file()
     )
+    web_html_txt = ""
+    for hp in (project_root / "dist" / "web" / "index.html", godot_dir / "dist" / "web" / "index.html"):
+        if hp.is_file():
+            web_html_txt += "\n" + hp.read_text(encoding="utf-8", errors="ignore")
     has_web_dpr_guard = bool(
         re.search(r"allow_hidpi\.web\s*=\s*false", proj_txt)
         or (
             re.search(r"allow_hidpi\.web\s*=\s*true", proj_txt)
-            and re.search(r"devicePixelRatio", patch_scripts_txt + "\n" + all_gd)
+            and re.search(r"devicePixelRatio", patch_scripts_txt + "\n" + web_html_txt + "\n" + all_gd)
         )
     )
     has_mobile_web_perf_and_scale = bool(
@@ -461,7 +468,7 @@ def audit_hd2d_godot_project(
             "HD2D_BOUNDARY_NO_PHYSICS_ACTOR: player movement input exists without CharacterBody3D.move_and_slide() + StaticBody3D/-col world barriers (HD2D-ENV-BOUNDARY-01)."
         )
 
-    # 15. HD2D-WAYFIND-01 & HD2D-LOCO-STRIDE-01 (v7.8):
+    # 17. HD2D-WAYFIND-01 & HD2D-LOCO-STRIDE-01 (v7.8/v7.9):
     #     - Walkable vs non-walkable visual affordance (dedicated walkable road/path ribbon, runner curbs, stepping stones, or signpost)
     #     - Side-walk leg alternation check on 8-way animated sprite sheets (catches frozen AI stride rows!)
     has_walkable_path_affordance = bool(
@@ -588,7 +595,7 @@ def audit_hd2d_godot_project(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v7.2 Godot 4 HD-2D, Zero-Invisible-Walls & Steam Readiness Gate")
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v7.9 Godot 4 HD-2D, Zero-Invisible-Walls, Anti-Aliasing & Steam Readiness Gate")
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--commercial", action="store_true", help="Enforce commercial & Zero-Invisible-Walls physics checks as hard errors.")

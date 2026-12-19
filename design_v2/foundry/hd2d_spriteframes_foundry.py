@@ -879,19 +879,24 @@ def _chroma_key_and_fit_cell(
     alpha_fg = arr[..., 3] > 20
     halo = alpha_fg & (r > 155) & (b > 155) & (g < 125) & (np.abs(r - b) < 80)
     arr[halo, 3] = 0
-    # 1px boundary magenta despill: strip residual purple JPEG compression bleed touching transparent edge
-    a_mask = arr[..., 3] > 20
-    pad_a = np.pad(a_mask, 1, mode="constant", constant_values=False)
-    is_border = a_mask & (~pad_a[:-2, 1:-1] | ~pad_a[2:, 1:-1] | ~pad_a[1:-1, :-2] | ~pad_a[1:-1, 2:])
-    purple_bleed = is_border & (r > g + 28) & (b > g + 28) & (np.abs(r - b) < 85)
-    if np.any(purple_bleed):
-        kill_soft = purple_bleed & (r > 125) & (b > 125) & (g < 95)
+    # 2-pass boundary magenta despill: strips 1-2px residual pink/purple JPEG compression halos around sprite edges!
+    for _pass in range(2):
+        a_mask = arr[..., 3] > 20
+        pad_a = np.pad(a_mask, 1, mode="constant", constant_values=False)
+        is_border = a_mask & (~pad_a[:-2, 1:-1] | ~pad_a[2:, 1:-1] | ~pad_a[1:-1, :-2] | ~pad_a[1:-1, 2:])
+        r_c = arr[..., 0].astype(np.int32)
+        g_c = arr[..., 1].astype(np.int32)
+        b_c = arr[..., 2].astype(np.int32)
+        purple_bleed = is_border & (r_c > g_c + 22) & (b_c > g_c + 22) & (np.abs(r_c - b_c) < 95)
+        if not np.any(purple_bleed):
+            break
+        kill_soft = purple_bleed & (r_c > 115) & (b_c > 115) & (g_c < 105)
         arr[kill_soft, 3] = 0
         despill = purple_bleed & ~kill_soft
         if np.any(despill):
             g_ref = arr[despill, 1].astype(np.int32)
-            arr[despill, 0] = np.minimum(arr[despill, 0], np.clip(g_ref + 14, 0, 255)).astype(np.uint8)
-            arr[despill, 2] = np.minimum(arr[despill, 2], np.clip(g_ref + 14, 0, 255)).astype(np.uint8)
+            arr[despill, 0] = np.minimum(arr[despill, 0], np.clip(g_ref + 10, 0, 255)).astype(np.uint8)
+            arr[despill, 2] = np.minimum(arr[despill, 2], np.clip(g_ref + 10, 0, 255)).astype(np.uint8)
 
     if flip_h:
         arr = arr[:, ::-1, :].copy()
@@ -1307,7 +1312,14 @@ def build_spriteframes_bundle(
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = Image.open(input_path).convert("RGBA")
-    raw_arr = np.asarray(raw, dtype=np.uint8)
+    raw_arr = np.asarray(raw, dtype=np.uint8).copy()
+    # Auto chroma-key & despill `--input` too if it has an opaque #FF00FF magenta corner background!
+    corners = [raw_arr[0, 0], raw_arr[0, -1], raw_arr[-1, 0], raw_arr[-1, -1]]
+    if any(int(c[3]) > 200 and int(c[0]) > 165 and int(c[2]) > 165 and int(c[1]) < 115 for c in corners):
+        rh, rw = raw_arr.shape[:2]
+        raw_arr = _chroma_key_and_fit_cell(
+            raw, target_h=rh, cell_w=rw, cell_h=rh, anchor_x=rw * 0.5, ground_y=rh - 1, flip_h=False
+        )
     cropped, crop_bbox = _crop_to_opaque_bbox(raw_arr)
     anatomy = _analyze_anatomy(cropped)
 

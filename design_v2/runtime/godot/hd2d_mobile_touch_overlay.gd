@@ -9,8 +9,14 @@ extends CanvasLayer
 signal interact_pressed
 signal party_pressed
 signal pause_pressed
-signal quick_road_pressed
-signal quick_battle_pressed
+signal quick_slot_1_pressed
+signal quick_slot_2_pressed
+
+@export var show_desktop_toggle_chip: bool = false
+@export var quick_slot_1_zh: String = "地图"
+@export var quick_slot_1_en: String = "MAP"
+@export var quick_slot_2_zh: String = "战斗"
+@export var quick_slot_2_en: String = "FIGHT"
 
 const STICK_OUTER_RADIUS: float = 72.0
 const STICK_INNER_RADIUS: float = 28.0
@@ -97,17 +103,17 @@ func _ready() -> void:
 	_btn_pause.pressed.connect(func(): pause_pressed.emit())
 	_action_anchor.add_child(_btn_pause)
 
-	# Compact Quick-Jump pills for mobile playtesting (Desolate Road & Boss Showdown)
+	# Compact Quick-Action pills (configurable labels for mobile playtesting)
 	_style_touch_button(_btn_road, Color(0.46, 0.86, 0.74, 0.88), Color(0.06, 0.12, 0.14, 0.78), 16, 15)
 	_btn_road.position = Vector2(18, 162)
 	_btn_road.size = Vector2(68, 46)
-	_btn_road.pressed.connect(func(): quick_road_pressed.emit())
+	_btn_road.pressed.connect(func(): quick_slot_1_pressed.emit())
 	_action_anchor.add_child(_btn_road)
 
 	_style_touch_button(_btn_battle, Color(0.94, 0.44, 0.36, 0.90), Color(0.16, 0.07, 0.08, 0.80), 16, 15)
 	_btn_battle.position = Vector2(106, 72)
 	_btn_battle.size = Vector2(74, 46)
-	_btn_battle.pressed.connect(func(): quick_battle_pressed.emit())
+	_btn_battle.pressed.connect(func(): quick_slot_2_pressed.emit())
 	_action_anchor.add_child(_btn_battle)
 
 	# Subtle top-center toggle chip so desktop users can also test touch UI on demand
@@ -133,8 +139,7 @@ func _ready() -> void:
 
 
 func _is_small_mobile_screen() -> bool:
-	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
-	if gs != null and "is_mobile_web" in gs and bool(gs.get("is_mobile_web")):
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		return true
 	var vp := get_viewport()
 	if vp != null:
@@ -250,12 +255,20 @@ func is_touch_controls_visible() -> bool:
 	return _overworld_group.visible
 
 
+func set_quick_slot_labels(slot1_zh: String, slot1_en: String, slot2_zh: String, slot2_en: String) -> void:
+	quick_slot_1_zh = slot1_zh
+	quick_slot_1_en = slot1_en
+	quick_slot_2_zh = slot2_zh
+	quick_slot_2_en = slot2_en
+	_refresh_labels()
+
+
 func _refresh_labels() -> void:
 	_btn_interact.text = "交互" if _is_zh else "ACT"
 	_btn_party.text = "队伍" if _is_zh else "PARTY"
 	_btn_pause.text = "菜单" if _is_zh else "MENU"
-	_btn_road.text = "古道" if _is_zh else "ROAD"
-	_btn_battle.text = "决战" if _is_zh else "BOSS"
+	_btn_road.text = quick_slot_1_zh if _is_zh else quick_slot_1_en
+	_btn_battle.text = quick_slot_2_zh if _is_zh else quick_slot_2_en
 	if _touch_active_mode:
 		_toggle_btn.text = "触控: 开" if _is_zh else "Touch: ON"
 	else:
@@ -282,7 +295,8 @@ func _update_visibility() -> void:
 	var show_controls := _overworld_enabled and _touch_active_mode
 	_overworld_group.visible = show_controls
 	var hide_toggle_mobile := _is_small_mobile_screen() and _touch_active_mode and _manual_toggle_override == 0
-	_toggle_btn.visible = _overworld_enabled and not hide_toggle_mobile
+	var allow_toggle := show_desktop_toggle_chip or _touch_active_mode
+	_toggle_btn.visible = _overworld_enabled and allow_toggle and not hide_toggle_mobile
 
 
 func _input(event: InputEvent) -> void:

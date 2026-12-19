@@ -26,8 +26,13 @@ def _parse_out_dir() -> Path:
     argv = sys.argv
     if "--" in argv:
         extra = argv[argv.index("--") + 1 :]
-        if extra:
-            return Path(extra[0]).resolve()
+        if "--out-dir" in extra:
+            idx = extra.index("--out-dir")
+            if idx + 1 < len(extra):
+                return Path(extra[idx + 1]).resolve()
+        for tok in extra:
+            if not tok.startswith("-"):
+                return Path(tok).resolve()
     return Path.cwd()
 
 

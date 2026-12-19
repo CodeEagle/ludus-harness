@@ -63,22 +63,18 @@ def _gen_pixel_textures(tex_dir: Path, palette_mode: str = "eastern_dusk") -> di
 
     paths: dict[str, Path] = {}
 
-    # 1. Cobble flagstone (warm sandstone OR rain-slicked dark nocturne slate)
+    # 1. Cobble flagstone (HD2D-TEX-AA-01 low-contrast <=25% mortar seams, zero black lines!)
     def cobble(x: int, y: int):
         row_idx = y // 16
         ox = (x + (row_idx % 2) * 16) % 32
         oy = y % 16
         if is_gothic:
             if ox == 0 or oy == 0:
-                return (22, 28, 40, 255)
-            if ox == 1 or oy == 1:
-                return jitter((92, 102, 118), 7, x, y)
-            return jitter((64, 74, 88), 10, x, y)
+                return (68, 74, 84, 255)
+            return jitter((88, 94, 106), 6, x, y)
         if ox == 0 or oy == 0:
-            return (46, 52, 66, 255)
-        if ox == 1 or oy == 1:
-            return jitter((176, 162, 140), 8, x, y)
-        return jitter((148, 134, 114), 12, x, y)
+            return (96, 90, 80, 255)
+        return jitter((126, 118, 106), 7, x, y)
     paths["stone_flag"] = make_tex("px_stone_flag", 64, 64, cobble)
 
     # 2. Plaster & dark timber wall (warm cream OR weathered rainy nocturne grey-ivory plaster & dark mahogany)
@@ -725,6 +721,11 @@ def _run_blender_build(
     add_cyl("SL_Cap", (0, 0, 1.98), 0.62, 0.18, 0.38, 6, m_roof, uv_scale=0.9)
     add_cyl("SL_Finial", (0, 0, 2.26), 0.11, 0.03, 0.20, 6, m_stone)
     export_glb("hd2d_stone_lantern_prop.glb")
+
+    # Clean up temporary procedural fallback directory so Godot's resource tree stays clean!
+    if fallback_dir != tex_dir and fallback_dir.is_dir():
+        import shutil as _shutil
+        _shutil.rmtree(fallback_dir, ignore_errors=True)
 
 
 def main() -> int:
