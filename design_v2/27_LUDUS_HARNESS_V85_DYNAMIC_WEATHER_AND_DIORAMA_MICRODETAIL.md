@@ -9,11 +9,11 @@
 Mount `design_v2/templates/hd2d_weather_controller.gd` (`HD2DWeatherController`) on every outdoor exploration scene so weather is a **unified coupled simulation** rather than disconnected static emitters:
 
 1. **Five Cohesive States (`rain`, `wind`, `storm`, `snow`, `clear`)**:
-   - **`rain`**: Wind-slanted SDF precipitation streaks + wet ground splash ripples + moderate wind sway.
-   - **`wind`**: Sweeping translucent SDF air-gust ribbons + dense swirling foliage + high banner/lantern/reed sway amplitude.
-   - **`storm`**: Heavy diagonal torrential rain + wind ribbons + **procedural 3D forked sky lightning bolts** (`SurfaceTool` branched emissive ribbon high on the horizon) + **double-strobe `DirectionalLight3D` flash** + subtle screen-wide sky-flash pulse + camera micro-rumble + **speed-of-sound delayed (`0.20s`) procedural rolling thunderclap WAV**!
-   - **`snow`**: Dual-depth snowfall (far fine flurries + near puffy bokeh flakes with lateral wind drift) + frosty silver-blue environment lighting & water tint.
-   - **`clear`**: Warm sunlit/moon-clear atmosphere + drifting golden dust motes + calm reflective water.
+   - **`rain`**: 3-depth parallax SDF rain (far mist curtain, mid slanted world streaks, near bright close-lens streaks) + warm-backlit roof-eave drip curtains + wet ground splash crowns + world-surface wetness darkening & puddle sheen (`hd2d_weather_surface.gdshader` `next_pass`).
+   - **`wind`**: Calligraphic S-curved dual-filament flowing wind-gust ribbons (`hd2d_wind_ribbon.gdshader`) + gust-wave surging tumbling foliage + amplified banner/lantern/reed/bamboo wind sway.
+   - **`storm`**: Torrential diagonal 3-depth rain + wind ribbons + **rolling sheet-lit storm cloud bank** (`hd2d_storm_cloud.gdshader`) + **dual-layer plasma forked 3D sky lightning bolt** (blinding core + wide additive electric halo) + double-strobe directional flash + momentary lantern contrast dip + wet roof lightning specular glaze + speed-of-sound delayed (`0.24s`) procedural rolling thunderclap WAV.
+   - **`snow`**: 3-depth parallax snowfall (far spindrift, mid flakes, near large soft bokeh orbs) + **real-time world-surface snow accumulation** (`hd2d_weather_surface.gdshader` piling organic noise-masked blue-white snow onto upward-facing roofs, bridge steps, lantern caps, and curbs with cool-indigo underside thickness rims!) + crystalline corner frost vignette (`hd2d_weather_lens.gdshader`).
+   - **`clear`**: Warm sunlit golden bloom corner lens + drifting golden pollen/dust motes + cleanly melted dry stone surfaces + calm reflective water.
 2. **Real-Time Scene & Shader Coupling**:
    - Feed live `speed`, `rain_rings`, `lightning_flash`, and `snow_tint` uniforms directly into the reflective water shader so lightning strobes illuminate ripples and snow calms the river surface.
    - Drive hanging cloth banners, bridge lanterns, canal reeds, bamboo stalks, and moored boats from `weather.get_wind_sway(clock, freq, phase)`.
