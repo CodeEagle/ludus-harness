@@ -120,6 +120,7 @@
       traumaDecayPerSec: 2.8,
       zoomDecayPerSec: 9.5,
       visualTraumaThreshold: 0.22,
+      reticleLock: false,
     }, opts || {});
 
     let trauma = 0;
@@ -172,10 +173,15 @@
         const t = (trauma - cfg.visualTraumaThreshold) / (1.0 - cfg.visualTraumaThreshold);
         const q = t * t * cfg.shakeScale;
         const osc = Math.sin(tick * 1.9) >= 0 ? 1 : -1;
+        const rollRad = (sign * q * cfg.maxRollDeg * Math.PI) / 180;
+        if (cfg.reticleLock) {
+          // Cooper Ch. 8: reticle-safe pure roll shake (zero X/Y translation drift)
+          return { x: 0, y: 0, rollRad, zoom, trauma };
+        }
         return {
           x: (dirX * 0.65 + sign * osc * 0.35) * q * cfg.maxOffsetPx,
           y: (dirY * 0.55 - 0.35) * q * cfg.maxOffsetPx,
-          rollRad: (sign * q * cfg.maxRollDeg * Math.PI) / 180,
+          rollRad,
           zoom,
           trauma,
         };
@@ -218,9 +224,11 @@
   }
 
   /**
-   * LUDUS-HARNESS v5.3 — Full Per-Actor Post-Hit Reaction (Williams Tremor + Directional Squash-Stretch + 2-Stage Flash).
-   * Call `triggerActorHitReaction(target, hitAngle, 'heavy')` on hit, and `stepActorHitReaction(target, vfxDt)`
-   * every visual frame (even during hitstop!).
+   * LUDUS-HARNESS v8.16 — Full Per-Actor Post-Hit Reaction
+   * (Williams pp. 99-105 Ken Harris 1-Frame Pure Contact Extreme + Alternating Tremor +
+   *  Disney Volume-Preserving Squash-Stretch + 2-Stage Flash).
+   * Call `triggerActorHitReaction(target, hitAngle, 'heavy')` on hit, read Frame-0 Pure Contact via
+   * `getActorHitPose(target)`, and advance with `stepActorHitReaction(target, vfxDt)` every visual frame.
    */
   function triggerActorHitReaction(actor, angle, tierOrOpts) {
     if (!actor) return;
@@ -231,38 +239,109 @@
     const ang = Number.isFinite(angle) ? angle : 0;
 
     const recoil = opts.recoilPx != null ? opts.recoilPx : tier.recoilPx;
-    applyActorRecoil(actor, Math.cos(ang) * recoil, Math.sin(ang) * recoil, opts.pauseFrames != null ? opts.pauseFrames : tier.hitStopFrames);
-
+    const pauseFrames = opts.pauseFrames != null ? opts.pauseFrames : tier.hitStopFrames;
     const sq = Math.max(0, Math.min(0.34, opts.squash != null ? opts.squash : tier.squash));
     const horiz = Math.abs(Math.cos(ang)) >= Math.abs(Math.sin(ang));
     // Disney *Illusion of Life* flour-sack strict volume conservation: scaleX * scaleY === 1.0
-    const deform = horiz ? -sq : sq;
-    const initScaleX = Math.max(0.66, Math.min(1.45, 1 + deform));
+    const pendingDeform = horiz ? -sq : sq;
+    const pureContactSteps = Math.max(0, Math.floor(Number(opts.pureContactSteps) || 0));
+    const flashFrames = opts.flashFrames != null ? opts.flashFrames : 5;
+
     actor._hitReact = {
       angle: ang,
       tremorAmp: opts.tremorPx != null ? opts.tremorPx : tier.tremorPx,
       tremorTick: 0,
-      tremorFrames: Math.max(3, (opts.pauseFrames != null ? opts.pauseFrames : tier.hitStopFrames) + 2),
-      deform,
+      tremorFrames: Math.max(3, pauseFrames + 2),
+      deform: 0,
       velDeform: 0,
-      scaleX: initScaleX,
-      scaleY: 1 / initScaleX,
-      flashFrames: opts.flashFrames != null ? opts.flashFrames : 5,
-      flashMaxFrames: opts.flashFrames != null ? opts.flashFrames : 5,
+      scaleX: 1,
+      scaleY: 1,
+      flashFrames,
+      flashMaxFrames: flashFrames,
       flashTint: opts.flashTint || '#fbbf24',
+      // Ken Harris 1-Frame Pure Contact Extreme (Williams pp. 99-105)
+      contactPendingSnap: true,
+      pureContactStepsRemaining: pureContactSteps,
+      pendingDeform,
+      pendingRecoilX: Math.cos(ang) * recoil,
+      pendingRecoilY: Math.sin(ang) * recoil,
+      pendingPauseFrames: pauseFrames,
+      lastTremorX: 0,
+      lastTremorY: 0,
+      lastFlashPhase: 'white',
+      lastFlashAlpha: 1.0,
+    };
+  }
+
+  function getActorHitPose(actor) {
+    if (!actor) {
+      return {
+        isPureContact: false,
+        offsetX: 0,
+        offsetY: 0,
+        tremorX: 0,
+        tremorY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        flashPhase: 'none',
+        flashAlpha: 0,
+        flashTint: '#fbbf24',
+      };
+    }
+    const hr = actor._hitReact;
+    if (!hr) {
+      return {
+        isPureContact: false,
+        offsetX: actor.hitRecoilX || 0,
+        offsetY: actor.hitRecoilY || 0,
+        tremorX: 0,
+        tremorY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        flashPhase: 'none',
+        flashAlpha: 0,
+        flashTint: '#fbbf24',
+      };
+    }
+    if (hr.contactPendingSnap) {
+      return {
+        isPureContact: true,
+        offsetX: 0,
+        offsetY: 0,
+        tremorX: 0,
+        tremorY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        flashPhase: 'white',
+        flashAlpha: 1.0,
+        flashTint: hr.flashTint,
+      };
+    }
+    return {
+      isPureContact: false,
+      offsetX: (actor.hitRecoilX || 0) + (hr.lastTremorX || 0),
+      offsetY: (actor.hitRecoilY || 0) + (hr.lastTremorY || 0),
+      tremorX: hr.lastTremorX || 0,
+      tremorY: hr.lastTremorY || 0,
+      scaleX: hr.scaleX,
+      scaleY: hr.scaleY,
+      flashPhase: hr.lastFlashPhase || 'none',
+      flashAlpha: hr.lastFlashAlpha || 0,
+      flashTint: hr.flashTint,
     };
   }
 
   function stepActorHitReaction(actor, dt) {
     if (!actor) {
-      return { offsetX: 0, offsetY: 0, tremorX: 0, tremorY: 0, scaleX: 1, scaleY: 1, flashPhase: 'none', flashAlpha: 0, frozen: false };
+      return { isPureContact: false, offsetX: 0, offsetY: 0, tremorX: 0, tremorY: 0, scaleX: 1, scaleY: 1, flashPhase: 'none', flashAlpha: 0, frozen: false };
     }
     const d = Math.min(0.05, Math.max(0.001, dt || (1 / 60)));
     const fs = d * 60;
-    const frozen = stepActorRecoil(actor);
     const hr = actor._hitReact;
     if (!hr) {
+      const frozen = stepActorRecoil(actor);
       return {
+        isPureContact: false,
         offsetX: actor.hitRecoilX || 0,
         offsetY: actor.hitRecoilY || 0,
         tremorX: 0,
@@ -274,6 +353,44 @@
         frozen,
       };
     }
+
+    // 0. Ken Harris Pure Contact hold for step-before-render loops (`{ pureContactSteps: 1 }`)
+    if (hr.pureContactStepsRemaining > 0) {
+      hr.pureContactStepsRemaining -= 1;
+      hr.scaleX = 1;
+      hr.scaleY = 1;
+      hr.lastTremorX = 0;
+      hr.lastTremorY = 0;
+      hr.lastFlashPhase = 'white';
+      hr.lastFlashAlpha = 1.0;
+      return {
+        isPureContact: true,
+        offsetX: 0,
+        offsetY: 0,
+        tremorX: 0,
+        tremorY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        flashPhase: 'white',
+        flashAlpha: 1.0,
+        flashTint: hr.flashTint,
+        frozen: (hr.pendingPauseFrames || 0) > 0,
+      };
+    }
+
+    // First active snap out of Pure Contact into peak squash & recoil
+    let justSnapped = false;
+    if (hr.contactPendingSnap) {
+      hr.contactPendingSnap = false;
+      justSnapped = true;
+      applyActorRecoil(actor, hr.pendingRecoilX, hr.pendingRecoilY, hr.pendingPauseFrames);
+      hr.deform = hr.pendingDeform;
+      hr.velDeform = 0;
+      hr.scaleX = Math.max(0.64, Math.min(1.48, 1 + hr.deform));
+      hr.scaleY = 1 / hr.scaleX;
+    }
+
+    const frozen = stepActorRecoil(actor);
 
     // 1. Williams alternating perpendicular hitstop tremor: (-1)^k * A0 * gamma^k
     let tremorX = 0;
@@ -290,12 +407,14 @@
     }
 
     // 2. Volume-preserving critically damped elastic spring back to (1, 1) (`scaleX * scaleY === 1.0`)
-    const stiffness = 260;
-    const damping = 18;
-    hr.velDeform = (hr.velDeform || 0) + (-(hr.deform || 0) * stiffness - (hr.velDeform || 0) * damping) * d;
-    hr.deform = Math.max(-0.36, Math.min(0.36, (hr.deform || 0) + hr.velDeform * d));
-    hr.scaleX = Math.max(0.64, Math.min(1.48, 1 + hr.deform));
-    hr.scaleY = 1 / hr.scaleX;
+    if (!justSnapped) {
+      const stiffness = 260;
+      const damping = 18;
+      hr.velDeform = (hr.velDeform || 0) + (-(hr.deform || 0) * stiffness - (hr.velDeform || 0) * damping) * d;
+      hr.deform = Math.max(-0.36, Math.min(0.36, (hr.deform || 0) + hr.velDeform * d));
+      hr.scaleX = Math.max(0.64, Math.min(1.48, 1 + hr.deform));
+      hr.scaleY = 1 / hr.scaleX;
+    }
 
     // 3. 2-Stage Hit-Flash: Frames 0–2 stark white silhouette -> Frames 3–5 tinted rim afterglow
     let flashPhase = 'none';
@@ -312,7 +431,13 @@
       hr.flashFrames = Math.max(0, hr.flashFrames - fs);
     }
 
+    hr.lastTremorX = tremorX;
+    hr.lastTremorY = tremorY;
+    hr.lastFlashPhase = flashPhase;
+    hr.lastFlashAlpha = flashAlpha;
+
     return {
+      isPureContact: false,
       offsetX: (actor.hitRecoilX || 0) + tremorX,
       offsetY: (actor.hitRecoilY || 0) + tremorY,
       tremorX,
@@ -323,6 +448,49 @@
       flashAlpha,
       flashTint: hr.flashTint,
       frozen,
+    };
+  }
+
+  /**
+   * Cooper (Game Anim Ch. 14) Asymmetric Hitbox / Hurtbox Forgiveness:
+   * - Player: hurtbox shrinks inward (`0.78`), hitbox expands (`1.12`) -> `playerHurtbox < visual <= playerHitbox`.
+   * - Enemy: hitbox shrinks (`0.90`), hurtbox expands (`1.08`) -> generous player offense & fair defense.
+   * Preserves box center proportionally for both top-left (`{ x, y, w, h }`) and centered (`opts.centered: true`) boxes.
+   */
+  function computeForgivingBoxes(visualBox, role, opts) {
+    const vb = visualBox || { x: 0, y: 0, w: 0, h: 0 };
+    const o = opts || {};
+    const isPlayer = (role || 'player') === 'player';
+    const defaultHurt = isPlayer ? 0.78 : 1.08;
+    const defaultHit = isPlayer ? 1.12 : 0.90;
+    const hurtScaleX = o.hurtScaleX != null ? o.hurtScaleX : (o.hurtScale != null ? o.hurtScale : defaultHurt);
+    const hurtScaleY = o.hurtScaleY != null ? o.hurtScaleY : (o.hurtScale != null ? o.hurtScale : defaultHurt);
+    const hitScaleX = o.hitScaleX != null ? o.hitScaleX : (o.hitScale != null ? o.hitScale : defaultHit);
+    const hitScaleY = o.hitScaleY != null ? o.hitScaleY : (o.hitScale != null ? o.hitScale : defaultHit);
+    const centered = Boolean(o.centered || o.anchor === 'center');
+
+    const scaleBox = (sx, sy) => {
+      const nw = vb.w * sx;
+      const nh = vb.h * sy;
+      return {
+        x: centered ? vb.x : vb.x + (vb.w - nw) * 0.5,
+        y: centered ? vb.y : vb.y + (vb.h - nh) * 0.5,
+        w: nw,
+        h: nh,
+      };
+    };
+
+    const hurtbox = scaleBox(hurtScaleX, hurtScaleY);
+    const hitbox = scaleBox(hitScaleX, hitScaleY);
+    const visArea = Math.max(1e-9, vb.w * vb.h);
+    const hurtboxToVisualRatio = Math.sqrt((hurtbox.w * hurtbox.h) / visArea);
+    const hitboxToVisualRatio = Math.sqrt((hitbox.w * hitbox.h) / visArea);
+
+    return {
+      hurtbox,
+      hitbox,
+      hurtboxToVisualRatio,
+      hitboxToVisualRatio,
     };
   }
 
@@ -476,11 +644,12 @@
           time.triggerKillSlowMo(h.isKill ? 0.20 : 0.35, spec.slowMoMs);
         }
 
-        // 3. Target actor hit-reaction (perpendicular tremor + squash-stretch + 2-stage flash + recoil)
+        // 3. Target actor hit-reaction (Ken Harris pure contact + perpendicular tremor + squash-stretch + 2-stage flash + recoil)
         if (h.target) {
           triggerActorHitReaction(h.target, angle, {
             tier,
             flashTint: h.accentColor || '#fbbf24',
+            pureContactSteps: h.pureContactSteps,
           });
         }
 
@@ -558,7 +727,9 @@
     applyActorRecoil,
     stepActorRecoil,
     triggerActorHitReaction,
+    getActorHitPose,
     stepActorHitReaction,
+    computeForgivingBoxes,
     attachInputHygiene,
     stepGhostHp,
     getComboTier,
