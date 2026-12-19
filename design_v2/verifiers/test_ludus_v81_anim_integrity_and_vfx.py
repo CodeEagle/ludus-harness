@@ -463,7 +463,7 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
         self.assertRegex(shader_src, r"uniform\s+float\s+billboard_mode_flag\s*:\s*hint_range\s*\(\s*0\.0\s*,\s*2\.0\s*\)")
         self.assertIn("billboard_mode_flag > 1.5", shader_src)
         self.assertIn("billboard_mode_flag > 0.5", shader_src)
-        self.assertIn("cross(up, horiz_fwd)", shader_src)
+        self.assertRegex(shader_src, r"cross\((?:tilted_)?up,\s*horiz_fwd\)")
 
         # GDScript contracts: hurt recoil wrapper + rest-pose anchor + tween kill, hitstop safety, light cap <= 2
         self.assertIn("func _find_sprite_base_3d(", kit_src)
