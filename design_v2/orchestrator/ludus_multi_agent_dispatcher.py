@@ -283,14 +283,26 @@ def _build_genre_specific_wave1_toy_body(
     sim_js_path = project_root / "tracks" / "wave1_toy_mechanics" / "sim_core.js"
     lock_path = project_root / "SPACE_TIME_LOCK.json"
     ablation_path = project_root / "tracks" / "wave1_toy_mechanics" / "ablation_report.json"
+    rec_book_keys = cartridge.get("wave1_lock_contract", {}).get("recommended_book_keys", [])
+    rec_book_hint = (
+        f" 同时建议补充 23 本原典 Pillar-6 数值与拓扑推荐键 `{rec_book_keys}`，以便三方审计自动执行平衡/心流/同心圆门禁。"
+        if rec_book_keys
+        else ""
+    )
 
     if genre_id == "rhythm":
+        rhythm_book_hint = (
+            f" 同时建议以增量方式补充 23 本原典 Pillar-6 数值与拓扑推荐键 `{rec_book_keys}`，以便三方审计自动执行平衡/心流/同心圆门禁。\n"
+            if rec_book_keys
+            else ""
+        )
         return (
             f"你的职责（`rhythm` 音游专属 Wave-1 谱面与硬件时钟判定核 — 严禁任何平台跳跃机制！）：\n"
             f"1. **只读消费并增量补充 `{lock_path}`（严禁覆盖 `wave1_audio_clock` 的 `onset_grid_ms`！）**：\n"
             f"   - 读取 `wave1_audio_clock` 已生成的 `SPACE_TIME_LOCK.json`（保留其中的 `onset_grid_ms`、`bpm`、`duration_ms`、`lead_in_ms` 与 `judgment_windows_ms`）；\n"
             f"   - 基于真实的 `onset_grid_ms` 生成原生对齐的谱面音符时间数组，**仅以增量方式追加 `beatmap_note_times_ms` 字段**写回各曲目，确保对齐率 `>= 85%` 且绝不出现事后拉伸 `remapMs`！\n"
-            f"2. 在 `{sim_js_path}` 构建 60fps 音游判定与连击状态核：\n"
+            + (f"   -{rhythm_book_hint}" if rhythm_book_hint else "")
+            + f"2. 在 `{sim_js_path}` 构建 60fps 音游判定与连击状态核：\n"
             f"   - 必须使用硬件 WebAudio 时钟同步（`AudioContext.currentTime` / `getOutputTimestamp`）；\n"
             f"   - 必须包含 `>= 3` 种不同音符机制（如 `tap` / `hold` / `slide` / `accent`）；\n"
             f"   - 判定窗严格满足 `Perfect <= 33ms`，前端命中瞬态白闪 `<= 3f`，轨道前奏低密度引导 + 锯齿状乐句密度起伏。\n"
@@ -302,7 +314,7 @@ def _build_genre_specific_wave1_toy_body(
     if genre_id == "ccg_strategy_avg":
         return (
             f"你的职责（`ccg_strategy_avg` 卡牌策略专属 Wave-1 经济与多策略蒙特卡洛仿真核 — 严禁平台/弹幕僵尸码！）：\n"
-            f"1. **优先落盘 `{lock_path}`**：声明 `{cartridge['wave1_lock_contract']['required_keys']}`，锁死 `>= 4` 大策略流派/花色、`>= 16` 张差异化卡牌与完整经济曲线。\n"
+            f"1. **优先落盘 `{lock_path}`**：声明 `{cartridge['wave1_lock_contract']['required_keys']}`，锁死 `>= 4` 大策略流派/花色、`>= 16` 张差异化卡牌与完整经济曲线。{rec_book_hint}\n"
             f"2. 在 `{sim_js_path}` 构建确定性回合制战斗与策略状态机：\n"
             f"   - 保证所有状态数值有限（零 `NaN`/`Infinity`），提供悬停算术预览与撤销保护，重击终结技带 `>= 0.15°` Roll 震屏或顿帧反馈；\n"
             f"   - 运行至少 3 种策略 Bot（`random` + 至少 2 个差异化策略流派）的蒙特卡洛消融矩阵，写入 `SPACE_TIME_LOCK.json` 与 `{ablation_path}`，确保 `random.win_rate <= 0.35` 且至少 2 种高阶流派 `win_rate >= 0.45`。\n"
@@ -314,7 +326,7 @@ def _build_genre_specific_wave1_toy_body(
     if genre_id == "tower_defense":
         return (
             f"你的职责（`tower_defense` 风格化塔防专属 Wave-1 路径/建造位、实体解剖挂点、确定性波次与多策略平衡仿真核）：\n"
-            f"1. **优先落盘 `{lock_path}`**：声明 `{cartridge['wave1_lock_contract']['required_keys']}`，锁死路径关键点 `path_waypoints`、`>= 6` 个 `build_pads`、`>= 4` 种正交防御塔（如箭塔/迫击炮/链式雷塔/寒霜光束塔）、`entity_anatomy` 炮口与 Boss 多部位挂点、8 段锯齿 `wave_density_curve` 以及多策略平衡矩阵。\n"
+            f"1. **优先落盘 `{lock_path}`**：声明 `{cartridge['wave1_lock_contract']['required_keys']}`，锁死路径关键点 `path_waypoints`、`>= 6` 个 `build_pads`、`>= 4` 种正交防御塔（如箭塔/迫击炮/链式雷塔/寒霜光束塔）、`entity_anatomy` 炮口与 Boss 多部位挂点、8 段锯齿 `wave_density_curve` 以及多策略平衡矩阵。{rec_book_hint}\n"
             f"2. 在 `{sim_js_path}` 构建浏览器（`window.LudusSimCore`）与 Node 双端运行的 60fps 确定性塔防仿真核：\n"
             f"   - 支持建塔、3 级升级、拆塔返金、提前呼叫下一波（奖励金币+连击）、1x/2x 变速与主动战术技能（如天雷降，带 `>= 20f` 预警圈）；\n"
             f"   - 所有链式闪电/寒霜激光/Boss 光束必须绑定 `ownerId` 实时跟随发射器挂点，塔被拆除或 Boss 部件被击毁时立刻中断；\n"
@@ -332,7 +344,7 @@ def _build_genre_specific_wave1_toy_body(
         )
         return (
             f"你的职责（`fighting_2d` 2D 格斗专属 Wave-1 帧数据契约、四向立回 RPS 与确定性仿真核 — 严禁任何平台跳跃/塔防/弹幕僵尸码！）：\n"
-            f"1. **优先落盘 `{lock_path}`**：声明格斗舞台尺寸（`STAGE_W`/`STAGE_H`/`GROUND_Y`）、角色站立与受击盒比例（`entity_anatomy`）、必杀帧数据表与立回平衡矩阵（`payoff_matrix`）。\n"
+            f"1. **优先落盘 `{lock_path}`**：声明格斗舞台尺寸（`STAGE_W`/`STAGE_H`/`GROUND_Y`）、角色站立与受击盒比例（`entity_anatomy`）、必杀帧数据表与立回平衡矩阵（`payoff_matrix`）。{rec_book_hint}\n"
             f"2. 在 `{sim_js_path}` 构建浏览器与 Node 双端运行的 60fps 确定性 1v1 格斗仿真核，**严格导出 `MOVES`、`STAGE_W`、`STAGE_H`、`GROUND_Y`、`createMatch`、`getHurtbox`、`getActiveHitbox`**：\n"
             f"   - `MOVES` 必须完整定义 `{required_moves}` 的 `startup` / `active` / `recovery` / `hitstun` / `blockstun` / `damage` / `pushback` 帧数据，且轻攻击 `LP.startup <= 4f`、空挥零 `hit_confirm` 与零 `hitstop`；\n"
             f"   - **四向 RPS 三角制衡与上下段择（`FG2`）**：站防格挡中段/重击（`hit_blocked`）、投技破防（`hit_confirm` 且 `isThrow: true`）、下段攻破站防、蹲防格挡下段；\n"
@@ -353,7 +365,7 @@ def _build_genre_specific_wave1_toy_body(
         )
         return (
             f"你的职责（`jrpg_hd2d` Track-D Godot 4 + Blender HD-2D 专属 Wave-1 时空契约、长程四文档与数值/关卡拓扑锁 — 严禁任何 Canvas2D 单页或平台跳跃僵尸码！）：\n"
-            f"1. **优先落盘 `{lock_path}`**：严格声明 `genre: \"jrpg_hd2d\"` 与全部必填字段 `{req_keys}`：\n"
+            f"1. **优先落盘 `{lock_path}`**：严格声明 `genre: \"jrpg_hd2d\"` 与全部必填字段 `{req_keys}`：{rec_book_hint}\n"
             f"   - `party_roster`（主角团与职业/武器覆盖）、`weakness_taxonomy`（物理/元素弱点体系）、`bp_boost_multipliers`（0~3 档 BP 增幅倍率与破防 2x 眩晕规则）；\n"
             f"   - `cost_curve`（道具/技能/敌人强度传递性费用曲线）、`payoff_matrix`（战术流派/弱点博弈非传递矩阵）、`level_topology`（城镇广场 Weenie 地标 -> 野外通道 -> 圣殿 Prospect-Refuge 空间拓扑与循环连通度）；\n"
             f"   - `scene_manifest`（各 Godot 4 场景节点、相机 `-29°` 俯角与长焦 FOV、出生点与进门/室内剖切清单）。\n"
@@ -367,7 +379,7 @@ def _build_genre_specific_wave1_toy_body(
     if genre_id == "shmup_survivors":
         return (
             f"你的职责（`shmup_survivors` 弹幕/割草专属 Wave-1 全向移动手感、实体解剖挂点、确定性回放与多武器仿真核）：\n"
-            f"1. **优先落盘 `{lock_path}`**：锁死 `{cartridge['wave1_lock_contract']['required_keys']}`、8 段锯齿刷怪波次曲线 `wave_density_curve` 以及 **`entity_anatomy` 挂点单一真相**（每个多部位 Boss/敌机/主角显式声明 `sockets: [{{id, relX, relY, partSlot, weaponType}}]`；多部位 Boss 的两侧翼炮与主机体必须在同一坐标系共享锚点，严禁把“下移补丁”留给渲染层！）。\n"
+            f"1. **优先落盘 `{lock_path}`**：锁死 `{cartridge['wave1_lock_contract']['required_keys']}`、8 段锯齿刷怪波次曲线 `wave_density_curve` 以及 **`entity_anatomy` 挂点单一真相**（每个多部位 Boss/敌机/主角显式声明 `sockets: [{{id, relX, relY, partSlot, weaponType}}]`；多部位 Boss 的两侧翼炮与主机体必须在同一坐标系共享锚点，严禁把“下移补丁”留给渲染层！）。{rec_book_hint}\n"
             f"2. 在 `{sim_js_path}` 构建浏览器（`window.LudusSimCore`）与 Node 双端运行的 60fps 确定性弹幕仿真核（**`getSnapshot()` 推荐不可变/干净快照**），必须实机通过专属弹幕手感探针与 v4.6 微工艺铁律：\n"
             f"   - `F1_SHMUP_2D_VECTOR_AND_DIAG_NORM`：首帧移动响应 `|vx| > 0`，单轴连点与**持续 30 帧斜向 `{{moveX:1, moveY:1}}` 移动速度严格归一化 `<= 1.015 * sustainMax`**（杜绝 `1.414x` 斜向超速！）；\n"
             f"   - `F2_TURNAROUND_SNAP`：满速急停反向归零 `<= 6f` 或 `<= 0.70 * coast`；\n"
@@ -386,7 +398,7 @@ def _build_genre_specific_wave1_toy_body(
     # Default: platformer_action
     return (
         f"你的职责（`platformer_action` v4.6 实机物理手感铁律 `FEEL-V42-01` + 实体解剖挂点 + 确定性回放 Fuzzer）：\n"
-        f"1. **第一步（开场 2 分钟内优先落盘解锁下游）**：计算并签发 `{lock_path}`（必填顶层字段：`{cartridge['wave1_lock_contract']['required_keys']}`，含 8 段锯齿强度数组 `wave_density_curve` 与 `entity_anatomy` 角色/Boss 武器挂点与受击盒契约）。\n"
+        f"1. **第一步（开场 2 分钟内优先落盘解锁下游）**：计算并签发 `{lock_path}`（必填顶层字段：`{cartridge['wave1_lock_contract']['required_keys']}`，含 8 段锯齿强度数组 `wave_density_curve` 与 `entity_anatomy` 角色/Boss 武器挂点与受击盒契约）。{rec_book_hint}\n"
         f"2. 在 `{sim_js_path}` 构建浏览器（`window.LudusSimCore`）与 Node 双端运行的 60fps 确定性核心玩法引擎，**必须真实落地并实机通过全部 8 项 3Cs & 战斗手感因果探针 + 比例化 6 层受击反馈**：\n"
         f"   - `F1_ADSR_AND_IMPULSE`：静止首帧输入右移 `|vx| > 0`，单轴连点峰值速度 `<= 1.015 * sustainMax`；\n"
         f"   - `F2_TURNAROUND_SNAP`：满速反方向急刹归零帧数 `<= 6f` 或 `<= 0.70 * coast_stop_frames`；\n"

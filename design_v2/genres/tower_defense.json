@@ -17,6 +17,13 @@
       "entity_anatomy",
       "wave_density_curve",
       "multi_bot_balance_matrix"
+    ],
+    "recommended_book_keys": [
+      "verb_object_matrix",
+      "lanchester_encounters",
+      "feedback_loops",
+      "dependency_stack",
+      "mbt_stat_ledger"
     ]
   },
   "depth_requirements": {

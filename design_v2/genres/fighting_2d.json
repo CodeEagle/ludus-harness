@@ -2,6 +2,10 @@
   "genre_id": "fighting_2d",
   "display_name": "2D Side-View Fighting (Street Fighter / KOF / Guilty Gear)",
   "version": "5.6",
+  "wave1_lock_contract": {
+    "required_file": "SPACE_TIME_LOCK.json",
+    "recommended_book_keys": ["verb_object_matrix", "lanchester_encounters", "feedback_loops", "dependency_stack", "mbt_stat_ledger"]
+  },
   "sim_core_contract": {
     "exports": ["MOVES", "STAGE_W", "STAGE_H", "GROUND_Y", "createMatch", "getHurtbox", "getActiveHitbox"],
     "required_move_keys": ["LP", "HP", "CR_K", "JUMP_K", "THROW", "SPECIAL_WAVE", "SPECIAL_UPPER", "SUPER_ART"],

@@ -37,7 +37,9 @@ VERIFIERS_DIR = Path(__file__).resolve().parent
 if str(VERIFIERS_DIR) not in sys.path:
     sys.path.insert(0, str(VERIFIERS_DIR))
 
+import balance_and_level_gate
 import oklch_palette_engine
+import ux_audio_a11y_gate
 import vfx_and_style_gate
 from ai_and_arch_gate import audit_ai_and_arch_static
 from art_direction_v5_gate import audit_art_direction_v5, detect_visual_medium_track
@@ -273,27 +275,53 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
 ]
 
 
+_EXCLUDED_SCREENSHOT_TOKENS = (
+    "north_star",
+    "blueprint",
+    "diff",
+    "overlay",
+    "barcode",
+    "coherence",
+    "contact_sheet",
+    "thumb",
+)
+
+
 def _find_best_screenshot(project_root: Path, explicit: Optional[Path]) -> Optional[Path]:
     if explicit and explicit.is_file():
         return explicit
-    audit_dir = project_root / "audit"
-    if not audit_dir.is_dir():
-        return None
-    for pat in ("*combat*.png", "*gameplay*.png", "*live*.png", "*play*.png", "*.png"):
-        cands = sorted(
-            p for p in audit_dir.glob(pat)
-            if not any(tok in p.name.lower() for tok in ("north_star", "blueprint", "diff", "overlay", "barcode", "coherence"))
-        )
-        if cands:
-            return cands[-1]
+    search_dirs = (
+        project_root / "audit",
+        project_root / "docs" / "screenshots",
+        project_root / "artifacts",
+        project_root / "godot_project" / "screenshots",
+    )
+    for sdir in search_dirs:
+        if not sdir.is_dir():
+            continue
+        for pat in ("*combat*.png", "*gameplay*.png", "*live*.png", "*play*.png", "*.png"):
+            cands = sorted(
+                p for p in sdir.glob(pat)
+                if p.is_file() and not any(tok in p.name.lower() for tok in _EXCLUDED_SCREENSHOT_TOKENS)
+            )
+            if cands:
+                return cands[-1]
     return None
 
 
 def _find_north_star(project_root: Path) -> Optional[Path]:
-    for ext in ("png", "jpg", "jpeg", "webp"):
-        p = project_root / "audit" / f"north_star_style_frame.{ext}"
-        if p.is_file():
-            return p
+    search_dirs = (
+        project_root / "audit",
+        project_root / "docs" / "screenshots",
+        project_root / "artifacts",
+    )
+    for sdir in search_dirs:
+        if not sdir.is_dir():
+            continue
+        for ext in ("png", "jpg", "jpeg", "webp"):
+            p = sdir / f"north_star_style_frame.{ext}"
+            if p.is_file():
+                return p
     return None
 
 
@@ -328,6 +356,7 @@ def run_v6_triangulation_audit(
     round_num: int = 1,
     enforce_strict: bool = False,
     enforce_commercial: bool = False,
+    enforce_long_form: bool = False,
 ) -> Dict[str, Any]:
     sources = _collect_sources(project_root, html_path)
     shot = _find_best_screenshot(project_root, screenshot_path)
@@ -338,14 +367,17 @@ def run_v6_triangulation_audit(
     is_godot = (project_root / "godot_project" / "project.godot").is_file() or (project_root / "project.godot").is_file()
     godot_res: Dict[str, Any] = {}
     godot_gd_src = ""
+    godot_gd_paths: List[Path] = []
     if is_godot:
         godot_res = audit_hd2d_godot_project(
             project_root,
             enforce_strict=enforce_strict,
             enforce_commercial=enforce_commercial,
+            enforce_long_form=enforce_long_form,
         )
         groot = project_root / "godot_project" if (project_root / "godot_project" / "project.godot").is_file() else project_root
-        godot_gd_src = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in sorted(groot.rglob("*.gd")))
+        godot_gd_paths = sorted(groot.rglob("*.gd"))
+        godot_gd_src = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in godot_gd_paths)
 
     art_bible: Dict[str, Any] = {}
     for cand in (project_root / "ART_BIBLE.json", project_root / "tracks" / "wave2_art_foundry" / "ART_BIBLE.json"):
@@ -420,7 +452,16 @@ def run_v6_triangulation_audit(
 
     # Pillar 2: Framed Ink Composition + Silhouette / Living Character Animation + Skeletal Rig Integrity
     comp_res = audit_framed_ink_composition(shot, north_star_path=north_star, enforce_strict=enforce_strict) if shot else {}
-    silh_res = audit_sprite_sheet_directory(project_root / "baked_assets", enforce_strict=enforce_strict)
+    sprite_dir = project_root / "baked_assets"
+    if not sprite_dir.is_dir() and is_godot:
+        for cand in (
+            project_root / "godot_project" / "assets" / "sprites",
+            project_root / "assets" / "sprites",
+        ):
+            if cand.is_dir():
+                sprite_dir = cand
+                break
+    silh_res = audit_sprite_sheet_directory(sprite_dir, enforce_strict=enforce_strict)
     rig_bundles = sorted((project_root / "rigs").glob("*_rig_bundle.json")) if (project_root / "rigs").is_dir() else []
     rigs_audited = 0
     rig_issues: List[str] = []
@@ -473,14 +514,32 @@ def run_v6_triangulation_audit(
         # Pillar 5: Engine Architecture & Fair AI
         arch_ai_res = audit_ai_and_arch_static(sources, genre=genre, enforce_strict=enforce_strict)
 
-    # Pillar 6: Balance Math, Lanchester, Verb Elegance, Feedback/Flow-Cup, Cascading Hygiene & Level Architecture
+    # Optional v8.19 Pillar 3 WAV Mastering DSP hook (applies to BOTH Web and Godot projects)
+    wav_dsp_res: Dict[str, Any] = {}
+    wav_auditor = getattr(ux_audio_a11y_gate, "audit_wav_mastering_dsp", None)
+    if callable(wav_auditor):
+        try:
+            wav_dsp_res = wav_auditor(project_root, enforce_strict=enforce_strict) or {}
+        except Exception:
+            wav_dsp_res = {}
+
+    # Optional v8.19 Pillar 4 Track-D Godot dark-patterns hook
+    godot_dp_res: Dict[str, Any] = {}
+    dp_auditor = getattr(ux_audio_a11y_gate, "audit_dark_patterns", None)
+    if callable(dp_auditor) and is_godot:
+        try:
+            godot_dp_res = dp_auditor(godot_gd_paths, enforce_strict=enforce_strict) or {}
+        except Exception:
+            godot_dp_res = {}
+
+    # Pillar 6: Balance Math, Lanchester, Verb Elegance, Feedback/Flow-Cup, Cascading Hygiene, MBT Ledger & Level Architecture
     bal_transitive: Dict[str, Any] = {}
     bal_intransitive: Dict[str, Any] = {}
     lvl_arch: Dict[str, Any] = {}
     bal_lanchester: Dict[str, Any] = {}
     bal_verb_elegance: Dict[str, Any] = {}
     bal_feedback_flow: Dict[str, Any] = {}
-    bal_cascading_hygiene: Dict[str, Any] = {}
+    bal_mbt_ledger: Dict[str, Any] = {}
     if isinstance(space_lock.get("cost_curve"), dict):
         cc = space_lock["cost_curve"]
         bal_transitive = audit_transitive_cost_curve(cc.get("items", []), cc.get("anchor_weights", {}), mode=cc.get("mode", "pvp_identity"))
@@ -495,11 +554,19 @@ def run_v6_triangulation_audit(
         bal_verb_elegance = audit_verb_object_elegance_and_scale(space_lock["verb_object_matrix"])
     if isinstance(space_lock.get("feedback_loops"), dict):
         bal_feedback_flow = audit_feedback_loops_and_flow_cup(space_lock["feedback_loops"])
-    if isinstance(space_lock.get("dependency_stack"), list):
-        bal_cascading_hygiene = audit_cascading_certainty_and_concentric_hygiene(
-            space_lock["dependency_stack"],
-            project_root=project_root,
-        )
+    has_dependency_stack = isinstance(space_lock.get("dependency_stack"), list) and len(space_lock["dependency_stack"]) > 0
+    bal_cascading_hygiene = audit_cascading_certainty_and_concentric_hygiene(
+        space_lock["dependency_stack"] if isinstance(space_lock.get("dependency_stack"), list) else [],
+        project_root=project_root,
+    )
+    has_mbt_stat_ledger = False
+    mbt_auditor = getattr(balance_and_level_gate, "audit_mbt_five_tier_stat_ledger", None)
+    if callable(mbt_auditor) and isinstance(space_lock.get("mbt_stat_ledger"), dict):
+        try:
+            bal_mbt_ledger = mbt_auditor(space_lock["mbt_stat_ledger"]) or {}
+            has_mbt_stat_ledger = True
+        except Exception:
+            bal_mbt_ledger = {}
 
     # Aggregate 6-Pillar (or 7-Pillar Track-D) 23-Book Scorecard
     pillars: List[Dict[str, Any]] = []
@@ -566,19 +633,24 @@ def run_v6_triangulation_audit(
             p3_warns.append("HD2D_JRPG_MISSING_SURFACE_FOOTSTEPS: add surface-differentiated footsteps (stone/wood/grass/water).")
         if not godot_res.get("has_shader_combat_vfx"):
             p3_warns.append("HD2D_VFX_MISSING_SHADER_COMBAT: add custom .gdshader slash arcs & radial impact shockwave rings.")
+        p3_issues.extend(list(wav_dsp_res.get("issues", [])))
+        p3_warns.extend(list(wav_dsp_res.get("warnings", [])))
+        p3_godot_metrics: Dict[str, Any] = {
+            "engine": "godot_4",
+            "has_3d_combat_juice": godot_res.get("has_3d_combat_juice"),
+            "has_layered_hurt_particles": godot_res.get("has_layered_hurt_particles"),
+            "has_adaptive_bgm": godot_res.get("has_adaptive_bgm"),
+            "has_surface_footsteps": godot_res.get("has_surface_footsteps"),
+            "has_shader_combat_vfx": godot_res.get("has_shader_combat_vfx"),
+        }
+        if (wav_dsp_res.get("wav_files_audited") or 0) > 0:
+            p3_godot_metrics["wav_files_audited"] = wav_dsp_res.get("wav_files_audited")
         add_pillar(
             "3. Game Feel, 9-Layer VFX & Audio",
             "Swink / Cooper / Williams / Gilland / Stevens / Marks",
             p3_issues,
             p3_warns,
-            {
-                "engine": "godot_4",
-                "has_3d_combat_juice": godot_res.get("has_3d_combat_juice"),
-                "has_layered_hurt_particles": godot_res.get("has_layered_hurt_particles"),
-                "has_adaptive_bgm": godot_res.get("has_adaptive_bgm"),
-                "has_surface_footsteps": godot_res.get("has_surface_footsteps"),
-                "has_shader_combat_vfx": godot_res.get("has_shader_combat_vfx"),
-            },
+            p3_godot_metrics,
         )
 
         p4_issues: List[str] = []
@@ -603,6 +675,8 @@ def run_v6_triangulation_audit(
             p4_warns.append(
                 f"HD2D_UI_SMALL_FONT_DETECTED: raise cramped UI font sizes ({godot_res['small_font_locations'][:4]})."
             )
+        p4_issues.extend(list(godot_dp_res.get("issues", [])))
+        p4_warns.extend(list(godot_dp_res.get("warnings", [])))
         add_pillar(
             "4. UX, Onboarding, Adaptive BGM & A11y",
             "Hodent / Lemarchand / Anthropy & Clark",
@@ -661,21 +735,33 @@ def run_v6_triangulation_audit(
             + list(vfx_res.get("issues", []))
             + list(craft_res.get("issues", []))
             + list(gilland_res.get("issues", []))
+            + list(wav_dsp_res.get("issues", []))
         )
         p3_warns = (
             list(feel_res.get("warnings", []))
             + list(vfx_res.get("warnings", []))
             + list(craft_res.get("warnings", []))
             + list(gilland_res.get("warnings", []))
+            + list(wav_dsp_res.get("warnings", []))
         )
         p3_extra: Dict[str, Any] = {"feel_layers": feel_res.get("layer_count"), "dual_clock": feel_res.get("has_dual_clock"), "audio_pitch_var": feel_res.get("has_audio_pitch_variation")}
         if gilland_res:
             p3_extra["gilland_stagecraft"] = gilland_res
+        if (wav_dsp_res.get("wav_files_audited") or 0) > 0:
+            p3_extra["wav_files_audited"] = wav_dsp_res.get("wav_files_audited")
         add_pillar("3. Game Feel, 9-Layer VFX & Audio", "Swink / Cooper / Williams / Gilland / Stevens / Marks", p3_issues, p3_warns, p3_extra)
 
-        add_pillar("4. UX, Onboarding, Adaptive BGM & A11y", "Hodent / Lemarchand / Anthropy & Clark", list(ux_res.get("issues", [])), list(ux_res.get("warnings", [])), {"has_adaptive_bgm": ux_res.get("has_adaptive_bgm"), "has_contextual_onboarding": ux_res.get("has_contextual_onboarding")})
+        p4_web_issues = list(ux_res.get("issues", [])) + list(godot_dp_res.get("issues", []))
+        p4_web_warns = list(ux_res.get("warnings", [])) + list(godot_dp_res.get("warnings", []))
+        add_pillar("4. UX, Onboarding, Adaptive BGM & A11y", "Hodent / Lemarchand / Anthropy & Clark", p4_web_issues, p4_web_warns, {"has_adaptive_bgm": ux_res.get("has_adaptive_bgm"), "has_contextual_onboarding": ux_res.get("has_contextual_onboarding")})
 
-        add_pillar("5. Engine Architecture & Fair AI", "Nystrom / Millington", list(arch_ai_res.get("issues", [])), list(arch_ai_res.get("warnings", [])), {"fixed_step": arch_ai_res.get("has_fixed_step"), "dt_clamp": arch_ai_res.get("has_dt_clamp"), "telegraph": arch_ai_res.get("has_telegraph"), "explicit_fsm": arch_ai_res.get("has_explicit_fsm")})
+        p5_web_issues = list(arch_ai_res.get("issues", []))
+        p5_web_warns = list(arch_ai_res.get("warnings", []))
+        if not sources and not is_godot:
+            p5_web_issues.append(
+                "NO_EXECUTABLE_PROJECT_SOURCES: neither playable Web HTML/JS sources nor Godot project.godot found under project_root."
+            )
+        add_pillar("5. Engine Architecture & Fair AI", "Nystrom / Millington", p5_web_issues, p5_web_warns, {"fixed_step": arch_ai_res.get("has_fixed_step"), "dt_clamp": arch_ai_res.get("has_dt_clamp"), "telegraph": arch_ai_res.get("has_telegraph"), "explicit_fsm": arch_ai_res.get("has_explicit_fsm")})
 
     p6_issues = (
         list(bal_transitive.get("issues", []))
@@ -685,6 +771,7 @@ def run_v6_triangulation_audit(
         + list(bal_verb_elegance.get("issues", []))
         + list(bal_feedback_flow.get("issues", []))
         + list(bal_cascading_hygiene.get("issues", []))
+        + list(bal_mbt_ledger.get("issues", []))
     )
     p6_warns = (
         list(bal_transitive.get("warnings", []))
@@ -694,6 +781,7 @@ def run_v6_triangulation_audit(
         + list(bal_verb_elegance.get("warnings", []))
         + list(bal_feedback_flow.get("warnings", []))
         + list(bal_cascading_hygiene.get("warnings", []))
+        + list(bal_mbt_ledger.get("warnings", []))
     )
     add_pillar(
         "6. Balance Math & Level Architecture",
@@ -707,7 +795,9 @@ def run_v6_triangulation_audit(
             "has_lanchester_encounters": bool(bal_lanchester),
             "has_verb_object_matrix": bool(bal_verb_elegance),
             "has_feedback_loops": bool(bal_feedback_flow),
-            "has_dependency_stack": bool(bal_cascading_hygiene),
+            "has_dependency_stack": has_dependency_stack,
+            "concentric_hygiene_checked": True,
+            "has_mbt_stat_ledger": has_mbt_stat_ledger,
         },
     )
 
@@ -725,6 +815,7 @@ def run_v6_triangulation_audit(
                 "has_break_and_boost": godot_res.get("has_break_and_boost"),
                 "has_save_load": godot_res.get("has_save_load"),
                 "enforce_commercial": enforce_commercial,
+                "enforce_long_form": enforce_long_form,
             },
         )
 
@@ -735,6 +826,61 @@ def run_v6_triangulation_audit(
     books_enforced = sum(
         1 for b in CANONICAL_23_BOOKS_REGISTRY if b.get("runtime_kits") or b.get("verifier_gates")
     )
+
+    # Dynamic 2-tier empirical book verification telemetry (P0-2)
+    has_exec = bool(sources) or is_godot
+    has_sprites_or_anim = (
+        (silh_res.get("sprites_audited") or 0) > 0
+        or rigs_audited > 0
+        or (is_godot and bool(godot_res.get("has_animated_actors")))
+    )
+    exercised_by_book: Dict[str, bool] = {
+        "B01": has_exec or shot is not None,
+        "B02": bool(bal_verb_elegance) or bool(bal_feedback_flow) or has_dependency_stack,
+        "B03": has_exec or bool(bal_verb_elegance),
+        "B04": (
+            bool(bal_lanchester)
+            or bool(lvl_arch)
+            or isinstance(space_lock.get("mbt_stat_ledger"), dict)
+            or (is_godot and bool(godot_res.get("has_exp_level_curve")))
+        ),
+        "B05": has_exec or has_dependency_stack,
+        "B06": has_exec or bool(bal_verb_elegance),
+        "B07": has_exec,
+        "B08": has_exec,
+        "B09": has_exec,
+        "B10": has_exec,
+        "B11": shot is not None or bool(art_bible) or is_godot,
+        "B12": has_exec,
+        "B13": has_exec,
+        "B14": shot is not None or bool(art_bible) or is_godot,
+        "B15": shot is not None,
+        "B16": has_sprites_or_anim,
+        "B17": has_sprites_or_anim,
+        "B18": track in {"integer_grid_pixel", "hd2d_3d_pixel_diorama"} and has_exec,
+        "B19": bool(lvl_arch) or (is_godot and bool(godot_res.get("has_zone_spawn_routing"))),
+        "B20": bool(bal_transitive) or bool(bal_intransitive),
+        "B21": bool(bal_feedback_flow) or bool(bal_transitive),
+        "B22": has_exec,
+        "B23": has_exec,
+    }
+    pillar_status_by_num = {p["pillar"].split(".", 1)[0].strip(): p["status"] for p in pillars}
+    status_map = {"PASS": "EXERCISED_PASS", "WARN": "EXERCISED_WARN", "FAIL": "EXERCISED_FAIL"}
+    per_book_status: Dict[str, str] = {}
+    for book in CANONICAL_23_BOOKS_REGISTRY:
+        bid = str(book["id"])
+        if exercised_by_book.get(bid, False):
+            p_num = str(book.get("pillar", "")).split(".", 1)[0].strip()
+            per_book_status[bid] = status_map.get(pillar_status_by_num.get(p_num, "WARN"), "EXERCISED_WARN")
+        else:
+            per_book_status[bid] = "SKIPPED_MISSING_ARTIFACT"
+
+    books_exercised_count = sum(1 for st in per_book_status.values() if st != "SKIPPED_MISSING_ARTIFACT")
+    books_passed_empirically_count = sum(1 for st in per_book_status.values() if st == "EXERCISED_PASS")
+    books_skipped_missing_artifacts = sorted(
+        bid for bid, st in per_book_status.items() if st == "SKIPPED_MISSING_ARTIFACT"
+    )
+    empirical_coverage_ratio = round(books_exercised_count / max(1, books_total), 4)
 
     return {
         "schema": "ludus.v6_triangulation_audit.v1",
@@ -753,6 +899,11 @@ def run_v6_triangulation_audit(
             "books_total": books_total,
             "books_enforced_in_code": books_enforced,
             "coverage_ratio": round(books_enforced / max(1, books_total), 4),
+            "books_exercised_count": books_exercised_count,
+            "books_passed_empirically_count": books_passed_empirically_count,
+            "empirical_coverage_ratio": empirical_coverage_ratio,
+            "books_skipped_missing_artifacts": books_skipped_missing_artifacts,
+            "per_book_status": per_book_status,
             "catalog": CANONICAL_23_BOOKS_REGISTRY,
         },
         "pillars": pillars,
@@ -771,6 +922,10 @@ def render_markdown_report(report: Dict[str, Any]) -> str:
         lines.append(
             f"- **23-Book Fidelity**: `{bfs.get('books_enforced_in_code', 0)}/{bfs.get('books_total', 23)}` canonical books enforced in code (`coverage_ratio={float(bfs.get('coverage_ratio', 0.0)):.0%}`)"
         )
+        if "books_exercised_count" in bfs:
+            lines.append(
+                f"- **23-Book Empirical Verification**: `{bfs.get('books_exercised_count', 0)}/{bfs.get('books_total', 23)}` exercised (`empirical_coverage_ratio={float(bfs.get('empirical_coverage_ratio', 0.0)):.0%}`, `{bfs.get('books_passed_empirically_count', 0)}` passed cleanly)"
+            )
     lines.extend(
         [
             "",
@@ -805,6 +960,7 @@ def main() -> int:
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--commercial", action="store_true")
+    ap.add_argument("--long-form", action="store_true")
     ap.add_argument("--json-out", default="")
     ap.add_argument("--md-out", default="")
     args = ap.parse_args()
@@ -818,6 +974,7 @@ def main() -> int:
         round_num=args.round,
         enforce_strict=args.strict,
         enforce_commercial=args.commercial,
+        enforce_long_form=args.long_form,
     )
     if args.json_out:
         out_j = Path(args.json_out)
@@ -827,12 +984,19 @@ def main() -> int:
         out_m = Path(args.md_out)
         out_m.parent.mkdir(parents=True, exist_ok=True)
         out_m.write_text(render_markdown_report(rep), encoding="utf-8")
+    bfs = rep.get("book_fidelity_summary") or {}
     print(json.dumps({
         "overall_ok": rep["overall_ok"],
         "pillars_passed": rep["pillars_passed"],
         "pillars_total": rep["pillars_total"],
         "total_issues": rep["total_issues"],
         "total_warnings": rep["total_warnings"],
+        "book_fidelity_empirical": {
+            "books_exercised": bfs.get("books_exercised_count", 0),
+            "books_passed": bfs.get("books_passed_empirically_count", 0),
+            "books_total": bfs.get("books_total", 23),
+            "empirical_coverage_ratio": bfs.get("empirical_coverage_ratio", 0.0),
+        },
         "summary": [{p["pillar"]: p["status"]} for p in rep["pillars"]],
     }, indent=2, ensure_ascii=False))
     return 0 if rep["overall_ok"] else 1

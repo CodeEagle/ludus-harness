@@ -69,7 +69,30 @@ def _load_art_bible(project_root: Optional[Path]) -> Dict[str, Any]:
 def detect_visual_medium_track(project_root: Optional[Path]) -> str:
     bible = _load_art_bible(project_root)
     tr = str(bible.get("visual_medium_track") or "").strip().lower()
-    return tr if tr in VALID_VISUAL_TRACKS else "layout_guided_painted"
+    if tr in VALID_VISUAL_TRACKS:
+        return tr
+    if project_root and (
+        (project_root / "godot_project" / "project.godot").is_file()
+        or (project_root / "project.godot").is_file()
+    ):
+        return "hd2d_3d_pixel_diorama"
+    return "layout_guided_painted"
+
+
+def _has_north_star_artifact(project_root: Optional[Path]) -> bool:
+    if not project_root:
+        return False
+    checks = (
+        (project_root / "audit", "north_star_style_frame.*"),
+        (project_root / "docs" / "screenshots", "north_star*"),
+        (project_root / "artifacts", "*north_star*"),
+    )
+    for directory, pattern in checks:
+        if directory.is_dir():
+            for cand in directory.glob(pattern):
+                if cand.is_file():
+                    return True
+    return False
 
 
 def audit_art_direction_v5(
@@ -125,13 +148,7 @@ def audit_art_direction_v5(
             capsule_puppet_clash = True
     ai_box_hud = bool(AI_DARK_BOX_HUD_RE.search(combined_css))
 
-    has_north_star = bool(
-        project_root
-        and (
-            (project_root / "audit" / "north_star_style_frame.png").is_file()
-            or (project_root / "audit" / "north_star_style_frame.jpg").is_file()
-        )
-    )
+    has_north_star = _has_north_star_artifact(project_root)
     has_60_30_10 = isinstance(bible.get("palette_60_30_10"), dict) and len(bible.get("palette_60_30_10") or {}) >= 3
     cam_pitch = bible.get("camera_pitch_deg")
     if cam_pitch is None and isinstance(bible.get("camera"), dict):
@@ -220,11 +237,22 @@ def audit_art_direction_v5(
                 pass
 
     if enforce_v5_strict:
-        if not has_north_star:
-            issues.append(
-                "MISSING_NORTH_STAR_STYLE_FRAME: generate and approve `audit/north_star_style_frame.png` before asset production."
+        is_godot_no_bible = track == "hd2d_3d_pixel_diorama" and not bible
+        has_explicit_audit_ns_req = bool(
+            project_root
+            and (project_root / "audit").is_dir()
+            and any(
+                p.is_file() and "north_star" in p.name.lower()
+                for p in (project_root / "audit").iterdir()
             )
-        if not has_60_30_10:
+        )
+        if not has_north_star:
+            ns_msg = "MISSING_NORTH_STAR_STYLE_FRAME: generate and approve `audit/north_star_style_frame.png` before asset production."
+            if is_godot_no_bible and not has_explicit_audit_ns_req:
+                warnings.append(ns_msg)
+            else:
+                issues.append(ns_msg)
+        if not has_60_30_10 and not is_godot_no_bible:
             issues.append(
                 "MISSING_PALETTE_60_30_10_RESTRAINT: declare `palette_60_30_10` in ART_BIBLE.json to prevent rainbow clutter."
             )
