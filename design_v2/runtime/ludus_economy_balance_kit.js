@@ -294,10 +294,143 @@
     };
   }
 
-  const api = { createEconomyGraph, simulateLanchesterAttrition };
+  function round2(v) {
+    return Math.round(v * 100) / 100;
+  }
+
+  function extractPair(entry) {
+    if (entry && typeof entry === 'object') {
+      return {
+        hp: entry.hp != null ? Number(entry.hp) : 1.0,
+        dps: entry.dps != null ? Number(entry.dps) : 1.0,
+      };
+    }
+    const mult = entry != null ? Number(entry) : 1.0;
+    return { hp: mult, dps: mult };
+  }
+
+  /**
+   * Kramarzewski & De Nucci (*Practical Game Design* Ch. 11 — `SYS-GATE-03`, Axiom `A11`):
+   * Derives a formula-compliant Tier-5 unit stat table from Tiers 1-4 (Globals -> Role Ratios ->
+   * Archetype Modifiers -> Rarity Multipliers -> Level Factor) with zero hand-edited cells.
+   */
+  function deriveMbtFiveTierStats(spec) {
+    const cfg = spec || {};
+    const tier1 = cfg.tier1_globals || {};
+    const tier2 = cfg.tier2_role_ratios || { mbt: { hp: 1.0, dps: 1.0 } };
+    const tier3 = cfg.tier3_archetype_modifiers || {};
+    const tier4 = cfg.tier4_rarity_multipliers != null ? cfg.tier4_rarity_multipliers : {};
+
+    const baseHp = Number(tier1.mbt_base_hp != null ? tier1.mbt_base_hp : 100);
+    const baseDps = Number(tier1.mbt_base_dps != null ? tier1.mbt_base_dps : 10);
+    const growthRate = tier1.level_growth_rate != null ? Number(tier1.level_growth_rate) : 0.08;
+    const growthMode = String(tier1.level_growth_mode || 'linear').toLowerCase();
+    const roundMode = String(cfg.roundMode || 'decimal2').toLowerCase();
+
+    function resolveRarity(rarity) {
+      if (rarity == null || rarity === '') return { hp: 1.0, dps: 1.0 };
+      if (Array.isArray(tier4)) {
+        const idx = Number(rarity);
+        if (Number.isInteger(idx) && idx >= 0 && idx < tier4.length) {
+          return extractPair(tier4[idx]);
+        }
+        return { hp: 1.0, dps: 1.0 };
+      }
+      if (tier4 && typeof tier4 === 'object' && Object.prototype.hasOwnProperty.call(tier4, String(rarity))) {
+        return extractPair(tier4[String(rarity)]);
+      }
+      return { hp: 1.0, dps: 1.0 };
+    }
+
+    function computeRow(unitId, role, archetype, rarity, level) {
+      const lv = Math.max(1, Math.floor(Number(level != null ? level : 1)));
+      const rolePair = extractPair(tier2[role]);
+      const archPair = (archetype != null && archetype !== '' && Object.prototype.hasOwnProperty.call(tier3, String(archetype)))
+        ? extractPair(tier3[String(archetype)])
+        : { hp: 1.0, dps: 1.0 };
+      const rarPair = resolveRarity(rarity);
+      const levelFactor = growthMode === 'exponential'
+        ? Math.pow(1.0 + growthRate, lv - 1)
+        : (1.0 + growthRate * (lv - 1));
+
+      const rawHp = baseHp * rolePair.hp * archPair.hp * rarPair.hp * levelFactor;
+      const rawDps = baseDps * rolePair.dps * archPair.dps * rarPair.dps * levelFactor;
+      const hp = roundMode === 'int' ? Math.round(rawHp) : round2(rawHp);
+      const dps = roundMode === 'int' ? Math.round(rawDps) : round2(rawDps);
+
+      const row = {
+        unit_id: String(unitId),
+        role: String(role),
+        level: lv,
+        hp,
+        dps,
+      };
+      if (archetype != null && archetype !== '') row.archetype = archetype;
+      if (rarity != null && rarity !== '') row.rarity = rarity;
+      return row;
+    }
+
+    const rows = [];
+    const requestedSpecs = Array.isArray(cfg.specs)
+      ? cfg.specs
+      : (Array.isArray(cfg.units) ? cfg.units : null);
+
+    if (requestedSpecs) {
+      for (let i = 0; i < requestedSpecs.length; i++) {
+        const s = requestedSpecs[i] || {};
+        const role = s.role || 'mbt';
+        const archetype = s.archetype != null ? s.archetype : null;
+        const rarity = s.rarity != null ? s.rarity : null;
+        if (Array.isArray(s.levels) && s.levels.length > 0) {
+          for (let j = 0; j < s.levels.length; j++) {
+            const lv = s.levels[j];
+            const uid = s.unit_id ? `${s.unit_id}_lv${lv}` : `${role}_lv${lv}`;
+            rows.push(computeRow(uid, role, archetype, rarity, lv));
+          }
+        } else {
+          const lv = s.level != null ? s.level : 1;
+          const uid = s.unit_id || `${role}${archetype ? '_' + archetype : ''}${rarity != null ? '_' + rarity : ''}_lv${lv}`;
+          rows.push(computeRow(uid, role, archetype, rarity, lv));
+        }
+      }
+    } else {
+      const roles = Object.keys(tier2);
+      const archKeys = Object.keys(tier3);
+      const archetypes = archKeys.length > 0 ? archKeys : [null];
+      let rarities = [null];
+      if (Array.isArray(tier4) && tier4.length > 0) {
+        rarities = tier4.map((_, idx) => idx);
+      } else if (tier4 && typeof tier4 === 'object' && Object.keys(tier4).length > 0) {
+        rarities = Object.keys(tier4);
+      }
+      const levels = Array.isArray(cfg.levels) && cfg.levels.length > 0 ? cfg.levels : [1];
+
+      for (const role of roles) {
+        for (const archetype of archetypes) {
+          for (const rarity of rarities) {
+            for (const lv of levels) {
+              const uid = `${role}${archetype ? '_' + archetype : ''}${rarity != null ? '_' + rarity : ''}_lv${lv}`;
+              rows.push(computeRow(uid, role, archetype, rarity, lv));
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      tier1_globals: tier1,
+      tier2_role_ratios: tier2,
+      tier3_archetype_modifiers: tier3,
+      tier4_rarity_multipliers: tier4,
+      tier5_derived_table: rows,
+    };
+  }
+
+  const api = { createEconomyGraph, simulateLanchesterAttrition, deriveMbtFiveTierStats };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {
     root.LudusEconomyKit = api;
+    root.LudusEconomyBalanceKit = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
