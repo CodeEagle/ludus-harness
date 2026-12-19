@@ -1079,6 +1079,44 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-CARAVAN-MOUNT-FORMATION-01)."
         )
 
+    # 72. HD2D-SHADOW-PUPPET-OPERA-01 (v8.35 — Shadow-Puppet Theatre Plays & Classical Opera Role Masteries)
+    puppet_cg_files = (
+        [p for p in assets_dir.rglob("cg_puppet_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    opera_icon_files = [
+        p
+        for p in icon_png_files
+        if ("puppet" in p.name.lower() or "opera" in p.name.lower() or "crest" in p.name.lower())
+    ]
+    has_shadow_puppet_plays = len(puppet_cg_files) >= 4 and bool(
+        re.search(
+            r"\b(SHADOW_PUPPET_REPERTOIRE|stage_shadow_play|staged_shadow_plays)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_opera_repertoire = len(opera_icon_files) >= 4 and bool(
+        re.search(
+            r"\b(OPERA_ROLE_MASTERIES|master_opera_role|mastered_opera_roles)\b",
+            ctx.all_gd_clean,
+        )
+        and re.search(r"\bactive_opera_stance\b", ctx.all_gd_clean)
+    )
+    has_shadow_puppet_theatre_and_opera_repertoire = has_shadow_puppet_plays and has_opera_repertoire
+    if (
+        has_caravan_trade_and_tactical_formations
+        and has_spirit_homestead_and_companion_keepsakes
+        and chapter_count >= 5
+        and not has_shadow_puppet_theatre_and_opera_repertoire
+    ):
+        ctx.warnings.append(
+            "HD2D_PUPPET_OR_OPERA_MISSING: theatrical-chronicle JRPG lacks shadow-puppet theatre plays "
+            "(`SHADOW_PUPPET_REPERTOIRE`/`stage_shadow_play` + `cg_puppet_*.png` >= 4) or classical opera "
+            "role masteries (`OPERA_ROLE_MASTERIES`/`master_opera_role` + `active_opera_stance` + "
+            "`icon_puppet_*`/`icon_opera_*`/`icon_crest_*` >= 4) (HD2D-SHADOW-PUPPET-OPERA-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -1142,5 +1180,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_woodblock_folio_and_lantern_riddle_system": has_woodblock_folio_and_lantern_riddle_system,
             "has_spirit_homestead_and_companion_keepsakes": has_spirit_homestead_and_companion_keepsakes,
             "has_caravan_trade_and_tactical_formations": has_caravan_trade_and_tactical_formations,
+            "has_shadow_puppet_theatre_and_opera_repertoire": has_shadow_puppet_theatre_and_opera_repertoire,
         }
     )
