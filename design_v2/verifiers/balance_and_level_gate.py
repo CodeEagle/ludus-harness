@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v6.0 — Universal Game Balance Math & Spatial Level Architecture Gate
-(`verifiers/balance_and_level_gate.py`, Gate IDs: `BAL-MATH-V60-01`, `ARCH-LVL-V60-01`)
+LUDUS-HARNESS v8.16 — Universal Game Balance Math, Lanchester Attrition, Verb Elegance,
+Feedback/Flow-Cup, Cascading Certainty & Spatial Level Architecture Gate
+(`verifiers/balance_and_level_gate.py`, Gate IDs: `BAL-MATH-V60-01`, `ARCH-LVL-V60-01`,
+`BAL-LANCHESTER-V816-01`, `SYS-VERB-V816-01`, `SYS-FLOW-V816-01`, `SYS-CASC-V816-01`)
 
 Pure Python + NumPy (zero extra pip dependencies, zero game-specific hardcoding):
 1. `audit_transitive_cost_curve` (Schreiber & Romero *Game Balance* Ch. 5, 8, 9, 16):
@@ -18,12 +20,26 @@ Pure Python + NumPy (zero extra pip dependencies, zero game-specific hardcoding)
    - Molecule topology cyclomatic complexity (`mu = E - V + C`) & zero unrewarded dead-ends;
    - Zero blind leaps (`gap <= min(0.92 * max_jump, 0.85 * viewport_w)`);
    - Kishōtenketsu Safe Sandbox (`Room 0 hazard <= 0.40 * peak`) & checkpoint proximity.
+4. `audit_lanchester_encounter_balance` (Kramarzewski & De Nucci *Practical Game Design* Ch. 11):
+   - Evaluates Lanchester Square (`ranged_focus`, alpha=2.0), Linear (`melee_choke`, alpha=1.0),
+     and Hybrid (`hybrid`, alpha=1.5) attrition power ratios & closed-form survivor fractions.
+5. `audit_verb_object_elegance_and_scale` (Anthropy & Clark Ch. 2; Sylvester Ch. 2 — Axiom A04):
+   - Blocks orphan verbs (`valid_count / len(objects) < 0.25`) & silent invalid interactions;
+   - Warns on incommensurate numeric scale spans (`> 1000x`).
+6. `audit_feedback_loops_and_flow_cup` (Sylvester Ch. 5-7 — Axiom A11):
+   - Blocks Morrowind positive feedback singularities (`cycle_gain >= 1.0` without dynamic friction)
+     and excessive player stun (`> 1.0s`); warns on Flow-Cup decision droughts (`> 2.0s`).
+7. `audit_cascading_certainty_and_concentric_hygiene` (Sylvester Ch. 13; Lemarchand Ch. 10-13 — Axioms A02 & A07):
+   - Computes DAG ancestor survival probability `P_survive(u)`, catches dependency cycles, blocks
+     `"production"` nodes with `P_survive < 0.50`, and flags `temp_*` / `placeholder_*` / `todo_*` files.
 """
 from __future__ import annotations
 
 import json
 import math
-from typing import Any, Dict, List, Sequence
+import os
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 import numpy as np
 
@@ -355,5 +371,382 @@ def audit_level_architecture(topology: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+LANCHESTER_MODE_EXPONENTS: Dict[str, float] = {
+    "ranged_focus": 2.0,
+    "melee_choke": 1.0,
+    "hybrid": 1.5,
+}
+
+HYGIENE_IGNORED_DIRS: Set[str] = {
+    ".git",
+    ".godot",
+    "node_modules",
+    "__pycache__",
+    "tmp",
+    "audit",
+    "tests",
+}
+
+HYGIENE_FORBIDDEN_PREFIXES = ("temp_", "placeholder_", "todo_")
+
+
+def audit_lanchester_encounter_balance(
+    encounters: Sequence[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    Kramarzewski & De Nucci (*Practical Game Design* Ch. 11) Lanchester encounter attrition auditor.
+
+    Mode exponents:
+      - `ranged_focus` -> 2.0 (Lanchester Square Law)
+      - `melee_choke`  -> 1.0 (Lanchester Linear Law)
+      - `hybrid`       -> 1.5 (Intermediate engagement law)
+
+    Combat power: P = (N ** alpha) * DPS * EHP.
+    Closed-form survivor fraction: (1.0 - (P_enemy / P_ally)) ** (1.0 / alpha) when P_ally > P_enemy else 0.0.
+    """
+    if not encounters:
+        return {
+            "lanchester_ok": True,
+            "encounters_audited": 0,
+            "results": [],
+            "issues": [],
+            "warnings": [],
+        }
+
+    issues: List[str] = []
+    warnings: List[str] = []
+    results: List[Dict[str, Any]] = []
+
+    for idx, enc in enumerate(encounters):
+        enc_id = str(enc.get("id", f"encounter_{idx}"))
+        role = str(enc.get("role", "standard")).strip().lower()
+        mode = str(enc.get("mode", "hybrid")).strip().lower()
+        alpha = LANCHESTER_MODE_EXPONENTS.get(mode, 1.5)
+
+        ally_blk = enc.get("ally") if isinstance(enc.get("ally"), dict) else {}
+        enemy_blk = enc.get("enemy") if isinstance(enc.get("enemy"), dict) else {}
+
+        ally_n = max(0.0, float(ally_blk.get("count", enc.get("ally_count", 1.0))))
+        ally_dps = max(0.0, float(ally_blk.get("dps", enc.get("ally_dps", 1.0))))
+        ally_ehp = max(0.0, float(ally_blk.get("ehp", enc.get("ally_ehp", 1.0))))
+
+        enemy_n = max(0.0, float(enemy_blk.get("count", enc.get("enemy_count", 1.0))))
+        enemy_dps = max(0.0, float(enemy_blk.get("dps", enc.get("enemy_dps", 1.0))))
+        enemy_ehp = max(0.0, float(enemy_blk.get("ehp", enc.get("enemy_ehp", 1.0))))
+
+        p_ally = (ally_n ** alpha) * ally_dps * ally_ehp
+        p_enemy = (enemy_n ** alpha) * enemy_dps * enemy_ehp
+        power_ratio = p_ally / max(1e-6, p_enemy)
+
+        survivor_fraction = (
+            (1.0 - (p_enemy / p_ally)) ** (1.0 / alpha) if p_ally > p_enemy else 0.0
+        )
+        enemy_survivor_fraction = (
+            (1.0 - (p_ally / p_enemy)) ** (1.0 / alpha) if p_enemy > p_ally else 0.0
+        )
+
+        if power_ratio < 0.65:
+            issues.append(
+                f"LANCHESTER_IMPOSSIBLE_STAT_WALL: encounter '{enc_id}' ({mode}, alpha={alpha}) "
+                f"has power_ratio={power_ratio:.3f} (< 0.65); enemy force overwhelms player."
+            )
+        if role == "boss" and power_ratio > 3.2:
+            warnings.append(
+                f"LANCHESTER_TRIVIAL_CLIMAX_STOMP: boss encounter '{enc_id}' ({mode}, alpha={alpha}) "
+                f"has power_ratio={power_ratio:.3f} (> 3.2); climax risks feeling trivial."
+            )
+
+        results.append(
+            {
+                "id": enc_id,
+                "role": role,
+                "mode": mode,
+                "exponent": alpha,
+                "power_ally": round(p_ally, 4),
+                "power_enemy": round(p_enemy, 4),
+                "power_ratio": round(power_ratio, 4),
+                "survivor_fraction": round(float(survivor_fraction), 4),
+                "enemy_survivor_fraction": round(float(enemy_survivor_fraction), 4),
+            }
+        )
+
+    return {
+        "lanchester_ok": len(issues) == 0,
+        "encounters_audited": len(encounters),
+        "results": results,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def audit_verb_object_elegance_and_scale(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Axiom A04 (Anthropy & Clark *A Game Design Vocabulary* Ch. 2; Sylvester *Designing Games* Ch. 2):
+    Audits Verb x Object coupling elegance, non-silent negative feedback on invalid actions,
+    and cross-system numeric scale commensurability.
+    """
+    interactions = spec.get("interactions") if isinstance(spec.get("interactions"), dict) else {}
+    verbs = [str(v) for v in (spec.get("verbs") or list(interactions.keys()))]
+    raw_objects = spec.get("objects")
+    if raw_objects is not None:
+        objects = [str(o) for o in raw_objects]
+    else:
+        obj_seen: List[str] = []
+        for vm in interactions.values():
+            if isinstance(vm, dict):
+                for ok in vm.keys():
+                    so = str(ok)
+                    if so not in obj_seen:
+                        obj_seen.append(so)
+        objects = obj_seen
+
+    issues: List[str] = []
+    warnings: List[str] = []
+    verb_coupling: Dict[str, float] = {}
+    orphan_verbs: List[str] = []
+    silent_invalid: List[str] = []
+
+    obj_denom = max(1, len(objects))
+    for v in verbs:
+        vmap = interactions.get(v) if isinstance(interactions.get(v), dict) else {}
+        valid_count = 0
+        for o in objects:
+            cell = vmap.get(o)
+            if isinstance(cell, dict) and bool(cell.get("valid")):
+                valid_count += 1
+        ratio = valid_count / obj_denom
+        verb_coupling[v] = round(ratio, 4)
+        if ratio < 0.25:
+            orphan_verbs.append(v)
+
+    if orphan_verbs:
+        orphan_map = {v: verb_coupling[v] for v in orphan_verbs}
+        issues.append(
+            f"ORPHAN_VERB_LOW_COUPLING: verb(s) {orphan_verbs} have valid object coupling < 25% "
+            f"({orphan_map})."
+        )
+
+    for v, vmap in interactions.items():
+        if not isinstance(vmap, dict):
+            continue
+        for o, cell in vmap.items():
+            if isinstance(cell, dict) and cell.get("valid") is False:
+                fb = str(cell.get("feedback", "")).strip()
+                if not fb:
+                    silent_invalid.append(f"{v}->{o}")
+
+    if silent_invalid:
+        issues.append(
+            f"SILENT_INVALID_INTERACTION: {len(silent_invalid)} invalid verb-object pair(s) lack "
+            f"negative feedback ({silent_invalid[:8]})."
+        )
+
+    core_scales = spec.get("core_numeric_scales") if isinstance(spec.get("core_numeric_scales"), dict) else {}
+    pos_scales = [float(val) for val in core_scales.values() if isinstance(val, (int, float)) and float(val) > 0.0]
+    scale_span: Optional[float] = None
+    if len(pos_scales) >= 2:
+        scale_span = max(pos_scales) / min(pos_scales)
+        if scale_span > 1000.0:
+            warnings.append(
+                f"INCOMMENSURATE_NUMBER_SCALE: core numeric scale ratio={scale_span:.1f}x (> 1000x); "
+                "align core currencies/stats within commensurate orders of magnitude."
+            )
+
+    return {
+        "verb_elegance_ok": len(issues) == 0,
+        "verbs_audited": len(verbs),
+        "objects_audited": len(objects),
+        "verb_coupling": verb_coupling,
+        "orphan_verbs": orphan_verbs,
+        "silent_invalid_interactions": silent_invalid,
+        "numeric_scale_span": round(scale_span, 4) if scale_span is not None else None,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def audit_feedback_loops_and_flow_cup(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Axiom A11 (Sylvester *Designing Games* Ch. 5-7):
+    Detects unbounded Morrowind-style positive feedback singularities, excessive loss-of-control
+    player stuns (> 1.0s), and Flow-Cup decision droughts (> 2.0s).
+    """
+    loops = list(spec.get("loops") or [])
+    max_stun = float(spec.get("max_player_stun_sec", 0.0))
+    max_flow_gap = float(spec.get("max_flow_gap_sec", 0.0))
+
+    issues: List[str] = []
+    warnings: List[str] = []
+    singularity_loops: List[str] = []
+
+    for idx, lp in enumerate(loops):
+        lid = str(lp.get("id", f"loop_{idx}"))
+        polarity = str(lp.get("polarity", "")).strip().lower()
+        cycle_gain = float(lp.get("cycle_gain", 0.0))
+        has_friction = bool(lp.get("has_dynamic_friction", False))
+        if polarity == "positive" and cycle_gain >= 1.0 and not has_friction:
+            singularity_loops.append(lid)
+            issues.append(
+                f"MORROWIND_POSITIVE_FEEDBACK_SINGULARITY: positive loop '{lid}' has cycle_gain={cycle_gain:.3f} "
+                "(>= 1.0) with no dynamic friction/stopping mechanism."
+            )
+
+    if max_stun > 1.0:
+        issues.append(
+            f"EXCESSIVE_PLAYER_STUN_LOSS_OF_CONTROL: max_player_stun_sec={max_stun:.3f}s (> 1.0s); "
+            "cap involuntary loss-of-control stun durations."
+        )
+
+    if max_flow_gap > 2.0:
+        warnings.append(
+            f"FLOW_CUP_DECISION_DROUGHT: max_flow_gap_sec={max_flow_gap:.3f}s (> 2.0s); "
+            "keep the player's decision flow cup filled."
+        )
+
+    return {
+        "feedback_flow_ok": len(issues) == 0,
+        "loops_audited": len(loops),
+        "singularity_loops": singularity_loops,
+        "max_player_stun_sec": round(max_stun, 4),
+        "max_flow_gap_sec": round(max_flow_gap, 4),
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def audit_cascading_certainty_and_concentric_hygiene(
+    dependency_stack: Optional[Sequence[Dict[str, Any]]] = None,
+    project_root: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """
+    Axioms A02 & A07 (Sylvester *Designing Games* Ch. 13; Lemarchand *A Playful Production Process* Ch. 10-13):
+    1. Computes DAG path survival probability P_survive(u) = c_u * prod_{d in ancestors(u)} c_d,
+       flagging dependency cycles (`DEPENDENCY_CYCLE_DETECTED`) and blocking `"production"` nodes
+       with `P_survive < 0.50` (`CASCADING_CERTAINTY_BELOW_050`).
+    2. When `project_root` is provided, scans non-ignored directories for `temp_*`, `placeholder_*`,
+       and `todo_*` filenames (`LEMARCHAND_TEMP_PLACEHOLDER_HYGIENE`).
+    """
+    stack = list(dependency_stack or [])
+    issues: List[str] = []
+    warnings: List[str] = []
+
+    node_map: Dict[str, Dict[str, Any]] = {}
+    deps_map: Dict[str, List[str]] = {}
+    for idx, node in enumerate(stack):
+        nid = str(node.get("id", f"node_{idx}"))
+        node_map[nid] = node
+        raw_deps = node.get("depends_on") if node.get("depends_on") is not None else node.get("dependencies", [])
+        deps_map[nid] = [str(d) for d in (raw_deps or [])]
+
+    # Cycle detection via 3-color DFS (0=unvisited, 1=visiting, 2=visited)
+    color: Dict[str, int] = {nid: 0 for nid in node_map}
+    cycle_nodes: List[str] = []
+
+    def _dfs_cycle(u: str) -> bool:
+        color[u] = 1
+        for dep in deps_map.get(u, []):
+            if dep not in node_map:
+                continue
+            if color[dep] == 1:
+                if dep not in cycle_nodes:
+                    cycle_nodes.append(dep)
+                if u not in cycle_nodes:
+                    cycle_nodes.append(u)
+                return True
+            if color[dep] == 0 and _dfs_cycle(dep):
+                if u not in cycle_nodes:
+                    cycle_nodes.append(u)
+                return True
+        color[u] = 2
+        return False
+
+    has_cycle = False
+    for nid in node_map:
+        if color[nid] == 0 and _dfs_cycle(nid):
+            has_cycle = True
+
+    if has_cycle:
+        issues.append(
+            f"DEPENDENCY_CYCLE_DETECTED: circular dependency detected among nodes {cycle_nodes}."
+        )
+
+    survival_probabilities: Dict[str, float] = {}
+    blocked_production_nodes: List[str] = []
+
+    for nid, node in node_map.items():
+        if nid in cycle_nodes:
+            continue
+        # Collect distinct transitive ancestors
+        ancestors: Set[str] = set()
+        visit_stack = [d for d in deps_map.get(nid, []) if d in node_map]
+        while visit_stack:
+            cur = visit_stack.pop()
+            if cur in ancestors or cur == nid:
+                continue
+            ancestors.add(cur)
+            for p_dep in deps_map.get(cur, []):
+                if p_dep in node_map and p_dep not in ancestors:
+                    visit_stack.append(p_dep)
+
+        c_u = float(node.get("local_certainty", node.get("certainty", 1.0)))
+        p_surv = max(0.0, min(1.0, c_u))
+        for anc in ancestors:
+            anc_node = node_map[anc]
+            c_anc = float(anc_node.get("local_certainty", anc_node.get("certainty", 1.0)))
+            p_surv *= max(0.0, min(1.0, c_anc))
+
+        survival_probabilities[nid] = round(p_surv, 4)
+        stage = str(node.get("stage", "prototype")).strip().lower()
+        if stage == "production" and p_surv < 0.50:
+            blocked_production_nodes.append(nid)
+            issues.append(
+                f"CASCADING_CERTAINTY_BELOW_050: production node '{nid}' has P_survive={p_surv:.4f} "
+                "(< 0.50); keep in Liquid Design Backlog until upstream core stabilizes."
+            )
+
+    temp_placeholder_files: List[str] = []
+    if project_root is not None:
+        root_p = Path(project_root)
+        if root_p.is_dir():
+            for dirpath, dirnames, filenames in os.walk(root_p):
+                dirnames[:] = sorted(d for d in dirnames if d not in HYGIENE_IGNORED_DIRS)
+                for fname in sorted(filenames):
+                    low = fname.lower()
+                    if low.startswith(HYGIENE_FORBIDDEN_PREFIXES):
+                        rel = Path(dirpath, fname).relative_to(root_p).as_posix()
+                        temp_placeholder_files.append(rel)
+            if temp_placeholder_files:
+                issues.append(
+                    f"LEMARCHAND_TEMP_PLACEHOLDER_HYGIENE: found {len(temp_placeholder_files)} temporary/placeholder "
+                    f"file(s) ({temp_placeholder_files[:8]}); enforce concentric permanent naming."
+                )
+
+    return {
+        "cascading_hygiene_ok": len(issues) == 0,
+        "nodes_audited": len(node_map),
+        "has_cycle": has_cycle,
+        "cycle_nodes": cycle_nodes,
+        "survival_probabilities": survival_probabilities,
+        "blocked_production_nodes": blocked_production_nodes,
+        "temp_placeholder_files": temp_placeholder_files,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
 if __name__ == "__main__":
-    print(json.dumps({"module": "balance_and_level_gate", "gates": ["BAL-MATH-V60-01", "ARCH-LVL-V60-01"]}))
+    print(
+        json.dumps(
+            {
+                "module": "balance_and_level_gate",
+                "gates": [
+                    "BAL-MATH-V60-01",
+                    "ARCH-LVL-V60-01",
+                    "BAL-LANCHESTER-V816-01",
+                    "SYS-VERB-V816-01",
+                    "SYS-FLOW-V816-01",
+                    "SYS-CASC-V816-01",
+                ],
+            }
+        )
+    )

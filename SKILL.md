@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.15`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.16`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -24,7 +24,7 @@ Never mix mismatched visual mediums (e.g., painted backdrops with crude geometri
 | **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](./design_v2/verifiers/north_star_fidelity_gate.py) |
 | **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](./design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](./design_v2/foundry/godot_headless_builder.py) |
 
-Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), and [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md).
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), and [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md).
 
 ---
 
@@ -35,13 +35,13 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
    - **Game Feel & 9-Layer Post-Hit VFX**: `ludus_game_feel_kit.js` (decoupled `simDt` vs `vfxDt` hitstop — never freeze VFX!) + `ludus_vfx_kit.js` (hit cross, cut line, directional sparks, rings, dust, decals, impact frames).
    - **Audio & Adaptive BGM**: `ludus_audio_feel_kit.js` (3-layer procedural impact + ±9% pitch jitter + voice cap) + `ludus_adaptive_bgm_kit.js`.
    - **Living 2D Characters**: `ludus_living_character_kit.js` + `ludus_skeletal_2d_kit.js` + `design_v2/foundry/opensprite_autorig_foundry.py`.
-   - **Fair AI, Economy & Onboarding**: `ludus_ai_steering_kit.js`, `ludus_economy_balance_kit.js`, `ludus_onboarding_kit.js`, `ludus_one_hand_input.js`.
+   - **Fair AI, Economy & Onboarding**: `ludus_ai_steering_kit.js`, `ludus_economy_balance_kit.js` (Machinations graph + `simulateLanchesterAttrition` + runaway singularity telemetry), `ludus_onboarding_kit.js`, `ludus_one_hand_input.js`.
 2. **Non-Bypassable Gates (`design_v2/verifiers/`)**:
-   - `art_direction_v5_gate.py`, `north_star_fidelity_gate.py`, `craft_and_alignment_gate.py`, `vfx_and_style_gate.py`, `ux_audio_a11y_gate.py`, `composition_and_silhouette_gate.py`, `balance_and_level_gate.py`, `ai_and_arch_gate.py`, `game_feel_live_probe.py`, `fighting_2d_feel_probe.py`, `deterministic_replay_fuzzer.py`, `ludus_v6_triangulation_audit.py`.
+   - `art_direction_v5_gate.py`, `north_star_fidelity_gate.py`, `craft_and_alignment_gate.py`, `vfx_and_style_gate.py`, `ux_audio_a11y_gate.py`, `composition_and_silhouette_gate.py`, `balance_and_level_gate.py` (cost curve, Nash RPS, Lanchester attrition, verb-object elegance, Morrowind singularity/Flow-Cup, cascading certainty DAG & Lemarchand temp-file hygiene), `ai_and_arch_gate.py`, `game_feel_live_probe.py`, `fighting_2d_feel_probe.py`, `deterministic_replay_fuzzer.py`, `ludus_v6_triangulation_audit.py` (23-Book Fidelity Scorecard).
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.15`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.16`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
