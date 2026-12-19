@@ -964,6 +964,27 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertTrue(good["has_mobile_responsive_hud"])
             self.assertFalse(good["mobile_touch_dev_clutter"])
 
+    def test_v85_dynamic_weather_system_gate(self) -> None:
+        """Verifies HD2D-WEATHER-SYS-01 warns when exploration lacks a dynamic multi-state weather controller and passes once wired."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "walk.gd").write_text(
+                'extends Node3D\nfunc _physics_process(_d):\n\tvar _v := Input.get_vector("move_left", "move_right", "move_up", "move_down")\n',
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_dynamic_weather_system"])
+            self.assertTrue(any("HD2D_WEATHER_SYSTEM_STATIC" in w for w in bad["warnings"]))
+
+            (gp / "scripts" / "weather.gd").write_text(
+                "class_name HD2DWeatherController\nextends Node3D\nfunc trigger_lightning_strike(): pass\nfunc get_wind_sway(t: float) -> float: return sin(t)\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_dynamic_weather_system"])
+            self.assertFalse(any("HD2D_WEATHER_SYSTEM_STATIC" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

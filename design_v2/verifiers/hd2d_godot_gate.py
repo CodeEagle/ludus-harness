@@ -1163,6 +1163,22 @@ def audit_hd2d_godot_project(
             "keep mobile touch cluster clean with Interact + Menu/Save only (HD2D-MOBILE-RESPONSIVE-01)."
         )
 
+    # 28. HD2D-WEATHER-SYS-01 (v8.5 — Dynamic Multi-State Weather System: Wind/Rain/Thunder/Snow):
+    #     Detects whether outdoor HD-2D scenes wire a coupled multi-state weather controller
+    #     (`HD2DWeatherController` / `trigger_lightning_strike` / `get_wind_sway`) instead of static single-mode rain.
+    has_dynamic_weather_system = bool(
+        re.search(r"\bHD2DWeatherController\b", all_gd_clean)
+        or (
+            re.search(r"\btrigger_lightning_strike\b", all_gd_clean)
+            and re.search(r"\bget_wind_sway\b", all_gd_clean)
+        )
+    )
+    if has_move_input and not has_dynamic_weather_system:
+        warnings.append(
+            "HD2D_WEATHER_SYSTEM_STATIC: outdoor exploration lacks a dynamic multi-state weather controller "
+            "(`HD2DWeatherController` with wind/rain/thunder-lightning/snow + live wind-sway coupling per HD2D-WEATHER-SYS-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1228,6 +1244,7 @@ def audit_hd2d_godot_project(
         "has_occlusion_rim_pass": has_occlusion_rim_pass,
         "has_mobile_responsive_hud": has_mobile_responsive_hud,
         "mobile_touch_dev_clutter": mobile_touch_dev_clutter,
+        "has_dynamic_weather_system": has_dynamic_weather_system,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
