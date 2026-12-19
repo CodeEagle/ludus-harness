@@ -52,8 +52,8 @@ class TestLudusV815GodotHygiene(unittest.TestCase):
         self.assertEqual(len(gd_files), 11, f"Expected 11 .gd files in runtime/godot/, got {len(gd_files)}: {gd_files}")
         self.assertEqual(
             len(shader_files),
-            17,
-            f"Expected 17 .gdshader files in runtime/godot/shaders/, got {len(shader_files)}: {shader_files}",
+            18,
+            f"Expected 18 .gdshader files in runtime/godot/shaders/, got {len(shader_files)}: {shader_files}",
         )
 
     def test_b_skill_markdown_links_resolve_and_stay_in_sync(self) -> None:

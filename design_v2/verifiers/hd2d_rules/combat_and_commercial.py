@@ -1,4 +1,4 @@
-"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign & commercial release rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39)."""
+"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign, spectacle & bond/choice rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39, 43, 44, 45)."""
 from __future__ import annotations
 
 import re
@@ -380,6 +380,60 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
                 f"HD2D_LONGFORM_CAMPAIGN_TOO_SHORT: estimated {estimated_campaign_hours}h < 12.0h target (HD2D-LONGFORM-EXPLORATION-01)."
             )
 
+    # 43. HD2D-VFX-MAGIC-CIRCLE-01 (v8.19 — Procedural Rotating Magic Circle Shader VFX)
+    magic_circle_shaders = [
+        p
+        for p in ctx.godot_dir.rglob("*.gdshader")
+        if p.is_file()
+        and ".godot" not in p.parts
+        and any(tok in p.name.lower() for tok in ("magic_circle", "rune_circle", "sigil"))
+    ]
+    has_magic_circle_vfx = bool(magic_circle_shaders) and bool(
+        re.search(
+            r"(vfx_magic_circle|spawn_magic_circle|spawn_ultimate_cutin_vfx|magic_circle)",
+            ctx.all_gd_clean,
+            re.IGNORECASE,
+        )
+    )
+    if (has_shader_combat_vfx or re.search(r"\bHD2DCombatVFX\b", ctx.all_gd_clean)) and not has_magic_circle_vfx:
+        ctx.warnings.append(
+            "HD2D_VFX_MAGIC_CIRCLE_MISSING: combat VFX lacks a procedural rotating magic-circle shader array "
+            "(`vfx_magic_circle.gdshader` + script binding); wire underfoot skill/ultimate magic circles (HD2D-VFX-MAGIC-CIRCLE-01)."
+        )
+
+    # 44. HD2D-COMBAT-ULTIMATE-CUTIN-01 (v8.19 — Dramatic Ultimate / MAX-Boost Cut-In Banner & VFX)
+    has_ultimate_cutin = bool(
+        re.search(r"\bspawn_ultimate_cutin_vfx\b", ctx.all_gd_clean)
+        or (
+            re.search(
+                r"\b(ultimate_cutin|cutin_overlay|cut_in_banner|show_ultimate_cutin|_show_ultimate_cutin)\b",
+                ctx.all_gd_clean,
+                re.IGNORECASE,
+            )
+            and re.search(r"\b(ultimate_quote|boost_level|max_boost)\b", ctx.all_gd_clean, re.IGNORECASE)
+        )
+    )
+    if has_break_boost and has_3d_combat_juice and not has_ultimate_cutin:
+        ctx.warnings.append(
+            "HD2D_COMBAT_ULTIMATE_CUTIN_MISSING: Break & Boost JRPG combat lacks a MAX-Boost / Ultimate cut-in banner & VFX "
+            "(`spawn_ultimate_cutin_vfx` / cut-in overlay with character bust & quote) (HD2D-COMBAT-ULTIMATE-CUTIN-01)."
+        )
+
+    # 45. HD2D-CHAR-BONDS-CHOICES-01 (v8.19 — Character Bond Ranks & Branching Moral Choices)
+    has_bond_system = bool(
+        re.search(r"\b(compute_bond_rank|compute_bond_stat_bonus|party_bonds|get_bond_rank|add_party_bond)\b", ctx.all_gd_clean)
+    )
+    has_story_choices = bool(
+        re.search(r"\b(record_story_choice|moral_alignment|chapter_choices|get_chapter_dilemma)\b", ctx.all_gd_clean)
+    )
+    has_character_bonds_and_choices = has_bond_system and has_story_choices
+    if chapter_count >= 5 and has_story_arc and not has_character_bonds_and_choices:
+        ctx.warnings.append(
+            "HD2D_CHAR_BONDS_CHOICES_MISSING: multi-chapter JRPG lacks companion bond rank progression "
+            "(`compute_bond_rank`/`party_bonds`) and branching moral story choices (`record_story_choice`/`moral_alignment`) "
+            "(HD2D-CHAR-BONDS-CHOICES-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -414,5 +468,8 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_playtime_multisave": has_playtime_multisave,
             "has_battle_speed_qol": has_battle_speed_qol,
             "estimated_campaign_hours": estimated_campaign_hours,
+            "has_magic_circle_vfx": has_magic_circle_vfx,
+            "has_ultimate_cutin": has_ultimate_cutin,
+            "has_character_bonds_and_choices": has_character_bonds_and_choices,
         }
     )

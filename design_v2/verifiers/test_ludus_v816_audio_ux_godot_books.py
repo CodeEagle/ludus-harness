@@ -362,7 +362,7 @@ class TestLudusV816GodotBookFidelityKits(unittest.TestCase):
         gd_files = sorted(p.name for p in GODOT_DIR.glob("*.gd"))
         shader_files = sorted(p.name for p in SHADERS_DIR.glob("*.gdshader"))
         self.assertEqual(len(gd_files), 11, f"Exact 11 .gd files required, got {len(gd_files)}: {gd_files}")
-        self.assertEqual(len(shader_files), 17, f"Exact 17 .gdshader files required, got {len(shader_files)}: {shader_files}")
+        self.assertEqual(len(shader_files), 18, f"Exact 18 .gdshader files required, got {len(shader_files)}: {shader_files}")
 
         # 1. hd2d_vfx_particle.gdshader: Gilland implied-sphere 2/3 lit : 1/3 shadow & center-out erosion
         shader_src = (SHADERS_DIR / "hd2d_vfx_particle.gdshader").read_text(encoding="utf-8")

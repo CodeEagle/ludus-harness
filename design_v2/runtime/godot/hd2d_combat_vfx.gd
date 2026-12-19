@@ -1,12 +1,15 @@
 class_name HD2DCombatVFX
 extends Node3D
-## HD2D-VFX-SHADER-01, HD2D-JUICE-01 & HD2D-PARTICLE-CRAFT-01 (v8.3):
+## HD2D-VFX-SHADER-01, HD2D-JUICE-01 & HD2D-PARTICLE-CRAFT-01 (v8.19):
 ## Shader-driven calligraphic slash arcs (`vfx_slash_arc.gdshader`), thin peripheral shockwave rings (`vfx_impact_ring.gdshader`),
+## procedural rotating octal magic circle arrays (`vfx_magic_circle.gdshader`),
 ## overexposure-capped 4-layer hurt/hit & multi-stage elemental skill VFX (`HD2DParticleVFXKit` + `hd2d_vfx_particle.gdshader`),
+## Ultimate Cut-In convergence spectacle, crystalline Shield Shatter bursts, Dual-Bond Assist energy links,
 ## Boss Phase-2 shift burst, spirit-lantern ignition, and high-contrast (>7:1) world-space `Label3D` damage/heal popups.
 
 const SLASH_SHADER := "res://shaders/vfx_slash_arc.gdshader"
 const RING_SHADER := "res://shaders/vfx_impact_ring.gdshader"
+const MAGIC_CIRCLE_SHADER := "res://shaders/vfx_magic_circle.gdshader"
 
 var _particle_kit: HD2DParticleVFXKit = null
 
@@ -102,6 +105,141 @@ func _spawn_shader_ring_quad(
 	tw.tween_callback(mi.queue_free)
 
 
+func _style_magic_colors(kit_style: String) -> Array[Color]:
+	var out: Array[Color] = []
+	match kit_style:
+		"thunder":
+			out.append(Color(0.32, 0.86, 1.0))
+			out.append(Color(0.92, 0.99, 1.0))
+		"flame":
+			out.append(Color(1.0, 0.44, 0.16))
+			out.append(Color(1.0, 0.94, 0.72))
+		"frost":
+			out.append(Color(0.46, 0.90, 1.0))
+			out.append(Color(0.90, 0.98, 1.0))
+		"heal":
+			out.append(Color(0.32, 0.96, 0.68))
+			out.append(Color(0.88, 1.0, 0.92))
+		"void":
+			out.append(Color(0.66, 0.28, 0.96))
+			out.append(Color(0.94, 0.82, 1.0))
+		_:
+			out.append(Color(1.0, 0.78, 0.28))
+			out.append(Color(1.0, 0.96, 0.84))
+	return out
+
+
+func _normalize_kit_style(style: String) -> String:
+	var key := style.strip_edges().to_lower()
+	match key:
+		"sword", "blade":
+			return "slash"
+		"fire":
+			return "flame"
+		"lightning":
+			return "thunder"
+		"ice", "water":
+			return "frost"
+		"ward", "mend":
+			return "heal"
+		"abyss", "dark", "serpent":
+			return "void"
+		_:
+			return key
+
+
+func _spawn_magic_circle_array(
+	world_pos: Vector3,
+	tint_col: Color,
+	core_col: Color,
+	radius: float = 1.45,
+	duration_sec: float = 0.78,
+	rot_speed: float = 0.95,
+	peak_alpha: float = 0.44,
+	y_offset: float = 0.045,
+	hdr_boost: float = 1.40
+) -> void:
+	var mi := HD2DParticleVFXKit.make_ground_magic_circle(
+		radius,
+		tint_col,
+		core_col,
+		rot_speed,
+		1.15,
+		clampf(peak_alpha, 0.08, 0.50),
+		hdr_boost,
+		MAGIC_CIRCLE_SHADER
+	)
+	var mat := mi.material_override as ShaderMaterial
+	if mat == null:
+		mi.queue_free()
+		return
+	mat.set_shader_parameter("reveal", 0.12)
+	mat.set_shader_parameter("fade_alpha", 1.0)
+	mi.position = Vector3(world_pos.x, maxf(0.035, world_pos.y + y_offset), world_pos.z)
+	add_child(mi)
+
+	if not is_inside_tree():
+		mi.queue_free()
+		return
+	var reveal_t := clampf(duration_sec * 0.24, 0.08, 0.26)
+	var hold_t := maxf(0.05, duration_sec * 0.42)
+	var fade_t := maxf(0.14, duration_sec - reveal_t - hold_t)
+	var tw := create_tween()
+	tw.tween_method(func(v: float): mat.set_shader_parameter("reveal", v), 0.12, 1.0, reveal_t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_interval(hold_t)
+	tw.tween_method(func(v: float): mat.set_shader_parameter("fade_alpha", v), 1.0, 0.0, fade_t).set_ease(Tween.EASE_IN)
+	tw.tween_callback(mi.queue_free)
+
+
+func _spawn_ascending_energy_pillar(
+	world_pos: Vector3,
+	tint_col: Color,
+	core_col: Color,
+	duration_sec: float = 0.85
+) -> void:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.62
+	cyl.bottom_radius = 1.08
+	cyl.height = 5.4
+	cyl.radial_segments = 16
+	cyl.rings = 1
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.albedo_color = Color(tint_col.r, tint_col.g, tint_col.b, 0.0)
+	mat.emission_enabled = true
+	mat.emission = core_col.lerp(tint_col, 0.45)
+	mat.emission_energy_multiplier = 1.45
+	mat.render_priority = 2
+
+	var mi := MeshInstance3D.new()
+	mi.name = "UltimateEnergyPillar"
+	mi.mesh = cyl
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(world_pos.x, maxf(0.05, world_pos.y) + 2.65, world_pos.z)
+	mi.scale = Vector3(0.35, 0.18, 0.35)
+	add_child(mi)
+
+	if not is_inside_tree():
+		mi.queue_free()
+		return
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(1.08, 1.15, 1.08), duration_sec * 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+	tw.tween_property(mat, "albedo_color:a", 0.34, duration_sec * 0.22).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "rotation:y", TAU * 0.65, duration_sec)
+	tw.tween_property(mat, "albedo_color:a", 0.0, duration_sec * 0.45).set_delay(duration_sec * 0.50).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "scale:x", 0.22, duration_sec * 0.45).set_delay(duration_sec * 0.50)
+	tw.tween_property(mi, "scale:z", 0.22, duration_sec * 0.45).set_delay(duration_sec * 0.50)
+	tw.chain().tween_callback(mi.queue_free)
+
+
 func spawn_hurt_impact(
 	world_pos: Vector3,
 	hit_dir: Vector3 = Vector3(-1.0, 0.25, 0.15),
@@ -151,24 +289,15 @@ func spawn_skill_vfx(
 	target_pos: Vector3 = Vector3.ZERO
 ) -> void:
 	_ensure_particle_kit()
-	var key := style.strip_edges().to_lower()
-	var kit_style := key
-	match key:
-		"sword", "blade":
-			kit_style = "slash"
-		"fire":
-			kit_style = "flame"
-		"lightning":
-			kit_style = "thunder"
-		"ice", "water":
-			kit_style = "frost"
-		"ward", "mend":
-			kit_style = "heal"
-		"abyss", "dark", "serpent":
-			kit_style = "void"
-
+	var kit_style := _normalize_kit_style(style)
 	var scale_i := clampf(intensity, 0.65, 1.40)
 	_particle_kit.spawn_elemental_skill_burst(world_pos, kit_style, scale_i, target_pos)
+
+	# Project short-lived underfoot octal magic circle rune array beneath caster/target
+	var mc_cols := _style_magic_colors(kit_style)
+	_spawn_magic_circle_array(world_pos, mc_cols[0], mc_cols[1], 1.32 * scale_i, 0.72, 0.95, 0.42, 0.045, 1.38)
+	if target_pos != Vector3.ZERO and target_pos.distance_to(world_pos) > 0.65:
+		_spawn_magic_circle_array(target_pos, mc_cols[0], mc_cols[1], 1.12 * scale_i, 0.62, -1.15, 0.38, 0.045, 1.32)
 
 	match kit_style:
 		"thunder":
@@ -190,6 +319,75 @@ func spawn_skill_vfx(
 
 	if kit_style != "heal" and scale_i >= 1.15 and is_inside_tree():
 		HD2DParticleVFXKit.trigger_hitstop(get_tree(), 0.055, 0.10)
+
+
+func spawn_ultimate_cutin_vfx(caster_pos: Vector3, target_pos: Vector3, style: String = "slash") -> void:
+	## Dramatic Ultimate / MAX-Boost VFX:
+	## multi-layered counter-rotating magic circles + ascending energy pillar +
+	## directional convergence burst + staggered impact shockwave (auto-frees cleanly).
+	_ensure_particle_kit()
+	var kit_style := _normalize_kit_style(style)
+	var cols := _style_magic_colors(kit_style)
+	var tint_c: Color = cols[0]
+	var core_c: Color = cols[1]
+
+	# Layer 1: Multi-layered counter-rotating magic circles beneath caster
+	_spawn_magic_circle_array(caster_pos, tint_c, core_c, 2.15, 1.25, 0.92, 0.46, 0.042, 1.50)
+	_spawn_magic_circle_array(caster_pos, core_c, tint_c, 1.35, 1.15, -1.55, 0.42, 0.42, 1.42)
+
+	# Layer 2: Ascending luminous energy pillar + spiral convergence stream
+	_spawn_ascending_energy_pillar(caster_pos, tint_c, core_c, 0.95)
+	_particle_kit.spawn_ultimate_convergence(caster_pos, target_pos, kit_style)
+
+	# Layer 3: Staggered impact shockwave at target_pos
+	var run_impact := func() -> void:
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+		_spawn_magic_circle_array(target_pos, tint_c, core_c, 1.85, 0.88, -1.25, 0.46, 0.045, 1.52)
+		_spawn_shader_ring_quad(target_pos, tint_c, core_c, 1.42, 0.50, 12.0, 0.48, 0.42, -0.16)
+		_spawn_shader_ring_quad(target_pos, core_c, tint_c, 1.05, 0.36, 8.0, 0.36, 0.38, -0.12)
+		_spawn_shader_slash_quad(target_pos, core_c, tint_c, 1.22, 0.32, -24.0, 0.50)
+		_spawn_shader_slash_quad(target_pos, core_c, tint_c, 1.08, 0.28, 34.0, 0.46)
+		_particle_kit.spawn_elemental_skill_burst(target_pos, kit_style, 1.35, caster_pos)
+		HD2DParticleVFXKit.trigger_hitstop(get_tree(), 0.065, 0.10)
+
+	if is_inside_tree():
+		var tw := create_tween()
+		tw.tween_interval(0.22)
+		tw.tween_callback(run_impact)
+
+
+func spawn_shield_shatter_vfx(world_pos: Vector3) -> void:
+	## Crystalline amber/gold shield-break shard burst + radial break rings + crisp flash.
+	_ensure_particle_kit()
+	var amber := Color(1.0, 0.78, 0.22)
+	var white_gold := Color(1.0, 0.98, 0.86)
+	_particle_kit.spawn_shield_shatter_burst(world_pos, 1.18)
+	_spawn_shader_ring_quad(world_pos, amber, white_gold, 1.32, 0.44, 10.0, 0.62, 0.42, -0.10)
+	_spawn_shader_ring_quad(world_pos, white_gold, amber, 0.94, 0.30, 6.0, 0.95, 0.38, 0.12)
+	_spawn_magic_circle_array(world_pos, amber, white_gold, 1.52, 0.66, 1.45, 0.44, 0.044, 1.48)
+	if is_inside_tree():
+		HD2DParticleVFXKit.trigger_hitstop(get_tree(), 0.055, 0.10)
+
+
+func spawn_dual_bond_assist_vfx(ally_pos: Vector3, target_pos: Vector3, style: String = "slash") -> void:
+	## Resonant gold-jade energy link arc from ally to target + synchronized impact burst + mini magic rings.
+	_ensure_particle_kit()
+	var gold := Color(1.0, 0.84, 0.34)
+	var jade := Color(0.32, 0.96, 0.72)
+	var kit_style := _normalize_kit_style(style)
+
+	# Mini magic rings under assisting ally and struck target
+	_spawn_magic_circle_array(ally_pos, jade, gold, 1.05, 0.68, 1.20, 0.40, 0.044, 1.40)
+	_spawn_magic_circle_array(target_pos, gold, jade, 1.24, 0.72, -1.25, 0.42, 0.044, 1.44)
+
+	# Resonant parabolic gold-jade energy link arc
+	_particle_kit.spawn_energy_link_arc(ally_pos, target_pos, gold, jade, 18)
+
+	# Synchronized impact burst at target
+	_spawn_shader_slash_quad(target_pos, Color(1.0, 0.98, 0.86), gold.lerp(jade, 0.38), 1.06, 0.30, 18.0, 0.48)
+	_spawn_shader_ring_quad(target_pos, gold, jade, 1.08, 0.42, 8.0, 0.48, 0.40, -0.14)
+	_particle_kit.spawn_elemental_skill_burst(target_pos, kit_style, 1.05, ally_pos)
 
 
 func spawn_phase_shift_vfx(world_pos: Vector3) -> void:

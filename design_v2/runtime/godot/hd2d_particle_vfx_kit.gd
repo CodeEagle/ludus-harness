@@ -532,6 +532,328 @@ func spawn_elemental_skill_burst(
 	)
 
 
+func spawn_shield_shatter_burst(world_pos: Vector3, intensity: float = 1.15) -> void:
+	## Crystalline amber/gold shield-break burst: starburst flash, radial shard needles,
+	## floor-bouncing crystalline facets, dark contrast puffs, and a crisp golden flash light.
+	_ensure_assets()
+	var scale_i := clampf(intensity, 0.75, 1.65)
+	var center := Vector3(world_pos.x, maxf(1.15, world_pos.y), world_pos.z + 0.30)
+	var hot_gold := Color(1.0, 0.99, 0.90, 1.0)
+	var mid_amber := Color(1.0, 0.78, 0.22, 1.0)
+	var deep_amber := Color(0.88, 0.42, 0.08, 1.0)
+	var smoke_col := Color(0.14, 0.10, 0.06, 0.46)
+
+	# 1. Crisp white-gold contact starburst cross
+	for bi in range(2):
+		var st := MeshInstance3D.new()
+		st.mesh = _quad_mesh
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var roll := _rng.randf_range(-0.15, 0.15) + float(bi) * 0.785398
+		var mat := _make_particle_mat(1, hot_gold if bi == 0 else mid_amber, hot_gold, 2.05 if bi == 0 else 1.72, true, true, roll)
+		st.material_override = mat
+		st.position = center + Vector3(0.0, 0.0, 0.06 * float(bi))
+		var b_sz := (1.58 if bi == 0 else 1.12) * scale_i
+		st.scale = Vector3(b_sz * 0.25, b_sz * 0.25, 1.0)
+		add_child(st)
+		_particles.append({
+			"kind": "starburst",
+			"node": st,
+			"mat": mat,
+			"age": 0.0,
+			"life": 0.18 if bi == 0 else 0.24,
+			"peak_scale": b_sz,
+			"max_alpha": 0.84,
+			"hot": hot_gold,
+			"mid": mid_amber,
+			"cool": deep_amber,
+			"vel": Vector3.ZERO,
+			"drag": 0.0,
+			"gravity": 0.0,
+			"floor_bounce": false,
+		})
+
+	# 2. Dark warm smoke backing puffs for crisp amber shard readability
+	for si in range(4):
+		var sm := MeshInstance3D.new()
+		sm.mesh = _quad_mesh
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := _make_particle_mat(3, smoke_col, smoke_col, 0.85, false, true, _rng.randf_range(0.0, TAU))
+		sm.material_override = smat
+		var sang := (TAU * float(si)) / 4.0 + _rng.randf_range(-0.25, 0.25)
+		sm.position = center + Vector3(cos(sang) * 0.25, _rng.randf_range(-0.12, 0.24), -0.18)
+		var peak := _rng.randf_range(0.50, 0.84) * scale_i
+		sm.scale = Vector3(peak * 0.3, peak * 0.3, 1.0)
+		add_child(sm)
+		_particles.append({
+			"kind": "smoke",
+			"node": sm,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.32, 0.52),
+			"peak_scale": peak,
+			"hot": smoke_col,
+			"mid": smoke_col,
+			"cool": Color(smoke_col.r, smoke_col.g, smoke_col.b, 0.0),
+			"vel": Vector3(cos(sang) * 2.1, _rng.randf_range(0.4, 1.3), sin(sang) * 0.9),
+			"drag": 3.6,
+			"gravity": -0.6,
+			"floor_bounce": false,
+		})
+
+	# 3. Radial crystalline amber/gold needles
+	var needle_n := int(round(12.0 * scale_i))
+	for ki in range(needle_n):
+		var sp := MeshInstance3D.new()
+		sp.mesh = _quad_mesh
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var nmat := _make_particle_mat(2, mid_amber, hot_gold, 2.0, true, false)
+		sp.material_override = nmat
+		var ang := (TAU * float(ki)) / float(maxi(1, needle_n)) + _rng.randf_range(-0.14, 0.14)
+		var flight_dir := Vector3(cos(ang), sin(ang) * 0.85 + 0.28, _rng.randf_range(-0.35, 0.45)).normalized()
+		var spd := _rng.randf_range(6.8, 12.2)
+		var w_sz := _rng.randf_range(0.09, 0.17) * scale_i
+		var l_sz := _rng.randf_range(0.38, 0.78) * scale_i
+		sp.position = center + flight_dir * 0.18
+		sp.scale = Vector3(w_sz, l_sz, 1.0)
+		_align_quad_y_to_vel(sp, flight_dir)
+		add_child(sp)
+		_particles.append({
+			"kind": "needle",
+			"node": sp,
+			"mat": nmat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.26, 0.46),
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.85,
+			"hot": hot_gold,
+			"mid": mid_amber,
+			"cool": deep_amber,
+			"vel": flight_dir * spd,
+			"drag": 5.2,
+			"gravity": 9.8,
+			"floor_bounce": false,
+		})
+
+	# 4. Faceted crystalline shards with lively floor bounce
+	var shard_n := int(round(14.0 * scale_i))
+	for di in range(shard_n):
+		var sh := MeshInstance3D.new()
+		sh.mesh = _quad_mesh
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shape_id := 7 if (di % 2 == 0) else 1
+		var c_base := mid_amber if (di % 3 != 0) else hot_gold
+		var shmat := _make_particle_mat(shape_id, c_base, hot_gold, 1.90, true, true, _rng.randf_range(0.0, TAU))
+		sh.material_override = shmat
+		var ang2 := (TAU * float(di)) / float(maxi(1, shard_n)) + _rng.randf_range(-0.22, 0.22)
+		sh.position = center + Vector3(cos(ang2) * 0.26, _rng.randf_range(-0.18, 0.34), sin(ang2) * 0.22)
+		var d_vel := Vector3(cos(ang2) * _rng.randf_range(2.8, 6.2), _rng.randf_range(2.8, 6.4), sin(ang2) * _rng.randf_range(1.6, 3.8))
+		var d_sz := _rng.randf_range(0.14, 0.30) * scale_i
+		sh.scale = Vector3(d_sz, d_sz, 1.0)
+		add_child(sh)
+		_particles.append({
+			"kind": "debris",
+			"node": sh,
+			"mat": shmat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.52, 0.88),
+			"peak_scale": d_sz,
+			"max_alpha": 0.88,
+			"hot": hot_gold,
+			"mid": mid_amber,
+			"cool": deep_amber,
+			"vel": d_vel,
+			"drag": 1.35,
+			"gravity": 14.2,
+			"floor_bounce": true,
+		})
+
+	_spawn_transient_light(center + Vector3(0.0, 0.2, 0.45), Color(1.0, 0.86, 0.38), 4.8 * scale_i, 7.2 * scale_i, 0.26)
+
+
+func spawn_energy_link_arc(
+	from_pos: Vector3,
+	to_pos: Vector3,
+	color_a: Color = Color(1.0, 0.84, 0.34, 1.0),
+	color_b: Color = Color(0.32, 0.96, 0.72, 1.0),
+	count: int = 16
+) -> void:
+	## Resonant parabolic energy arc connecting an assisting ally to a target.
+	_ensure_assets()
+	var n := clampi(count, 6, 28)
+	var p0 := Vector3(from_pos.x, maxf(1.05, from_pos.y + 1.05), from_pos.z + 0.22)
+	var p2 := Vector3(to_pos.x, maxf(1.05, to_pos.y + 1.05), to_pos.z + 0.22)
+	var span := p0.distance_to(p2)
+	var apex_h := clampf(span * 0.28, 0.75, 2.35)
+	var p1 := (p0 + p2) * 0.5 + Vector3(0.0, apex_h, 0.25)
+	var hot_core := Color(1.0, 0.99, 0.92, 1.0)
+
+	for i in range(n):
+		var u := float(i) / float(maxi(1, n - 1))
+		var inv := 1.0 - u
+		var pt := inv * inv * p0 + 2.0 * inv * u * p1 + u * u * p2
+		var tangent := (2.0 * inv * (p1 - p0) + 2.0 * u * (p2 - p1))
+		if tangent.length_squared() < 0.0001:
+			tangent = Vector3(1.0, 0.0, 0.0)
+		tangent = tangent.normalized()
+		var tint := color_a.lerp(color_b, u)
+		var is_orb := (i % 2 == 0)
+		var nd := MeshInstance3D.new()
+		nd.mesh = _quad_mesh
+		nd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := _make_particle_mat(0 if is_orb else 2, tint, hot_core, 1.85, true, is_orb)
+		nd.material_override = smat
+		nd.position = pt + Vector3(_rng.randf_range(-0.08, 0.08), _rng.randf_range(-0.08, 0.08), 0.0)
+		var w_sz := _rng.randf_range(0.18, 0.30) if is_orb else _rng.randf_range(0.10, 0.16)
+		var l_sz := w_sz if is_orb else _rng.randf_range(0.45, 0.78)
+		nd.scale = Vector3(w_sz, l_sz, 1.0)
+		if not is_orb:
+			_align_quad_y_to_vel(nd, tangent)
+		add_child(nd)
+		_particles.append({
+			"kind": "debris" if is_orb else "needle",
+			"node": nd,
+			"mat": smat,
+			"age": 0.0,
+			"life": 0.34 + u * 0.22,
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.84,
+			"hot": hot_core,
+			"mid": tint,
+			"cool": color_b if (i % 2 == 0) else color_a,
+			"vel": tangent * _rng.randf_range(2.2, 4.4) + Vector3(0.0, _rng.randf_range(0.25, 0.85), 0.0),
+			"drag": 2.6,
+			"gravity": -0.45,
+			"floor_bounce": false,
+		})
+
+	_spawn_transient_light(p1, color_a.lerp(color_b, 0.5), 3.2, 6.8, 0.28)
+
+
+func spawn_ultimate_convergence(caster_pos: Vector3, target_pos: Vector3, style: String = "slash") -> void:
+	## Ascending energy pillar motes at caster_pos + directional convergence burst rushing toward target_pos.
+	_ensure_assets()
+	var key := style.strip_edges().to_lower()
+	var pal: Dictionary = _SKILL_PALETTES.get(key, _SKILL_PALETTES["slash"])
+	var c_base := Vector3(caster_pos.x, maxf(0.12, caster_pos.y), caster_pos.z + 0.18)
+	var t_mid := Vector3(target_pos.x, maxf(1.15, target_pos.y + 1.15), target_pos.z + 0.26)
+	var dir_to_target := t_mid - (c_base + Vector3(0.0, 1.15, 0.0))
+	if dir_to_target.length_squared() < 0.001:
+		dir_to_target = Vector3(-1.0, 0.12, 0.0)
+	var dist := maxf(1.2, dir_to_target.length())
+	var dir_n := dir_to_target.normalized()
+
+	# 1. Ascending pillar spiral motes & rising light shafts around caster
+	for pi in range(16):
+		var ang := (TAU * float(pi)) / 16.0
+		var is_shaft := (pi % 3 == 0)
+		var nd := MeshInstance3D.new()
+		nd.mesh = _quad_mesh
+		nd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := _make_particle_mat(2 if is_shaft else 0, pal["mid"], pal["hot"], 1.90, true, not is_shaft)
+		nd.material_override = smat
+		var rad := _rng.randf_range(0.32, 1.15)
+		nd.position = c_base + Vector3(cos(ang) * rad, _rng.randf_range(0.05, 0.65), sin(ang) * rad * 0.55)
+		var rise_vel := Vector3(-sin(ang) * 1.1, _rng.randf_range(5.4, 9.8), cos(ang) * 0.45)
+		var w_sz := _rng.randf_range(0.10, 0.20)
+		var l_sz := _rng.randf_range(0.55, 1.10) if is_shaft else w_sz
+		nd.scale = Vector3(w_sz, l_sz, 1.0)
+		if is_shaft:
+			_align_quad_y_to_vel(nd, rise_vel.normalized())
+		add_child(nd)
+		_particles.append({
+			"kind": "needle" if is_shaft else "debris",
+			"node": nd,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.45, 0.78),
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.82,
+			"hot": pal["hot"],
+			"mid": pal["mid"],
+			"cool": pal["cool"],
+			"vel": rise_vel,
+			"drag": 1.6,
+			"gravity": -1.4,
+			"floor_bounce": false,
+		})
+
+	# 2. Directional convergence needles racing from caster to target
+	for ci in range(12):
+		var sp := MeshInstance3D.new()
+		sp.mesh = _quad_mesh
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := _make_particle_mat(2, pal["hot"], pal["hot"], 2.1, true, false)
+		sp.material_override = smat
+		var jitter := Vector3(_rng.randf_range(-0.55, 0.55), _rng.randf_range(0.45, 1.85), _rng.randf_range(-0.35, 0.35))
+		var start_p := c_base + jitter
+		var to_t := (t_mid - start_p).normalized()
+		sp.position = start_p
+		var w_sz := _rng.randf_range(0.11, 0.20)
+		var l_sz := _rng.randf_range(0.52, 0.98)
+		sp.scale = Vector3(w_sz, l_sz, 1.0)
+		_align_quad_y_to_vel(sp, to_t)
+		add_child(sp)
+		var travel_spd := clampf(dist * _rng.randf_range(2.6, 3.8), 9.5, 22.0)
+		_particles.append({
+			"kind": "needle",
+			"node": sp,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.28, 0.44),
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.84,
+			"hot": pal["hot"],
+			"mid": pal["mid"],
+			"cool": pal["cool"],
+			"vel": to_t * travel_spd,
+			"drag": 1.8,
+			"gravity": 0.0,
+			"floor_bounce": false,
+		})
+
+	_spawn_transient_light(c_base + Vector3(0.0, 1.2, 0.45), pal["light"], 3.8, 7.6, 0.38)
+
+
+static func make_ground_magic_circle(
+	radius: float = 1.45,
+	tint_color: Color = Color(1.0, 0.80, 0.32),
+	core_color: Color = Color(1.0, 0.96, 0.84),
+	rot_speed: float = 0.65,
+	pulse: float = 1.0,
+	peak_alpha: float = 0.38,
+	hdr_boost: float = 1.35,
+	shader_path: String = "res://shaders/vfx_magic_circle.gdshader"
+) -> MeshInstance3D:
+	## Builds a flat horizontal rotating octal magic circle quad for shrines, altars, and combat casts.
+	var mi := MeshInstance3D.new()
+	mi.name = "HD2DMagicCircle"
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := PlaneMesh.new()
+	var dia := clampf(radius * 2.0, 0.8, 8.0)
+	pm.size = Vector2(dia, dia)
+	mi.mesh = pm
+	var resolved := shader_path if (not shader_path.is_empty() and ResourceLoader.exists(shader_path)) else "res://shaders/vfx_magic_circle.gdshader"
+	var sh := ResourceLoader.load(resolved) as Shader if ResourceLoader.exists(resolved) else null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("tint_color", tint_color)
+		sm.set_shader_parameter("core_color", core_color)
+		sm.set_shader_parameter("rot_speed", rot_speed)
+		sm.set_shader_parameter("pulse", clampf(pulse, 0.0, 2.0))
+		sm.set_shader_parameter("hdr_boost", clampf(hdr_boost, 0.4, 2.4))
+		sm.set_shader_parameter("peak_alpha", clampf(peak_alpha, 0.05, 0.50))
+		sm.set_shader_parameter("fade_alpha", 1.0)
+		sm.set_shader_parameter("reveal", 1.0)
+		sm.render_priority = 2
+		mi.material_override = sm
+	return mi
+
+
 static func make_ambient_bokeh_motes(
 	shader_path: String = "res://shaders/hd2d_vfx_particle.gdshader",
 	bounds_extents: Vector3 = Vector3(6.5, 2.8, 3.2),

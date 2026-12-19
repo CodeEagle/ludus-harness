@@ -10,6 +10,25 @@ extends RefCounted
 
 const MAX_LEVEL := 75
 const DEFAULT_BENCH_EXP_RATIO := 0.75
+const BOND_RANK_THRESHOLDS: Array[int] = [0, 60, 150, 280, 450]
+
+
+static func compute_bond_rank(bond_points: int) -> int:
+	var pts := maxi(0, bond_points)
+	var rank := 1
+	for i in range(BOND_RANK_THRESHOLDS.size()):
+		if pts >= BOND_RANK_THRESHOLDS[i]:
+			rank = i + 1
+	return clampi(rank, 1, BOND_RANK_THRESHOLDS.size())
+
+
+static func compute_bond_stat_bonus(bond_rank: int) -> Dictionary:
+	var r := clampi(bond_rank, 1, 5)
+	var step := float(maxi(0, r - 1))
+	return {
+		"stat_mult": 1.0 + 0.03 * step,
+		"assist_chance": 0.08 * step,
+	}
 
 
 static func exp_for_next_level(level: int) -> int:

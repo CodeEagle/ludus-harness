@@ -1463,6 +1463,77 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_ACTOR_WORLD_SCALE_TOO_SMALL" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_DIALOGUE_BUST_LOWRES_OR_NEAREST" in w for w in good["warnings"]))
 
+    def test_v819_magic_circle_ultimate_cutin_and_bonds(self) -> None:
+        """Verifies v8.19 canonical kits & commercial gates: has_magic_circle_vfx, has_ultimate_cutin & has_character_bonds_and_choices."""
+        # 1. Verify canonical v8.19 runtime kits & shader contracts
+        mc_shader = RUNTIME_GODOT_DIR / "shaders" / "vfx_magic_circle.gdshader"
+        self.assertTrue(mc_shader.is_file(), f"Missing canonical magic circle shader: {mc_shader}")
+        mc_src = mc_shader.read_text(encoding="utf-8")
+        self.assertIn("shader_type spatial;", mc_src)
+        self.assertIn("peak_alpha", mc_src)
+        self.assertIn("0.50", mc_src)
+
+        vfx_src = (RUNTIME_GODOT_DIR / "hd2d_combat_vfx.gd").read_text(encoding="utf-8")
+        self.assertIn("func spawn_ultimate_cutin_vfx(", vfx_src)
+        self.assertIn("func spawn_shield_shatter_vfx(", vfx_src)
+        self.assertIn("func spawn_dual_bond_assist_vfx(", vfx_src)
+
+        camp_src = (RUNTIME_GODOT_DIR / "hd2d_jrpg_campaign_kit.gd").read_text(encoding="utf-8")
+        self.assertIn("static func compute_bond_rank(", camp_src)
+        self.assertIn("static func compute_bond_stat_bonus(", camp_src)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+
+            # 2. Negative case: multi-chapter JRPG with combat VFX & Break/Boost but missing magic circle, ultimate cut-in, and bonds/choices
+            bad_root = tmp_dir / "bad_v819"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            (gp_bad / "shaders").mkdir(parents=True, exist_ok=True)
+            (gp_bad / "shaders" / "vfx_slash_arc.gdshader").write_text("shader_type spatial;\n", encoding="utf-8")
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "jrpg_core.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "var boost_level := 0\n"
+                "var shield := 3\n"
+                "var revealed_weaknesses := []\n"
+                "func opening_prologue(): pass\n"
+                "func ending_epilogue(): pass\n"
+                "func spawn_damage_num():\n"
+                "\tvar _s := ShaderMaterial.new()\n"
+                "\tvar _l := Label3D.new()\n"
+                "\tvar _p := CPUParticles3D.new()\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_magic_circle_vfx"])
+            self.assertFalse(bad["has_ultimate_cutin"])
+            self.assertFalse(bad["has_character_bonds_and_choices"])
+            self.assertTrue(any("HD2D_VFX_MAGIC_CIRCLE_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_COMBAT_ULTIMATE_CUTIN_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_CHAR_BONDS_CHOICES_MISSING" in w for w in bad["warnings"]))
+
+            # 3. Positive case: wire vfx_magic_circle.gdshader, ultimate cut-in VFX, bond rank & moral choices
+            shutil.copy2(mc_shader, gp_bad / "shaders" / "vfx_magic_circle.gdshader")
+            (gp_bad / "scripts" / "jrpg_v819.gd").write_text(
+                "extends Node3D\n"
+                "const MAGIC_CIRCLE := 'res://shaders/vfx_magic_circle.gdshader'\n"
+                "var party_bonds := {'ally_1': 65}\n"
+                "var moral_alignment := {'compassion': 0, 'conviction': 0}\n"
+                "var chapter_choices := {}\n"
+                "func spawn_ultimate_cutin_vfx(_c: Vector3, _t: Vector3, _s: String = 'slash') -> void: pass\n"
+                "func record_story_choice(cid: String, opt: int) -> void:\n"
+                "\tchapter_choices[cid] = opt\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_magic_circle_vfx"])
+            self.assertTrue(good["has_ultimate_cutin"])
+            self.assertTrue(good["has_character_bonds_and_choices"])
+            self.assertFalse(any("HD2D_VFX_MAGIC_CIRCLE_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_COMBAT_ULTIMATE_CUTIN_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_CHAR_BONDS_CHOICES_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
