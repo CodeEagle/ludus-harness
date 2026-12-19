@@ -1,4 +1,4 @@
-"""Modular HD-2D Godot 4 audit rule suite for LUDUS-HARNESS v8.35."""
+"""Modular HD-2D Godot 4 audit rule suite for LUDUS-HARNESS v8.36."""
 from __future__ import annotations
 
 from typing import Callable, List
