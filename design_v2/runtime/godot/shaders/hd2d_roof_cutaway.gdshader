@@ -27,6 +27,9 @@ uniform vec3 edge_rim_color : source_color = vec3(1.0, 0.82, 0.46);
 uniform float weather_wet : hint_range(0.0, 1.0) = 0.0;
 uniform float weather_snow : hint_range(0.0, 1.0) = 0.0;
 uniform float lightning_flash : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 base_emission : source_color = vec3(0.0);
+uniform float base_emission_energy : hint_range(0.0, 6.0) = 0.0;
+uniform float night_lamp_factor : hint_range(0.0, 1.0) = 1.0;
 
 float rc_hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -90,8 +93,13 @@ void fragment() {
 	alb = mix(alb, snow_alb, snow_cov * 0.90);
 	rough = mix(rough, 0.86, snow_cov);
 
-	// Brief sky-flash specular graze during thunderstorm lightning strikes
+	// Brief sky-flash specular graze during thunderstorm lightning strikes + preserved window/lantern night emission
 	vec3 emit = edge_rim_color * wave_edge * 0.85;
+	if (base_emission_energy > 0.01) {
+		vec3 em_src = has_albedo_tex ? (texture(albedo_tex, UV).rgb * max(base_emission, vec3(0.35))) : base_emission;
+		emit += em_src * base_emission_energy * night_lamp_factor;
+		alb = mix(alb * vec3(0.56, 0.60, 0.66), alb, night_lamp_factor);
+	}
 	emit += vec3(0.48, 0.66, 0.96) * lightning_flash * up_n * (0.22 + wet_mask * 0.28);
 
 	ALBEDO = alb;

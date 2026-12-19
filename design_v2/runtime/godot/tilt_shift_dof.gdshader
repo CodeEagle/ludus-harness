@@ -14,6 +14,7 @@ uniform float bokeh_highlight_boost : hint_range(0.0, 1.0) = 0.34;
 uniform float edge_vignette : hint_range(0.0, 0.50) = 0.08;
 uniform float radial_vignette : hint_range(0.0, 0.75) = 0.20;
 uniform float grain_strength : hint_range(0.0, 0.08) = 0.018;
+uniform bool mobile_fast_mode = false;
 
 float film_hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -51,26 +52,44 @@ void fragment() {
 		float w_sum = 1.0;
 
 		const float GOLDEN_ANGLE = 2.39996323;
-		for (int i = 0; i < 12; i++) {
-			float fi = float(i);
-			float r = sqrt((fi + 0.5) / 12.0) * radius_px;
-			float ang = fi * GOLDEN_ANGLE;
-			vec2 offset = vec2(cos(ang), sin(ang)) * px * r;
-			vec2 s_uv = clamp(uv + offset, vec2(0.001), vec2(0.999));
-			vec3 s = texture(SCREEN_TEXTURE, s_uv).rgb;
-			float luma = max(dot(s, vec3(0.299, 0.587, 0.114)), 0.0);
-			float luma2 = luma * luma;
-			float w = 1.0 + (luma2 * luma2) * bokeh_highlight_boost * curve;
-			acc += s * w;
-			w_sum += w;
+		if (mobile_fast_mode) {
+			// Thermal-safe 4-tap bokeh for mobile WebGL2 (~67% fewer texture fetches than 12-tap!)
+			for (int i = 0; i < 4; i++) {
+				float fi = float(i);
+				float r = sqrt((fi + 0.5) / 4.0) * radius_px;
+				float ang = fi * GOLDEN_ANGLE + 0.45;
+				vec2 offset = vec2(cos(ang), sin(ang)) * px * r;
+				vec2 s_uv = clamp(uv + offset, vec2(0.001), vec2(0.999));
+				vec3 s = texture(SCREEN_TEXTURE, s_uv).rgb;
+				float luma = max(dot(s, vec3(0.299, 0.587, 0.114)), 0.0);
+				float w = 1.0 + (luma * luma) * bokeh_highlight_boost * curve;
+				acc += s * w;
+				w_sum += w;
+			}
+		} else {
+			for (int i = 0; i < 12; i++) {
+				float fi = float(i);
+				float r = sqrt((fi + 0.5) / 12.0) * radius_px;
+				float ang = fi * GOLDEN_ANGLE;
+				vec2 offset = vec2(cos(ang), sin(ang)) * px * r;
+				vec2 s_uv = clamp(uv + offset, vec2(0.001), vec2(0.999));
+				vec3 s = texture(SCREEN_TEXTURE, s_uv).rgb;
+				float luma = max(dot(s, vec3(0.299, 0.587, 0.114)), 0.0);
+				float luma2 = luma * luma;
+				float w = 1.0 + (luma2 * luma2) * bokeh_highlight_boost * curve;
+				acc += s * w;
+				w_sum += w;
+			}
 		}
 
 		vec3 col = acc / w_sum;
-		// Subtle warm-amber highlight / cool-indigo shadow split-tone + micro organic grain
+		// Subtle warm-amber highlight / cool-indigo shadow split-tone + desktop organic grain
 		float lum = dot(col, vec3(0.299, 0.587, 0.114));
 		col = mix(col * vec3(0.94, 0.98, 1.06), col * vec3(1.04, 1.00, 0.94), smoothstep(0.22, 0.72, lum));
-		float g = (film_hash(uv * 512.0 + vec2(fract(TIME), 0.0)) - 0.5) * grain_strength;
-		col = max(col + vec3(g), vec3(0.0));
+		if (!mobile_fast_mode && grain_strength > 0.001) {
+			float g = (film_hash(uv * 512.0 + vec2(fract(TIME), 0.0)) - 0.5) * grain_strength;
+			col = max(col + vec3(g), vec3(0.0));
+		}
 
 		float vig = clamp(curve * edge_vignette + rad_mask * 0.85, 0.0, 0.76);
 		col *= (1.0 - vig);

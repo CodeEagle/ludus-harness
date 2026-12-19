@@ -76,6 +76,8 @@ var _camera_rig: Node3D = null
 var _lantern_lights: Array[Dictionary] = []
 var _night_emissive_mats: Array[Dictionary] = []
 var _night_only_nodes: Array[Node3D] = []
+var _ground_base_mats: Array[StandardMaterial3D] = []
+var _surface_overlay_attached: bool = false
 var _puddles: Array[Dictionary] = []
 var _shelter_boxes: Array[AABB] = []
 var _snow_footprints: Array[Dictionary] = []
@@ -86,6 +88,8 @@ var _puddle_seed_counter: int = 0
 var _refl_vp: SubViewport = null
 var _refl_cam: Camera3D = null
 var _refl_plane_y: float = 0.035
+var _refl_frame_parity: int = 0
+var _shader_sync_parity: int = 0
 
 # 3-Depth Wind-Slanted Slender Rain + Subtle Road Micro-Splashes + Eave Drips
 var _rain_far: CPUParticles3D = null
@@ -148,7 +152,10 @@ func attach_surface_overlay(mat: Material) -> void:
 	if surface_overlay_mat == null or mat == null:
 		return
 	if mat is StandardMaterial3D:
-		(mat as StandardMaterial3D).next_pass = surface_overlay_mat
+		var sm := mat as StandardMaterial3D
+		if not _ground_base_mats.has(sm):
+			_ground_base_mats.append(sm)
+		sm.next_pass = surface_overlay_mat if _surface_overlay_attached else null
 
 
 func register_lantern_lights(lights: Array[OmniLight3D]) -> void:
@@ -418,8 +425,8 @@ func _build_planar_reflection_rig() -> void:
 	_refl_vp.transparent_bg = false
 	_refl_vp.msaa_3d = Viewport.MSAA_DISABLED
 	_refl_vp.positional_shadow_atlas_size = 0
-	_refl_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_refl_vp.size = Vector2i(288, 162) if _is_mobile else Vector2i(480, 270)
+	_refl_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if _is_mobile else SubViewport.UPDATE_ONCE
+	_refl_vp.size = Vector2i(256, 144) if _is_mobile else Vector2i(448, 252)
 	add_child(_refl_vp)
 
 	_refl_cam = Camera3D.new()
@@ -430,9 +437,24 @@ func _build_planar_reflection_rig() -> void:
 	_refl_vp.add_child(_refl_cam)
 
 
+func _is_planar_reflection_active() -> bool:
+	if _is_mobile:
+		return false
+	return puddle_level >= 0.04 or _water_mat != null
+
+
 func _update_planar_reflection_camera() -> void:
 	if _refl_vp == null or _refl_cam == null or not is_inside_tree():
 		return
+	if not _is_planar_reflection_active():
+		if _refl_vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_refl_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	# Desktop thermal/GPU governor: refresh planar reflection at 30Hz (every 2nd frame) -> 50% draw-call savings!
+	_refl_frame_parity = (_refl_frame_parity + 1) & 1
+	if _refl_frame_parity == 1:
+		return
+	_refl_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var main_vp := get_viewport()
 	if main_vp == null:
 		return
@@ -595,6 +617,7 @@ func set_weather(weather_id: String, immediate_showcase: bool = true) -> void:
 		var rp: CPUParticles3D = r_spec[0]
 		if rp != null:
 			rp.emitting = is_rain
+			rp.visible = is_rain
 			rp.amount = int(r_spec[1])
 			rp.direction = rain_angle
 			rp.initial_velocity_min = float(r_spec[2]) * 0.90
@@ -604,43 +627,58 @@ func set_weather(weather_id: String, immediate_showcase: bool = true) -> void:
 
 	if _splash_crowns != null:
 		_splash_crowns.emitting = is_rain
-		_splash_crowns.amount = (36 if _is_mobile else 64) if is_storm else (20 if _is_mobile else 36)
+		_splash_crowns.visible = is_rain
+		_splash_crowns.amount = (28 if _is_mobile else 64) if is_storm else (16 if _is_mobile else 36)
 	for dp in _eave_drip_nodes:
 		if is_instance_valid(dp):
 			dp.emitting = is_rain
+			dp.visible = is_rain
 
 	if _wind_ribbons != null:
 		_wind_ribbons.emitting = is_wind
-		_wind_ribbons.amount = (7 if _is_mobile else 12) if weather_id == "wind" else (5 if _is_mobile else 8)
+		_wind_ribbons.visible = is_wind
+		_wind_ribbons.amount = (6 if _is_mobile else 12) if weather_id == "wind" else (4 if _is_mobile else 8)
 	if _leaf_particles != null:
-		_leaf_particles.emitting = (weather_id == "rain" or weather_id == "wind" or weather_id == "storm")
-		_leaf_particles.amount = (62 if _is_mobile else 110) if weather_id == "wind" else ((34 if _is_mobile else 58) if is_storm else (18 if _is_mobile else 32))
+		var leaf_on := (weather_id == "rain" or weather_id == "wind" or weather_id == "storm")
+		_leaf_particles.emitting = leaf_on
+		_leaf_particles.visible = leaf_on
+		_leaf_particles.amount = (42 if _is_mobile else 110) if weather_id == "wind" else ((24 if _is_mobile else 58) if is_storm else (14 if _is_mobile else 32))
 		_leaf_particles.direction = Vector3(-0.96, -0.20 if is_wind else -0.52, 0.12).normalized()
 		_leaf_particles.initial_velocity_min = 3.4 if weather_id == "wind" else (2.4 if is_storm else 0.85)
 		_leaf_particles.initial_velocity_max = 6.4 if weather_id == "wind" else (4.6 if is_storm else 1.75)
 	if _leaf_gold_particles != null:
-		_leaf_gold_particles.emitting = (weather_id == "wind" or weather_id == "storm")
-		_leaf_gold_particles.amount = (42 if _is_mobile else 76) if weather_id == "wind" else (22 if _is_mobile else 38)
+		var gold_on := (weather_id == "wind" or weather_id == "storm")
+		_leaf_gold_particles.emitting = gold_on
+		_leaf_gold_particles.visible = gold_on
+		_leaf_gold_particles.amount = (28 if _is_mobile else 76) if weather_id == "wind" else (16 if _is_mobile else 38)
 		_leaf_gold_particles.direction = Vector3(-0.97, -0.16, 0.10).normalized()
 		_leaf_gold_particles.initial_velocity_min = 3.8 if weather_id == "wind" else 2.6
 		_leaf_gold_particles.initial_velocity_max = 7.2 if weather_id == "wind" else 4.8
 	if _spindrift_mist != null:
-		_spindrift_mist.emitting = (weather_id == "wind" or weather_id == "storm" or weather_id == "snow")
+		var mist_on := (weather_id == "wind" or weather_id == "storm" or weather_id == "snow")
+		_spindrift_mist.emitting = mist_on
+		_spindrift_mist.visible = mist_on
 		if _spindrift_mist.mesh != null and _spindrift_mist.mesh.material is ShaderMaterial:
 			var mc := Color(0.84, 0.92, 1.0, 0.24) if is_snow else (Color(0.68, 0.80, 0.96, 0.20) if is_storm else Color(0.86, 0.80, 0.72, 0.18))
 			(_spindrift_mist.mesh.material as ShaderMaterial).set_shader_parameter("tint_color", mc)
 
 	if _snow_far != null:
 		_snow_far.emitting = is_snow
+		_snow_far.visible = is_snow
 	if _snow_mid != null:
 		_snow_mid.emitting = is_snow
+		_snow_mid.visible = is_snow
 	if _snow_near != null:
 		_snow_near.emitting = is_snow
+		_snow_near.visible = is_snow
 
 	if _clear_motes != null:
-		_clear_motes.emitting = is_clear or weather_id == "rain"
+		var cm_on := is_clear or weather_id == "rain"
+		_clear_motes.emitting = cm_on
+		_clear_motes.visible = cm_on
 	if _clear_petals != null:
 		_clear_petals.emitting = is_clear
+		_clear_petals.visible = is_clear
 
 	_apply_atmosphere_grade(false)
 
@@ -744,7 +782,9 @@ func _process(delta: float) -> void:
 
 	_sync_night_elements()
 	_update_planar_reflection_camera()
-	_sync_all_shaders()
+	if not _is_mobile or ((_shader_sync_parity & 1) == 0) or lightning_flash_strength > 0.01:
+		_sync_all_shaders()
+	_shader_sync_parity = (_shader_sync_parity + 1) & 1
 
 	if current_weather == "storm":
 		_storm_timer -= delta
@@ -754,15 +794,26 @@ func _process(delta: float) -> void:
 
 
 func _sync_night_elements() -> void:
-	# Lantern OmniLights dim smoothly to 0.0 during Day and flicker warmly at Dusk/Night!
-	for entry in _lantern_lights:
+	# Thermal/GPU OmniLight3D governor:
+	#   1. Daytime sets `lt.visible = false` when energy <= 0.04 so gl_compatibility skips forward multi-light loop!
+	#   2. On mobile, caps simultaneously active night OmniLight3Ds to 3 evenly spaced focal lights (range <= 5.8m),
+	#      while keeping ALL lantern emissive glow & ground light-pool discs 100% visible!
+	var n_lights := _lantern_lights.size()
+	var mid_idx := n_lights / 2
+	for i in range(n_lights):
+		var entry: Dictionary = _lantern_lights[i]
 		var lt: OmniLight3D = entry["light"]
 		if is_instance_valid(lt):
 			var base_e: float = float(entry["base_energy"])
 			var ph: float = float(entry["phase"])
 			var wind_flicker := 1.0 + sin(_clock * (5.2 + wind_strength * 6.0) + ph) * (0.04 + wind_strength * 0.09)
 			var lightning_dip := 1.0 - lightning_flash_strength * 0.38
-			lt.light_energy = base_e * wind_flicker * lightning_dip * night_lamp_factor
+			var e := base_e * wind_flicker * lightning_dip * night_lamp_factor
+			var mobile_focal := (not _is_mobile) or (n_lights <= 3) or (i == 0) or (i == mid_idx) or (i == n_lights - 1)
+			lt.visible = mobile_focal and (e > 0.04)
+			lt.light_energy = e if lt.visible else 0.0
+			if _is_mobile and lt.visible:
+				lt.omni_range = minf(lt.omni_range, 5.8)
 
 	# Building window & lantern emissives switch OFF to natural shaded daytime shoji panes during Day!
 	for me in _night_emissive_mats:
@@ -781,10 +832,19 @@ func _sync_night_elements() -> void:
 
 
 func _sync_all_shaders() -> void:
-	var refl_tex: Texture2D = _refl_vp.get_texture() if _refl_vp != null else null
+	var refl_active := _is_planar_reflection_active()
+	var refl_tex: Texture2D = _refl_vp.get_texture() if (_refl_vp != null and refl_active) else null
 	var has_refl := refl_tex != null
 
-	if surface_overlay_mat != null:
+	# Skip 2x multi-pass ground `next_pass` completely in dry clear weather (massive mobile fill-rate savings!)
+	var need_overlay := (weather_wet > 0.015) or (weather_snow > 0.015) or (lightning_flash_strength > 0.01)
+	if need_overlay != _surface_overlay_attached:
+		_surface_overlay_attached = need_overlay
+		for gm in _ground_base_mats:
+			if gm != null:
+				gm.next_pass = surface_overlay_mat if need_overlay else null
+
+	if surface_overlay_mat != null and need_overlay:
 		surface_overlay_mat.set_shader_parameter("weather_wet", weather_wet)
 		surface_overlay_mat.set_shader_parameter("weather_snow", weather_snow)
 		surface_overlay_mat.set_shader_parameter("lightning_flash", lightning_flash_strength)
@@ -797,7 +857,13 @@ func _sync_all_shaders() -> void:
 		_: sky_refl = Color(0.12, 0.22, 0.40)
 
 	var rain_inten := 1.0 if current_weather == "storm" else (0.85 if current_weather == "rain" else 0.0)
+	var puddles_vis := puddle_level > 0.025
 	for pd in _puddles:
+		var pmesh: MeshInstance3D = pd["mesh"]
+		if is_instance_valid(pmesh):
+			pmesh.visible = puddles_vis
+		if not puddles_vis:
+			continue
 		var pmat: ShaderMaterial = pd["mat"]
 		if pmat != null:
 			pmat.set_shader_parameter("puddle_amount", puddle_level)
@@ -812,15 +878,20 @@ func _sync_all_shaders() -> void:
 				pmat.set_shader_parameter("planar_refl_tex", refl_tex)
 
 	if _cloud_mat != null:
-		_cloud_mat.set_shader_parameter("cloud_opacity", _cur_cloud_opacity)
-		_cloud_mat.set_shader_parameter("cloud_flash", lightning_flash_strength)
-		_cloud_mat.set_shader_parameter("drift_speed", 0.025 + wind_strength * 0.065)
+		_cloud_mesh.visible = (_cur_cloud_opacity > 0.02)
+		if _cloud_mesh.visible:
+			_cloud_mat.set_shader_parameter("cloud_opacity", _cur_cloud_opacity)
+			_cloud_mat.set_shader_parameter("cloud_flash", lightning_flash_strength)
+			_cloud_mat.set_shader_parameter("drift_speed", 0.025 + wind_strength * 0.065)
 	if _lens_mat != null:
-		_lens_mat.set_shader_parameter("frost_amount", _cur_frost_lens)
-		_lens_mat.set_shader_parameter("rain_mist_amount", _cur_rain_lens)
 		var lens_sun := 0.10 if current_time_of_day == "dusk" else (0.06 if current_time_of_day == "dawn" else 0.0)
-		_lens_mat.set_shader_parameter("sun_warmth_amount", lens_sun)
-		_lens_mat.set_shader_parameter("lightning_flash", lightning_flash_strength)
+		var lens_needed := (_cur_frost_lens > 0.012) or (_cur_rain_lens > 0.012) or (lens_sun > 0.012) or (lightning_flash_strength > 0.012)
+		_lens_rect.visible = lens_needed
+		if lens_needed:
+			_lens_mat.set_shader_parameter("frost_amount", _cur_frost_lens)
+			_lens_mat.set_shader_parameter("rain_mist_amount", _cur_rain_lens)
+			_lens_mat.set_shader_parameter("sun_warmth_amount", lens_sun)
+			_lens_mat.set_shader_parameter("lightning_flash", lightning_flash_strength)
 	if _water_mat != null:
 		var is_rain := current_weather == "rain" or current_weather == "storm"
 		var spd := 1.65 if current_weather == "storm" else (1.35 if current_weather == "wind" else (0.48 if current_weather == "snow" else (0.72 if current_weather == "clear" else 0.96)))

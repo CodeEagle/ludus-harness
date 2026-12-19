@@ -62,7 +62,7 @@ progressive_web_app/ensure_cross_origin_isolation_headers=true
 DPR_CAP_SCRIPT = """<script id="ludus-dpr-cap">
 (function () {
   var isMob = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '') || (window.innerWidth <= 960 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
-  var cap = isMob ? 1.5 : 1.75;
+  var cap = isMob ? 1.25 : 1.65;
   var orig = Number(window.devicePixelRatio || 1);
   if (orig > cap) {
     try {

@@ -1220,6 +1220,44 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_DUPLICATE_SCENE_CLONE_RISK" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_PARTY_SCALE_MISMATCH" in x for x in good["issues"] + good["warnings"]))
 
+    def test_v814_room_cutaway_and_mobile_thermal_gate(self) -> None:
+        """Verifies v8.14 gates: HD2D-ROOM-FRONT-CUTAWAY-01 and HD2D-MOBILE-THERMAL-GOV-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "overworld.gd").write_text(
+                "extends Node3D\n"
+                "var rc := HD2DRoofCutawayController.new()\n"
+                "var cam := HD2DCameraRig.new()\n"
+                "var wc := HD2DWeatherController.new()\n"
+                "var touch := HD2DMobileTouchOverlay.new()\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["has_room_front_wall_cutaway"])
+            self.assertFalse(bad["has_mobile_thermal_gov"])
+            self.assertTrue(any("HD2D_ROOM_FRONT_WALL_OPAQUE" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_MOBILE_THERMAL_OR_FRUSTUM_MISSING" in w for w in bad["warnings"]))
+
+            (gp / "scripts" / "overworld.gd").write_text(
+                "extends Node3D\n"
+                "var rc := HD2DRoofCutawayController.new()\n"
+                "var cam := HD2DCameraRig.new()\n"
+                "var wc := HD2DWeatherController.new()\n"
+                "var touch := HD2DMobileTouchOverlay.new()\n"
+                "func _ready():\n"
+                "\tEngine.max_fps = 45\n"
+                "\trc.register_building_cutaway(self, AABB())\n"
+                "\tcam.set_follow_actor(Vector3.ZERO, Vector3.ZERO)\n"
+                "\tvar mode := SubViewport.UPDATE_DISABLED\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertTrue(good["has_room_front_wall_cutaway"])
+            self.assertTrue(good["has_mobile_thermal_gov"])
+            self.assertFalse(any("HD2D_ROOM_FRONT_WALL_OPAQUE" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_MOBILE_THERMAL_OR_FRUSTUM_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1390,6 +1390,42 @@ def audit_hd2d_godot_project(
             f"across {dict(sorted(dir8_actor_heights.items()))}; normalize merged sheets to a unified texel height before packing (HD2D-TEXEL-UNIFY-01)."
         )
 
+    # 37. HD2D-ROOM-FRONT-CUTAWAY-01 (v8.14 — Dollhouse Front-Wall + Roof Cutaway for Enterable Rooms):
+    #     When an HD-2D project uses `HD2DRoofCutawayController`, verify it supports dissolving BOTH
+    #     the roof AND camera-facing front facade (`register_building_cutaway`) so stepping inside
+    #     buildings gives an unobstructed cross-section view of the interior.
+    uses_roof_cutaway_ctrl = bool(re.search(r"\bHD2DRoofCutawayController\b", all_gd_clean))
+    has_room_front_wall_cutaway = (not uses_roof_cutaway_ctrl) or bool(
+        re.search(r"\bregister_building_cutaway\b", all_gd_clean)
+    )
+    if uses_roof_cutaway_ctrl and not has_room_front_wall_cutaway:
+        warnings.append(
+            "HD2D_ROOM_FRONT_WALL_OPAQUE: `HD2DRoofCutawayController` only hides roof meshes without dissolving camera-facing front walls; "
+            "wire `register_building_cutaway(...)` so stepping inside reveals a clear dollhouse interior (HD2D-ROOM-FRONT-CUTAWAY-01)."
+        )
+
+    # 38. HD2D-MOBILE-THERMAL-GOV-01 (v8.14 — Mobile Thermal Governor & Frustum-Safe Actor Follow):
+    #     Projects with `HD2DMobileTouchOverlay` + `HD2DCameraRig` + `HD2DWeatherController` should cap
+    #     mobile frame rate (`Engine.max_fps`), cull inactive daytime/mobile reflection & light overhead
+    #     (`UPDATE_DISABLED` / `mobile_fast_mode`), and enforce frustum-safe actor containment
+    #     (`_clamp_focus_to_keep_actor_on_screen` / `set_follow_actor`) so heroes never walk off-screen on phones.
+    uses_full_hd2d_mobile_stack = bool(
+        re.search(r"\bHD2DMobileTouchOverlay\b", all_gd_clean)
+        and re.search(r"\bHD2DCameraRig\b", all_gd_clean)
+        and re.search(r"\bHD2DWeatherController\b", all_gd_clean)
+    )
+    has_mobile_thermal_gov = (not uses_full_hd2d_mobile_stack) or bool(
+        re.search(r"\bEngine\.max_fps\b", all_gd_clean)
+        and re.search(r"\bUPDATE_DISABLED\b", all_gd_clean)
+        and re.search(r"\b(?:set_follow_actor|_clamp_focus_to_keep_actor_on_screen)\b", all_gd_clean)
+    )
+    if uses_full_hd2d_mobile_stack and not has_mobile_thermal_gov:
+        warnings.append(
+            "HD2D_MOBILE_THERMAL_OR_FRUSTUM_MISSING: mobile HD-2D stack lacks thermal FPS/reflection governance "
+            "(`Engine.max_fps`, `SubViewport.UPDATE_DISABLED`) or frustum-safe mobile camera containment (`set_follow_actor`); "
+            "update runtime kits per HD2D-MOBILE-THERMAL-GOV-01."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1469,6 +1505,8 @@ def audit_hd2d_godot_project(
         "tight_overworld_cam_files": tight_overworld_cam_files,
         "duplicate_scene_clone_files": duplicate_scene_clone_files,
         "party_scale_height_ratio": party_scale_height_ratio,
+        "has_room_front_wall_cutaway": has_room_front_wall_cutaway,
+        "has_mobile_thermal_gov": has_mobile_thermal_gov,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
