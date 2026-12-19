@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.16 — Universal Game Balance Math, Lanchester Attrition, Verb Elegance,
-Feedback/Flow-Cup, Cascading Certainty & Spatial Level Architecture Gate
+LUDUS-HARNESS v8.19 — Universal Game Balance Math, Lanchester Attrition, Verb Elegance,
+Feedback/Flow-Cup, Cascading Certainty, Kramarzewski 5-Tier MBT Pyramid & Spatial Level Architecture Gate
 (`verifiers/balance_and_level_gate.py`, Gate IDs: `BAL-MATH-V60-01`, `ARCH-LVL-V60-01`,
-`BAL-LANCHESTER-V816-01`, `SYS-VERB-V816-01`, `SYS-FLOW-V816-01`, `SYS-CASC-V816-01`)
+`BAL-LANCHESTER-V816-01`, `SYS-VERB-V816-01`, `SYS-FLOW-V816-01`, `SYS-CASC-V816-01`, `SYS-GATE-03`)
 
 Pure Python + NumPy (zero extra pip dependencies, zero game-specific hardcoding):
 1. `audit_transitive_cost_curve` (Schreiber & Romero *Game Balance* Ch. 5, 8, 9, 16):
@@ -32,6 +32,11 @@ Pure Python + NumPy (zero extra pip dependencies, zero game-specific hardcoding)
 7. `audit_cascading_certainty_and_concentric_hygiene` (Sylvester Ch. 13; Lemarchand Ch. 10-13 — Axioms A02 & A07):
    - Computes DAG ancestor survival probability `P_survive(u)`, catches dependency cycles, blocks
      `"production"` nodes with `P_survive < 0.50`, and flags `temp_*` / `placeholder_*` / `todo_*` files.
+8. `audit_mbt_five_tier_stat_ledger` (Kramarzewski & De Nucci *Practical Game Design* Ch. 11 — `SYS-GATE-03`, Axiom A11):
+   - Enforces formula-derived 5-tier MBT stat pyramids (Tier 1 Globals -> Tier 2 Role Ratios ->
+     Tier 3 Archetype Modifiers -> Tier 4 Rarity Multipliers <= 6 -> Tier 5 Derived Unit Table);
+   - Flags anchor TTK drift (>15%), missing 1.0x MBT anchor, excessive rarity tiers (>6), and
+     hand-edited or manually overridden Tier-5 stat cells.
 """
 from __future__ import annotations
 
@@ -734,6 +739,210 @@ def audit_cascading_certainty_and_concentric_hygiene(
     }
 
 
+def audit_mbt_five_tier_stat_ledger(
+    spec: Dict[str, Any],
+    rel_tol: float = 0.015,
+) -> Dict[str, Any]:
+    """
+    Kramarzewski & De Nucci (*Practical Game Design* Ch. 11 — `SYS-GATE-03`, Axiom `A11`):
+    Audits a 5-tier formula-derived Most-Basic-Thing (MBT) stat pyramid so designers tune global
+    curves and multipliers rather than hand-editing Tier-5 unit stat cells.
+
+    Expected `spec` structure:
+      - `tier1_globals`: {
+            "mbt_base_hp": float (>0),
+            "mbt_base_dps": float (>0),
+            "target_ttk_sec": float (>0),
+            "level_growth_rate": float (optional, default 0.08),
+            "level_growth_mode": "linear" | "exponential" (optional, default "linear"),
+            "uu_weights": dict (optional),
+        }
+      - `tier2_role_ratios`: { "mbt": {"hp": 1.0, "dps": 1.0}, "<role>": {"hp": float, "dps": float}, ... }
+      - `tier3_archetype_modifiers`: optional { "<archetype>": {"hp": float, "dps": float}, ... }
+      - `tier4_rarity_multipliers`: dict or list of rarity multipliers (<= 6 tiers, non-decreasing)
+      - `tier5_derived_table`: list of {
+            "unit_id", "role", "archetype" (optional), "rarity" (optional),
+            "level" (optional, default 1), "hp", "dps", "manual_override" (optional)
+        }
+    """
+    issues: List[str] = []
+    warnings: List[str] = []
+
+    tier1 = spec.get("tier1_globals") if isinstance(spec.get("tier1_globals"), dict) else {}
+    tier2 = spec.get("tier2_role_ratios") if isinstance(spec.get("tier2_role_ratios"), dict) else {}
+    tier3 = spec.get("tier3_archetype_modifiers") if isinstance(spec.get("tier3_archetype_modifiers"), dict) else {}
+    tier4_raw = spec.get("tier4_rarity_multipliers")
+    rows = list(spec.get("tier5_derived_table") or [])
+
+    # Tier 1: MBT Globals & Anchor TTK check
+    mbt_base_hp = float(tier1.get("mbt_base_hp", 0.0))
+    mbt_base_dps = float(tier1.get("mbt_base_dps", 0.0))
+    target_ttk_sec = float(tier1.get("target_ttk_sec", 0.0))
+    level_growth_rate = float(tier1.get("level_growth_rate", 0.08))
+    level_growth_mode = str(tier1.get("level_growth_mode", "linear")).strip().lower()
+
+    if mbt_base_hp <= 0.0 or mbt_base_dps <= 0.0 or target_ttk_sec <= 0.0:
+        actual_ttk = 0.0
+        issues.append(
+            f"MBT_ANCHOR_TTK_DRIFT: tier1_globals requires positive mbt_base_hp ({mbt_base_hp}), "
+            f"mbt_base_dps ({mbt_base_dps}), and target_ttk_sec ({target_ttk_sec})."
+        )
+    else:
+        actual_ttk = mbt_base_hp / mbt_base_dps
+        ttk_rel_err = abs(actual_ttk - target_ttk_sec) / target_ttk_sec
+        if ttk_rel_err > 0.15:
+            issues.append(
+                f"MBT_ANCHOR_TTK_DRIFT: MBT actual TTK={actual_ttk:.3f}s deviates {ttk_rel_err:.1%} "
+                f"from target_ttk_sec={target_ttk_sec:.3f}s (> 15% tolerance)."
+            )
+
+    # Tier 2: Role Ratios & 1.0x MBT Unit Anchor
+    mbt_anchor = tier2.get("mbt")
+    if not isinstance(mbt_anchor, dict):
+        issues.append(
+            "MBT_MISSING_UNIT_ANCHOR: tier2_role_ratios must define anchor role 'mbt' with hp=1.0 and dps=1.0."
+        )
+    else:
+        a_hp = float(mbt_anchor.get("hp", -1.0))
+        a_dps = float(mbt_anchor.get("dps", -1.0))
+        if abs(a_hp - 1.0) > 1e-3 or abs(a_dps - 1.0) > 1e-3:
+            issues.append(
+                f"MBT_MISSING_UNIT_ANCHOR: tier2_role_ratios['mbt'] must be unit anchor (1.0, 1.0), "
+                f"got (hp={a_hp}, dps={a_dps})."
+            )
+
+    # Tier 4: Rarity Multipliers (<= 6 tiers, non-decreasing order)
+    def _extract_rarity_pair(val: Any) -> tuple[float, float]:
+        if isinstance(val, dict):
+            return float(val.get("hp", 1.0)), float(val.get("dps", 1.0))
+        f = float(val)
+        return f, f
+
+    tier4_is_list = isinstance(tier4_raw, (list, tuple))
+    tier4_is_dict = isinstance(tier4_raw, dict)
+    rarity_entries: List[tuple[str, float, float]] = []
+    if tier4_is_dict:
+        for rk, rv in tier4_raw.items():
+            rhp, rdps = _extract_rarity_pair(rv)
+            rarity_entries.append((str(rk), rhp, rdps))
+    elif tier4_is_list:
+        for idx, rv in enumerate(tier4_raw):
+            rhp, rdps = _extract_rarity_pair(rv)
+            rarity_entries.append((str(idx), rhp, rdps))
+
+    if len(rarity_entries) > 6:
+        issues.append(
+            f"MBT_EXCESSIVE_RARITY_TIERS_OVER_6: tier4_rarity_multipliers defines {len(rarity_entries)} tiers "
+            "(> 6 Kramarzewski visual progression cap)."
+        )
+
+    for idx in range(1, len(rarity_entries)):
+        prev_k, prev_hp, prev_dps = rarity_entries[idx - 1]
+        cur_k, cur_hp, cur_dps = rarity_entries[idx]
+        if cur_hp < prev_hp - 1e-9 or cur_dps < prev_dps - 1e-9:
+            warnings.append(
+                f"MBT_RARITY_NON_MONOTONIC_ORDER: rarity tier '{cur_k}' ({cur_hp}, {cur_dps}) "
+                f"regresses below prior tier '{prev_k}' ({prev_hp}, {prev_dps})."
+            )
+
+    # Tier 5: Derived Unit Table formula audit
+    hand_edited_rows: List[Dict[str, Any]] = []
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        unit_id = str(row.get("unit_id", f"unit_{idx}"))
+        role = str(row.get("role", "mbt"))
+        archetype = row.get("archetype")
+        rarity = row.get("rarity")
+        level = max(1, int(row.get("level", 1)))
+        manual_override = bool(row.get("manual_override", False))
+
+        role_cfg = tier2.get(role) if isinstance(tier2.get(role), dict) else None
+        if role_cfg is None:
+            warnings.append(f"MBT_UNKNOWN_ROLE: unit '{unit_id}' references unknown role '{role}'; defaulting to 1.0x.")
+            r_hp, r_dps = 1.0, 1.0
+        else:
+            r_hp = float(role_cfg.get("hp", 1.0))
+            r_dps = float(role_cfg.get("dps", 1.0))
+
+        if archetype is not None and str(archetype) != "":
+            arch_cfg = tier3.get(str(archetype))
+            if isinstance(arch_cfg, dict):
+                a_hp = float(arch_cfg.get("hp", 1.0))
+                a_dps = float(arch_cfg.get("dps", 1.0))
+            else:
+                warnings.append(
+                    f"MBT_UNKNOWN_ARCHETYPE: unit '{unit_id}' references unknown archetype '{archetype}'; defaulting to 1.0x."
+                )
+                a_hp, a_dps = 1.0, 1.0
+        else:
+            a_hp, a_dps = 1.0, 1.0
+
+        rar_hp, rar_dps = 1.0, 1.0
+        if rarity is not None and str(rarity) != "":
+            if tier4_is_dict and str(rarity) in tier4_raw:
+                rar_hp, rar_dps = _extract_rarity_pair(tier4_raw[str(rarity)])
+            elif tier4_is_dict and rarity in tier4_raw:
+                rar_hp, rar_dps = _extract_rarity_pair(tier4_raw[rarity])
+            elif tier4_is_list:
+                try:
+                    r_idx = int(rarity)
+                    if 0 <= r_idx < len(tier4_raw):
+                        rar_hp, rar_dps = _extract_rarity_pair(tier4_raw[r_idx])
+                    else:
+                        warnings.append(f"MBT_UNKNOWN_RARITY: unit '{unit_id}' rarity index {rarity} out of range.")
+                except (TypeError, ValueError):
+                    warnings.append(f"MBT_UNKNOWN_RARITY: unit '{unit_id}' rarity '{rarity}' invalid for list tier4.")
+            elif tier4_raw is not None:
+                warnings.append(f"MBT_UNKNOWN_RARITY: unit '{unit_id}' references unknown rarity '{rarity}'.")
+
+        if level_growth_mode == "exponential":
+            level_factor = (1.0 + level_growth_rate) ** (level - 1)
+        else:
+            level_factor = 1.0 + level_growth_rate * (level - 1)
+
+        expected_hp = mbt_base_hp * r_hp * a_hp * rar_hp * level_factor
+        expected_dps = mbt_base_dps * r_dps * a_dps * rar_dps * level_factor
+
+        actual_hp = float(row.get("hp", 0.0))
+        actual_dps = float(row.get("dps", 0.0))
+
+        hp_violated = abs(actual_hp - expected_hp) > max(1.0, abs(expected_hp) * rel_tol)
+        dps_violated = abs(actual_dps - expected_dps) > max(1.0, abs(expected_dps) * rel_tol)
+
+        if manual_override or hp_violated or dps_violated:
+            reason_parts: List[str] = []
+            if manual_override:
+                reason_parts.append("manual_override=True")
+            if hp_violated:
+                reason_parts.append(f"hp={actual_hp} vs expected={expected_hp:.2f}")
+            if dps_violated:
+                reason_parts.append(f"dps={actual_dps} vs expected={expected_dps:.2f}")
+            hand_edited_rows.append(
+                {
+                    "unit_id": unit_id,
+                    "manual_override": manual_override,
+                    "actual_hp": actual_hp,
+                    "expected_hp": round(expected_hp, 2),
+                    "actual_dps": actual_dps,
+                    "expected_dps": round(expected_dps, 2),
+                }
+            )
+            issues.append(
+                f"MBT_TIER5_HAND_EDITED_CELL_VIOLATION: unit '{unit_id}' breaks formula-derived pyramid "
+                f"({', '.join(reason_parts)}); tune Tiers 1-4 instead of hand-editing Tier 5."
+            )
+
+    return {
+        "mbt_ledger_ok": len(issues) == 0,
+        "rows_audited": len(rows),
+        "mbt_actual_ttk_sec": round(actual_ttk, 4),
+        "hand_edited_rows": hand_edited_rows,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
 if __name__ == "__main__":
     print(
         json.dumps(
@@ -746,6 +955,7 @@ if __name__ == "__main__":
                     "SYS-VERB-V816-01",
                     "SYS-FLOW-V816-01",
                     "SYS-CASC-V816-01",
+                    "SYS-GATE-03",
                 ],
             }
         )

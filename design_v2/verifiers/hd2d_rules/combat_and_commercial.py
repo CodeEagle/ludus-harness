@@ -331,27 +331,63 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
         for sq in re.findall(r'["\'](sq_[a-z0-9_]+)["\']', ctx.all_gd_clean, re.IGNORECASE)
     }
     side_quest_count = len(side_quest_ids)
+
+    # Generic endgame tower / abyss / gauntlet floor extraction (zero hardcoded project floor counts)
     tower_floor_count = 0
-    if re.search(r"\b(get_abyss_floor_cfg|abyss_highest_cleared)\b", ctx.all_gd_clean) or re.search(
-        r"\brange\s*\(\s*1\s*,\s*37\s*\)", ctx.all_gd_clean
-    ):
-        tower_floor_count = 36
-    else:
-        m_floors = re.search(
-            r"\b(?:MAX_TOWER_FLOORS|TOWER_FLOORS|ABYSS_FLOORS|GAUNTLET_FLOORS)\b[^=\n]*=\s*(\d+)",
+    explicit_floor_consts = [
+        int(m.group(1))
+        for m in re.finditer(
+            r"\b(?:MAX_TOWER_FLOORS|TOWER_FLOORS|ABYSS_FLOORS|GAUNTLET_FLOORS|ENDGAME_FLOORS)\b[^=\n]*=\s*(\d+)",
             ctx.all_gd_clean,
             re.IGNORECASE,
         )
-        if m_floors:
-            tower_floor_count = max(0, int(m_floors.group(1)))
-        elif re.search(r"\btower_floor\b", ctx.all_gd_clean):
-            m_range = re.search(r"\brange\s*\(\s*1\s*,\s*(\d+)\s*\)", ctx.all_gd_clean)
-            if m_range:
-                tower_floor_count = max(0, int(m_range.group(1)) - 1)
+    ]
+    if explicit_floor_consts:
+        tower_floor_count = max(0, max(explicit_floor_consts))
+    else:
+        inferred_range_floors: List[int] = []
+        floor_ctx_re = re.compile(r"(?:floor|abyss|tower|gauntlet)", re.IGNORECASE)
+        generic_range_re = re.compile(r"\brange\s*\(\s*1\s*,\s*(\d+)\s*\)")
+        for _gd_path, gd_src in ctx.gd_files:
+            clean_src = strip_gd_comments(gd_src)
+            if floor_ctx_re.search(clean_src):
+                for m_rng in generic_range_re.finditer(clean_src):
+                    upper = int(m_rng.group(1))
+                    if 4 <= upper <= 500:
+                        inferred_range_floors.append(upper - 1)
+        if inferred_range_floors:
+            tower_floor_count = max(inferred_range_floors)
+        elif re.search(r"\b(get_abyss_floor_cfg|abyss_highest_cleared|tower_floor)\b", ctx.all_gd_clean):
+            floor_key_ids = {
+                int(fk)
+                for fk in re.findall(r'["\'](?:floor|abyss_floor|tower_floor)_(\d+)["\']', ctx.all_gd_clean, re.IGNORECASE)
+            }
+            if len(floor_key_ids) >= 2:
+                tower_floor_count = max(floor_key_ids)
+            else:
+                # Conservative default when an endgame floor system API is explicitly wired without a numeric bound
+                tower_floor_count = 24
 
-    estimated_campaign_hours = round(
-        chapter_count * 0.65 + side_quest_count * 0.14 + tower_floor_count * 0.11, 2
+    # Align with HD2DJRPGCampaignKit.estimate_campaign_hours when zone/dialogue metadata is available
+    zone_ids = {
+        zid.lower()
+        for zid in re.findall(
+            r'["\']((?:zone|map|town|dungeon|field|sanctum|village|forest|cavern|ruins)_[a-z0-9_]+)["\']',
+            ctx.all_gd_clean,
+            re.IGNORECASE,
+        )
+    }
+    dialogue_line_count = len(
+        re.findall(r'(?:["\']speaker["\']\s*:|\badd_dialogue_line\s*\()', ctx.all_gd_clean)
     )
+    structural_hours = chapter_count * 0.65 + side_quest_count * 0.14 + tower_floor_count * 0.11
+    kit_aligned_hours = (
+        len(zone_ids) * (10.0 / 60.0)
+        + side_quest_count * (6.0 / 60.0)
+        + tower_floor_count * (3.5 / 60.0)
+        + dialogue_line_count * 0.0038
+    )
+    estimated_campaign_hours = round(max(structural_hours, kit_aligned_hours), 2)
 
     if ctx.enforce_long_form:
         missing_longform: List[str] = []
@@ -413,6 +449,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_sidequests_and_compendium": has_sidequests_and_compendium,
             "has_playtime_multisave": has_playtime_multisave,
             "has_battle_speed_qol": has_battle_speed_qol,
+            "tower_floor_count": tower_floor_count,
             "estimated_campaign_hours": estimated_campaign_hours,
         }
     )

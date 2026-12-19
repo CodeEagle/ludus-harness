@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.18 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V818-01`)
+LUDUS-HARNESS v8.19 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V819-01`)
 
 Modular orchestrator over the 5 domain rule modules in `design_v2/verifiers/hd2d_rules/`:
   - `materials_and_pbr`: Rules 1, 2, 13 (nearest/mipmaps/anisotropy, foliage, PBR & atmosphere)
   - `camera_and_cutaway`: Rules 3, 4, 26, 31, 34, 37, 40 (pitch/FOV, DoF, occlusion rim, roof & front-wall cutaway, crisp tilt-shift)
   - `combat_and_commercial`: Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39 (JRPG combat, long-form campaign, Steam, audio, VFX, UI)
   - `actors_and_animation`: Rules 7, 12, 17, 19, 20, 23, 36, 41, 42 (texels, 8-dir, stride, integrity, actor height, HD busts)
-  - `world_weather_and_safety`: Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38 (boundaries, mobile, weather, safety)
+  - `world_weather_and_safety`: Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38, 43 (boundaries, mobile, weather, safety, kit drift)
 """
 from __future__ import annotations
 
@@ -53,8 +53,10 @@ _RESULT_METRIC_KEYS = (
     "missing_docs", "has_save_load", "has_gamepad", "chapter_count",
     "has_exp_level_curve", "has_equipment_and_shop", "has_roaming_and_chest_loop",
     "has_sidequests_and_compendium", "has_playtime_multisave", "has_battle_speed_qol",
-    "estimated_campaign_hours",
+    "tower_floor_count", "estimated_campaign_hours",
     "has_crisp_tilt_shift_band", "has_actor_height_presence", "has_hd_dialogue_busts",
+    "drifted_ludus_kits", "has_synced_ludus_kits",
+    "has_stevens_audio_buses", "has_reduced_motion_camera", "has_gilland_erosion_vfx",
 )
 
 

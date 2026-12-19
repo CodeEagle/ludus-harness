@@ -1,7 +1,9 @@
-"""World boundaries, mobile/web perf, weather, day/night & GDScript safety rules (Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38)."""
+"""World boundaries, mobile/web perf, weather, day/night, runtime kit drift & GDScript safety rules (Rules 15, 16, 22, 24, 27, 28, 29, 30, 32, 35, 38, 43)."""
 from __future__ import annotations
 
+import hashlib
 import re
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from .context import (
@@ -10,6 +12,12 @@ from .context import (
     parse_gd_string_literal,
     strip_gd_comments,
 )
+
+
+def _normalized_lf_sha256(path: Path) -> str:
+    """Compute SHA-256 over LF-normalized file bytes so CRLF checkouts do not false-drift."""
+    raw = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def run_world_weather_and_safety_rules(ctx: HD2DAuditContext) -> None:
@@ -337,6 +345,41 @@ def run_world_weather_and_safety_rules(ctx: HD2DAuditContext) -> None:
             "update runtime kits per HD2D-MOBILE-THERMAL-GOV-01."
         )
 
+    # 43. HD2D-RUNTIME-KIT-SYNC-01 (v8.19 — Downstream Godot Runtime Kit SHA-256 Drift Gate & v8.16 Track-D Telemetry)
+    canonical_godot_dir = Path(__file__).resolve().parents[2] / "runtime" / "godot"
+    canonical_shaders_dir = canonical_godot_dir / "shaders"
+    drifted_ludus_kits: List[str] = []
+
+    scripts_dir = ctx.godot_dir / "scripts"
+    if scripts_dir.is_dir() and canonical_godot_dir.is_dir():
+        canonical_scripts = {p.name: p for p in canonical_godot_dir.glob("*.gd") if p.is_file()}
+        for vendored in sorted(scripts_dir.glob("*.gd")):
+            canon = canonical_scripts.get(vendored.name)
+            if canon is not None and _normalized_lf_sha256(vendored) != _normalized_lf_sha256(canon):
+                drifted_ludus_kits.append(f"scripts/{vendored.name}")
+
+    shaders_dir = ctx.godot_dir / "shaders"
+    if shaders_dir.is_dir() and canonical_shaders_dir.is_dir():
+        canonical_shaders = {p.name: p for p in canonical_shaders_dir.glob("*.gdshader") if p.is_file()}
+        for vendored in sorted(shaders_dir.glob("*.gdshader")):
+            canon = canonical_shaders.get(vendored.name)
+            if canon is not None and _normalized_lf_sha256(vendored) != _normalized_lf_sha256(canon):
+                drifted_ludus_kits.append(f"shaders/{vendored.name}")
+
+    has_synced_ludus_kits = len(drifted_ludus_kits) == 0
+    if drifted_ludus_kits:
+        ctx.warnings.append(
+            "HD2D_RUNTIME_KIT_DRIFT: vendored harness kits drifted from canonical runtime/godot ("
+            + ", ".join(drifted_ludus_kits[:6])
+            + "); run 'python3 -m ludus sync-godot-kits --godot-dir <dir>' (HD2D-RUNTIME-KIT-SYNC-01)."
+        )
+
+    has_stevens_audio_buses = bool(
+        re.search(r"\b(?:ensure_stevens_audio_buses|AudioEffectEQ(?:6|10|21)?)\b", ctx.all_gd_clean)
+    )
+    has_reduced_motion_camera = bool(re.search(r"\breduced_motion\b", ctx.all_gd_clean))
+    has_gilland_erosion_vfx = bool(re.search(r"\berosion_progress\b", ctx.all_shaders + "\n" + ctx.all_gd_clean))
+
     ctx.metrics.update(
         {
             "coord_wall_files": coord_wall_files,
@@ -358,5 +401,10 @@ def run_world_weather_and_safety_rules(ctx: HD2DAuditContext) -> None:
             "typed_array_ternary_locations": typed_array_ternary_locations,
             "duplicate_scene_clone_files": duplicate_scene_clone_files,
             "has_mobile_thermal_gov": has_mobile_thermal_gov,
+            "drifted_ludus_kits": drifted_ludus_kits,
+            "has_synced_ludus_kits": has_synced_ludus_kits,
+            "has_stevens_audio_buses": has_stevens_audio_buses,
+            "has_reduced_motion_camera": has_reduced_motion_camera,
+            "has_gilland_erosion_vfx": has_gilland_erosion_vfx,
         }
     )

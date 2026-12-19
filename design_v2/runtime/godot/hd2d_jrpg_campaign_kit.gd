@@ -1,12 +1,13 @@
 class_name HD2DJRPGCampaignKit
 extends RefCounted
-## LUDUS-HARNESS v8.16 — Universal Long-Form JRPG Campaign, Progression & Economy Kit
-## (`HD2D-LONGFORM-PROGRESSION-01` / `HD2D-LONGFORM-EXPLORATION-01`)
+## LUDUS-HARNESS v8.19 — Universal Long-Form JRPG Campaign, Progression & Economy Kit
+## (`HD2D-LONGFORM-PROGRESSION-01` / `HD2D-LONGFORM-EXPLORATION-01` / `SYS-GATE-03`)
 ## Pure, game-agnostic RPG math & campaign architecture helpers:
 ##   - Smooth Lv.1..75 quadratic-polynomial EXP curve for 12-20+ hour campaigns
 ##   - 3-slot Equipment (`weapon`, `armor`, `accessory`) + level/rank effective stat aggregator
 ##   - Active + Bench (75%) EXP sharing with automatic level-up HP/SP delta top-up
 ##   - Level-gated skill unlocking, HH:MM:SS playtime formatting, and content-hour estimator
+##   - Kramarzewski 5-Tier MBT Formula-Derived Stat Pyramid (`derive_mbt_five_tier_stats`)
 
 const MAX_LEVEL := 75
 const DEFAULT_BENCH_EXP_RATIO := 0.75
@@ -184,3 +185,38 @@ static func estimate_campaign_hours(
 	var tower_hrs := float(gauntlet_floors) * (3.5 / 60.0)
 	var story_hrs := float(total_dialogue_lines) * 0.0038
 	return snappedf(zone_hrs + quest_hrs + tower_hrs + story_hrs, 0.1)
+
+
+static func derive_mbt_five_tier_stats(
+	globals_cfg: Dictionary,
+	role_ratios: Dictionary,
+	archetype_mods: Dictionary,
+	rarity_mult: float,
+	level: int
+) -> Dictionary:
+	# Kramarzewski & De Nucci (*Practical Game Design* Ch. 11 — SYS-GATE-03):
+	# Formula-derived Tier-5 unit stats: Tier1 * Tier2 * Tier3 * Tier4 * level_factor(level).
+	var base_hp := maxf(0.01, float(globals_cfg.get("mbt_base_hp", 100.0)))
+	var base_dps := maxf(0.01, float(globals_cfg.get("mbt_base_dps", 10.0)))
+	var growth_rate := float(globals_cfg.get("level_growth_rate", 0.08))
+	var growth_mode := String(globals_cfg.get("level_growth_mode", "linear")).to_lower()
+	var lv := maxi(1, level)
+	var level_factor := 1.0 + growth_rate * float(lv - 1)
+	if growth_mode == "exponential":
+		level_factor = pow(1.0 + growth_rate, float(lv - 1))
+
+	var r_hp := float(role_ratios.get("hp", 1.0))
+	var r_dps := float(role_ratios.get("dps", 1.0))
+	var a_hp := float(archetype_mods.get("hp", 1.0))
+	var a_dps := float(archetype_mods.get("dps", 1.0))
+	var rar := maxf(0.01, rarity_mult)
+
+	var hp := snappedf(base_hp * r_hp * a_hp * rar * level_factor, 0.01)
+	var dps := snappedf(base_dps * r_dps * a_dps * rar * level_factor, 0.01)
+	return {
+		"level": lv,
+		"hp": hp,
+		"dps": dps,
+		"level_factor": snappedf(level_factor, 0.0001),
+		"ttk_sec": snappedf(hp / maxf(0.01, dps), 0.01),
+	}
