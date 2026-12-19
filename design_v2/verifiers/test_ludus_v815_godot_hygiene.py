@@ -49,11 +49,11 @@ class TestLudusV815GodotHygiene(unittest.TestCase):
 
         gd_files = sorted(p.name for p in GODOT_DIR.glob("*.gd"))
         shader_files = sorted(p.name for p in SHADERS_DIR.glob("*.gdshader"))
-        self.assertEqual(len(gd_files), 11, f"Expected 11 .gd files in runtime/godot/, got {len(gd_files)}: {gd_files}")
+        self.assertEqual(len(gd_files), 12, f"Expected 12 .gd files in runtime/godot/, got {len(gd_files)}: {gd_files}")
         self.assertEqual(
             len(shader_files),
-            18,
-            f"Expected 18 .gdshader files in runtime/godot/shaders/, got {len(shader_files)}: {shader_files}",
+            19,
+            f"Expected 19 .gdshader files in runtime/godot/shaders/, got {len(shader_files)}: {shader_files}",
         )
 
     def test_b_skill_markdown_links_resolve_and_stay_in_sync(self) -> None:
@@ -108,7 +108,7 @@ class TestLudusV815GodotHygiene(unittest.TestCase):
 
     def test_d_godot_runtime_autoload_decoupling(self) -> None:
         gd_files = sorted(GODOT_DIR.glob("*.gd"))
-        self.assertEqual(len(gd_files), 11)
+        self.assertEqual(len(gd_files), 12)
 
         bare_mobile_hits: list[str] = []
         unguarded_footstep_hits: list[str] = []

@@ -72,11 +72,16 @@ var _visual_lean_rad: float = 0.0
 var _has_dir8_anims: bool = false
 var _base_pixel_size: float = 0.0138
 var _base_tint: Color = Color.WHITE
+var _base_sprite_scale: Vector3 = Vector3.ONE
+
+var afterimages_spawned: int = 0
 
 var _action_seq: int = 0
 var _active_action_anim: StringName = &""
 var _action_return_to_idle: bool = false
 var _flash_tween: Tween = null
+var _combat_motion_tween: Tween = null
+var _hurt_tween: Tween = null
 
 
 static func _ensure_static_pools() -> void:
@@ -184,6 +189,7 @@ func setup(frames_res_path: String, pixel_size: float = 0.0138, shadow_radius: f
 		return
 
 	var actor_scale := Vector3(1.0, oblique_height_compensation, 1.0)
+	_base_sprite_scale = actor_scale
 	sprite.name = "ActorSprite3D"
 	sprite.sprite_frames = frames
 	sprite.pixel_size = pixel_size
@@ -715,3 +721,243 @@ func apply_hit_flash(flash_color: Color = Color(1.0, 0.85, 0.78, 1.0), duration:
 	sprite.modulate = flash_color
 	_flash_tween = create_tween()
 	_flash_tween.tween_property(sprite, "modulate", _base_tint, maxf(0.04, duration)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _is_headless_display() -> bool:
+	return DisplayServer.get_name().to_lower().contains("headless")
+
+
+func _kill_combat_motion_tween() -> void:
+	if _combat_motion_tween != null and is_instance_valid(_combat_motion_tween):
+		_combat_motion_tween.kill()
+	_combat_motion_tween = null
+	if _hurt_tween != null and is_instance_valid(_hurt_tween):
+		_hurt_tween.kill()
+	_hurt_tween = null
+
+
+func spawn_dash_afterimage(tint_col: Color = Color(0.42, 0.88, 1.0, 0.52), lifetime: float = 0.24) -> void:
+	afterimages_spawned += 1
+	if not is_inside_tree() or sprite == null or sprite.sprite_frames == null:
+		return
+	var parent_node := get_parent()
+	if parent_node == null:
+		return
+	var anim := sprite.animation
+	if not sprite.sprite_frames.has_animation(anim):
+		var names := sprite.sprite_frames.get_animation_names()
+		if names.is_empty():
+			return
+		anim = names[0]
+	var fcount := sprite.sprite_frames.get_frame_count(anim)
+	if fcount <= 0:
+		return
+	var fidx := clampi(sprite.frame, 0, fcount - 1)
+	var ftex := sprite.sprite_frames.get_frame_texture(anim, fidx)
+	if ftex == null:
+		return
+
+	# Sprite3D natively respects AtlasTexture.region, offset, centered, flip_h & billboard in WebGL2!
+	var ghost := Sprite3D.new()
+	ghost.name = "DashAfterimage_%d" % afterimages_spawned
+	ghost.texture = ftex
+	ghost.pixel_size = sprite.pixel_size
+	ghost.centered = sprite.centered
+	ghost.offset = sprite.offset
+	ghost.flip_h = sprite.flip_h
+	ghost.billboard = sprite.billboard
+	ghost.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	ghost.shaded = false
+	ghost.transparent = true
+	ghost.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	ghost.double_sided = true
+	ghost.render_priority = 1
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ghost.modulate = Color(tint_col.r * 1.32, tint_col.g * 1.32, tint_col.b * 1.32, clampf(tint_col.a, 0.05, 0.52))
+	ghost.scale = scale * sprite.scale
+	parent_node.add_child(ghost)
+	var base_wpos := sprite.global_position if sprite.is_inside_tree() else (global_position + sprite.position)
+	ghost.global_position = base_wpos + Vector3(0.0, 0.0, -0.015)
+
+	var life := maxf(0.05, lifetime)
+	var tw := ghost.create_tween().set_parallel(true)
+	tw.tween_property(ghost, "modulate:a", 0.0, life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ghost, "scale", ghost.scale * Vector3(1.04, 1.02, 1.0), life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(ghost.queue_free)
+
+
+func play_combat_windup(facing_x: float = -1.0, charge_col: Color = Color(1.0, 0.92, 0.68), dur: float = 0.11) -> Tween:
+	_kill_combat_motion_tween()
+	var dir_sign := -1.0 if facing_x < 0.0 else 1.0
+	var crouch_scale := Vector3(_base_sprite_scale.x * 1.08, _base_sprite_scale.y * 0.90, _base_sprite_scale.z)
+	var pullback_pos := Vector3(-dir_sign * 0.16, 0.0, 0.0)
+	_stride_lean_rad = dir_sign * 0.065
+	if not is_inside_tree() or _is_headless_display() or dur <= 0.001:
+		sprite.scale = crouch_scale
+		sprite.position = pullback_pos
+		return null
+	apply_hit_flash(charge_col, dur)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(sprite, "scale", crouch_scale, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "position", pullback_pos, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_combat_motion_tween = tw
+	return tw
+
+
+func play_combat_dash_to(world_target: Vector3, dur: float = 0.18, trail_col: Color = Color(0.42, 0.88, 1.0, 0.54), hop_arc_y: float = 0.0, afterimage_count: int = 4) -> Tween:
+	_kill_combat_motion_tween()
+	var in_tree := is_inside_tree()
+	var cur_pos := global_position if in_tree else position
+	var going_west := world_target.x < cur_pos.x
+	_dir8 = "w" if going_west else "e"
+	if sprite.sprite_frames != null:
+		var dash_anim := "walk_w" if going_west else "walk_e"
+		if not sprite.sprite_frames.has_animation(dash_anim):
+			if sprite.sprite_frames.has_animation("walk"):
+				dash_anim = "walk"
+			elif sprite.sprite_frames.has_animation("attack"):
+				dash_anim = "attack"
+			else:
+				dash_anim = ""
+		if not dash_anim.is_empty():
+			play_action(dash_anim, false)
+	_stride_lean_rad = clampf(-(world_target.x - cur_pos.x) * 0.03, -0.09, 0.09)
+	sprite.scale = _base_sprite_scale
+
+	var ghost_count := maxi(0, afterimage_count)
+	if not in_tree or _is_headless_display() or dur <= 0.001:
+		if in_tree:
+			global_position = world_target
+		else:
+			position = world_target
+		sprite.position = Vector3.ZERO
+		afterimages_spawned += ghost_count
+		return null
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(self, "global_position", world_target, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if hop_arc_y > 0.001:
+		tw.tween_property(sprite, "position:x", 0.0, dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sprite, "position:z", 0.0, dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(t: float) -> void:
+			if is_instance_valid(sprite):
+				sprite.position.y = sin(t * PI) * hop_arc_y
+		, 0.0, 1.0, dur)
+	else:
+		tw.tween_property(sprite, "position", Vector3.ZERO, dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	if ghost_count > 0:
+		spawn_dash_afterimage(trail_col, 0.24)
+		for i in range(1, ghost_count):
+			var delay := dur * (float(i) / float(ghost_count)) * 0.85
+			tw.tween_callback(spawn_dash_afterimage.bind(trail_col, 0.24)).set_delay(delay)
+
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(sprite):
+			sprite.position = Vector3.ZERO
+	)
+	_combat_motion_tween = tw
+	return tw
+
+
+func play_combo_strike_pose(facing_x: float = -1.0, hit_idx: int = 0, is_finisher: bool = false, dur: float = 0.13) -> Tween:
+	_kill_combat_motion_tween()
+	var dir_sign := -1.0 if facing_x < 0.0 else 1.0
+	var desired_anim := "attack" if (hit_idx % 2 == 0) else "skill"
+	if sprite.sprite_frames != null and not sprite.sprite_frames.has_animation(desired_anim):
+		desired_anim = "attack"
+	play_action(desired_anim, false)
+	_stride_lean_rad = -dir_sign * (0.085 if is_finisher else 0.06)
+
+	if not is_inside_tree() or _is_headless_display() or dur <= 0.001:
+		sprite.scale = _base_sprite_scale
+		sprite.position = Vector3.ZERO
+		return null
+
+	var pop_scale := Vector3(
+		_base_sprite_scale.x * (1.18 if is_finisher else 1.14),
+		_base_sprite_scale.y * (0.90 if is_finisher else 0.93),
+		_base_sprite_scale.z
+	)
+	sprite.scale = pop_scale
+	sprite.position = Vector3(dir_sign * (0.28 if is_finisher else 0.18), 0.0, 0.0)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(sprite, "scale", _base_sprite_scale, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "position", Vector3.ZERO, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_combat_motion_tween = tw
+	return tw
+
+
+func play_combat_return(home_pos: Vector3, idle_dir: String = "w", dur: float = 0.19, backhop_y: float = 0.22, trail_col: Color = Color(0.42, 0.88, 1.0, 0.34)) -> Tween:
+	_kill_combat_motion_tween()
+	var in_tree := is_inside_tree()
+	var cur_pos := global_position if in_tree else position
+	if not in_tree or _is_headless_display() or dur <= 0.001:
+		if cur_pos.distance_squared_to(home_pos) > 0.04:
+			afterimages_spawned += 1
+		if in_tree:
+			global_position = home_pos
+		else:
+			position = home_pos
+		sprite.position = Vector3.ZERO
+		sprite.scale = _base_sprite_scale
+		_stride_lean_rad = 0.0
+		play_idle(idle_dir)
+		return null
+
+	spawn_dash_afterimage(trail_col, 0.20)
+	_stride_lean_rad = clampf(-(home_pos.x - global_position.x) * 0.022, -0.065, 0.065)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(self, "global_position", home_pos, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "scale", _base_sprite_scale, dur * 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "position:x", 0.0, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "position:z", 0.0, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if backhop_y > 0.001:
+		tw.tween_method(func(t: float) -> void:
+			if is_instance_valid(sprite):
+				sprite.position.y = sin(t * PI) * backhop_y
+		, 0.0, 1.0, dur)
+	else:
+		tw.tween_property(sprite, "position:y", 0.0, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		global_position = home_pos
+		if is_instance_valid(sprite):
+			sprite.position = Vector3.ZERO
+			sprite.scale = _base_sprite_scale
+		_stride_lean_rad = 0.0
+		play_idle(idle_dir)
+	)
+	_combat_motion_tween = tw
+	return tw
+
+
+func play_hurt_shudder(recoil_dir: Vector3 = Vector3(-1.0, 0.0, 0.0), strength: float = 0.24, is_break_or_crit: bool = false) -> void:
+	play_action("hurt", true)
+	var flash_col := Color(1.0, 0.94, 0.72, 1.0) if is_break_or_crit else Color(1.0, 0.72, 0.66, 1.0)
+	apply_hit_flash(flash_col, 0.18)
+	if _hurt_tween != null and is_instance_valid(_hurt_tween):
+		_hurt_tween.kill()
+	_hurt_tween = null
+	if not is_inside_tree() or _is_headless_display():
+		sprite.position = Vector3.ZERO
+		sprite.scale = _base_sprite_scale
+		return
+	var rdir := recoil_dir.normalized() if recoil_dir.length_squared() > 0.0001 else Vector3(-1.0, 0.0, 0.0)
+	var kb := rdir * maxf(0.04, strength)
+	var jolt_y := 0.15 if is_break_or_crit else 0.04
+	var squash := Vector3(
+		_base_sprite_scale.x * (0.90 if is_break_or_crit else 0.94),
+		_base_sprite_scale.y * (1.08 if is_break_or_crit else 1.04),
+		_base_sprite_scale.z
+	)
+	var tw := create_tween()
+	tw.tween_property(sprite, "position", kb + Vector3(0.0, jolt_y, 0.0), 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sprite, "scale", squash, 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "position", -kb * 0.45 + Vector3(0.0, jolt_y * 0.35, 0.0), 0.038).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sprite, "position", kb * 0.42 + Vector3(0.0, jolt_y * 0.20, 0.0), 0.036).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sprite, "position", -kb * 0.18, 0.034).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sprite, "position", Vector3.ZERO, 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sprite, "scale", _base_sprite_scale, 0.075).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hurt_tween = tw

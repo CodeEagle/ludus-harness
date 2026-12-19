@@ -24,9 +24,18 @@ def run_materials_and_pbr_rules(ctx: HD2DAuditContext) -> None:
     bare_env_nearest_files: List[str] = []
     for gd_path, gd_src in ctx.gd_files:
         is_sprite3d_class = bool(re.search(r"^\s*extends\s+(?:Animated)?Sprite(?:Base)?3D\b", gd_src, re.MULTILINE))
+        sprite3d_vars = set(
+            re.findall(
+                r"\bvar\s+(\w+)\s*(?::\s*(?:Animated)?Sprite(?:Base)?3D\s*)?:?=\s*(?:Animated)?Sprite3D\.new\s*\(",
+                gd_src,
+            )
+        )
         for line in gd_src.splitlines():
             if "BaseMaterial3D.TEXTURE_FILTER_NEAREST" in line and "_WITH_MIPMAPS" not in line:
-                if re.search(r"(?:\b\w*(?:sprite|actor|billboard|icon)\w*|\bsp\w*)\.texture_filter\b", line, re.IGNORECASE):
+                if re.search(r"(?:\b\w*(?:sprite|actor|billboard|icon|afterimage|ghost)\w*|\bsp\w*)\.texture_filter\b", line, re.IGNORECASE):
+                    continue
+                m_var = re.search(r"\b(\w+)\.texture_filter\b", line)
+                if m_var and m_var.group(1) in sprite3d_vars:
                     continue
                 if is_sprite3d_class and re.match(r"^\s*(?:self\.)?texture_filter\s*=", line):
                     continue

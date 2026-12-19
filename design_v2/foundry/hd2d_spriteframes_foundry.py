@@ -583,6 +583,54 @@ def _apply_hit_flash(frame: np.ndarray, blend: float, tint_rgb: Tuple[int, int, 
     return out
 
 
+def apply_combat_lunge_and_squash(
+    frame: np.ndarray,
+    facing_sign: int,
+    ground_y: int,
+    squash_x: float = 1.12,
+    lunge_px: int = 3,
+) -> np.ndarray:
+    """Volume-conserving nearest-neighbor combat squash/stretch + forward lunge (v8.21, Williams principles).
+
+    Preserves pixel crispness (NEAREST), keeps feet grounded at `ground_y`, and enforces a 1px transparent border.
+    """
+    h, w = frame.shape[:2]
+    mask = frame[..., 3] > ALPHA_SOLID_THRESHOLD
+    ys, xs = np.where(mask)
+    if len(ys) < 8:
+        return frame.copy()
+
+    sx = _clamp(float(squash_x), 0.82, 1.24)
+    sy = 1.0 / sx
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    crop = frame[y0:y1, x0:x1]
+    cw, ch = x1 - x0, y1 - y0
+    nw = max(2, int(round(cw * sx)))
+    nh = max(2, int(round(ch * sy)))
+    resized = np.asarray(
+        Image.fromarray(crop, mode="RGBA").resize((nw, nh), Image.Resampling.NEAREST),
+        dtype=np.uint8,
+    )
+
+    cx = 0.5 * (x0 + x1)
+    shift_x = int(round((1 if facing_sign >= 0 else -1) * lunge_px))
+    dst_x0 = int(round(cx - nw * 0.5)) + shift_x
+    dst_y1 = int(_clamp(float(ground_y), 2.0, float(h - 2)))
+    dst_y0 = dst_y1 - nh
+
+    out = np.zeros_like(frame)
+    sx0 = max(0, -dst_x0)
+    sy0 = max(0, -dst_y0)
+    dx0 = max(0, dst_x0)
+    dy0 = max(0, dst_y0)
+    copy_w = min(nw - sx0, w - dx0)
+    copy_h = min(nh - sy0, h - dy0)
+    if copy_w > 0 and copy_h > 0:
+        out[dy0 : dy0 + copy_h, dx0 : dx0 + copy_w] = resized[sy0 : sy0 + copy_h, sx0 : sx0 + copy_w]
+    return _enforce_1px_border(out)
+
+
 def _apply_victory_flourish(
     frame: np.ndarray,
     anchor_x: float,

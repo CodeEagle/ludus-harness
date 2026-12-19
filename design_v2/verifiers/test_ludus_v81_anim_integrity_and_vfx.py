@@ -1603,6 +1603,92 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_BATTLE_HUD_TOO_PLAIN" in w for w in good["warnings"]))
             self.assertFalse(any("HD2D_CAST_PORTRAIT_PARITY_FAIL" in w for w in good["warnings"]))
 
+    def test_v821_attack_choreo_dash_weapon_and_projectiles(self) -> None:
+        """Verifies v8.21 multi-phase combat attack choreography kits, foundry squash/lunge helper, playbook & Rules 51-52."""
+        # 1. Verify canonical v8.21 runtime kits, shader & playbook contracts
+        beam_sh = RUNTIME_GODOT_DIR / "shaders" / "vfx_energy_beam.gdshader"
+        self.assertTrue(beam_sh.is_file(), f"Missing canonical shader: {beam_sh}")
+        beam_src = beam_sh.read_text(encoding="utf-8")
+        self.assertIn("shader_type spatial;", beam_src)
+        self.assertIn("uniform float beam_mode", beam_src)
+        self.assertIn("peak_alpha", beam_src)
+
+        wkit_p = RUNTIME_GODOT_DIR / "hd2d_weapon_visual_kit.gd"
+        self.assertTrue(wkit_p.is_file(), f"Missing canonical weapon visual kit: {wkit_p}")
+        wkit_src = wkit_p.read_text(encoding="utf-8")
+        self.assertIn("class_name HD2DWeaponVisualKit", wkit_src)
+        self.assertIn("func spawn_weapon_windup_glint(", wkit_src)
+        self.assertIn("func spawn_melee_weapon_swing(", wkit_src)
+        self.assertIn("func spawn_finisher_cross_cleave(", wkit_src)
+        self.assertNotIn("OmniLight3D", wkit_src, "HD2DWeaponVisualKit must spawn 0 OmniLight3Ds (WebGL2 8-light cap)")
+
+        actor_src = (RUNTIME_GODOT_DIR / "hd2d_animated_actor.gd").read_text(encoding="utf-8")
+        for sym in ("afterimages_spawned", "spawn_dash_afterimage(", "play_combat_windup(", "play_combat_dash_to(", "play_combo_strike_pose(", "play_combat_return(", "play_hurt_shudder("):
+            self.assertIn(sym, actor_src)
+
+        vfx_src = (RUNTIME_GODOT_DIR / "hd2d_combat_vfx.gd").read_text(encoding="utf-8")
+        for sym in ("spawn_cast_charge_vfx(", "spawn_dash_takeoff_vfx(", "spawn_combo_hit_vfx(", "spawn_traveling_projectile_vfx("):
+            self.assertIn(sym, vfx_src)
+
+        playbook_p = Path(__file__).resolve().parents[2] / "design" / "combat_attack_choreography_playbook.md"
+        self.assertTrue(playbook_p.is_file(), f"Missing playbook: {playbook_p}")
+        self.assertIn("HD2D-COMBAT-CHOREO-01", playbook_p.read_text(encoding="utf-8"))
+
+        # 2. Verify foundry apply_combat_lunge_and_squash preserves 1px border, volume & ground pin
+        fr = np.zeros((120, 96, 4), dtype=np.uint8)
+        fr[20:112, 32:64] = (140, 180, 220, 255)
+        squashed = foundry.apply_combat_lunge_and_squash(fr, facing_sign=-1, ground_y=114, squash_x=1.14, lunge_px=4)
+        self.assertEqual(squashed.shape, fr.shape)
+        self.assertEqual(int(squashed[0, :, 3].max()), 0)
+        self.assertEqual(int(squashed[-1, :, 3].max()), 0)
+        ys_sq, xs_sq = np.where(squashed[..., 3] > 24)
+        self.assertGreater(len(ys_sq), 100)
+        self.assertLess(float(xs_sq.mean()), 48.0, "Left-facing lunge should shift centroid left")
+        self.assertLessEqual(abs(int(ys_sq.max()) - 113), 2, "Squashed frame must remain foot-pinned near ground_y")
+
+        # 3. Negative & Positive gate checks for Rules 51-52
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bad_root = tmp_dir / "bad_v821"
+            gp_bad = _build_minimal_godot_project(bad_root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp_bad / "scripts" / "static_battle.gd").write_text(
+                "extends Node3D\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "var boost_level := 0\n"
+                "var shield := 4\n"
+                "var revealed_weaknesses := []\n"
+                "func spawn_damage_num():\n"
+                "\tvar _l := Label3D.new()\n"
+                "\tvar _p := CPUParticles3D.new()\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertFalse(bad["has_forward_dash_attack_choreo"])
+            self.assertFalse(bad["has_weapon_and_projectile_vfx"])
+            self.assertTrue(any("HD2D_COMBAT_DASH_CHOREO_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_WEAPON_PROJECTILE_VFX_MISSING" in w for w in bad["warnings"]))
+
+            (gp_bad / "shaders").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(beam_sh, gp_bad / "shaders" / "vfx_energy_beam.gdshader")
+            (gp_bad / "scripts" / "choreo_battle.gd").write_text(
+                "extends Node3D\n"
+                "var wkit := HD2DWeaponVisualKit.new()\n"
+                "func _attack(a: Node3D, t: Vector3):\n"
+                "\ta.play_combat_dash_to(t)\n"
+                "\ta.spawn_dash_afterimage()\n"
+                "\ta.play_combat_return(Vector3.ZERO)\n"
+                "\twkit.spawn_melee_weapon_swing(t)\n"
+                "\tspawn_traveling_projectile_vfx(Vector3.ZERO, t)\n"
+                "func spawn_traveling_projectile_vfx(_a: Vector3, _b: Vector3) -> void: pass\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(bad_root, enforce_strict=False, enforce_commercial=False)
+            self.assertTrue(good["has_forward_dash_attack_choreo"])
+            self.assertTrue(good["has_weapon_and_projectile_vfx"])
+            self.assertFalse(any("HD2D_COMBAT_DASH_CHOREO_MISSING" in w for w in good["warnings"]))
+            self.assertFalse(any("HD2D_WEAPON_PROJECTILE_VFX_MISSING" in w for w in good["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

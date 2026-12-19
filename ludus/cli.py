@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LUDUS-HARNESS v8.20 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
+"""LUDUS-HARNESS v8.21 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
 from __future__ import annotations
 
 import argparse
@@ -200,7 +200,7 @@ def cmd_doctor(argv: Sequence[str]) -> int:
     v2_tests = sorted((REPO_ROOT / "design_v2" / "verifiers").glob("test_*.py"))
     v1_tests = sorted((REPO_ROOT / "design" / "verifiers").glob("test_*.py"))
     scripts, shaders = _canonical_godot_kits()
-    canonical_kits_ok = len(scripts) >= 11 and len(shaders) >= 18
+    canonical_kits_ok = len(scripts) >= 12 and len(shaders) >= 19
 
     ok = bool(py_ok and pillow_info["available"] and numpy_info["available"] and node_info["available"] and canonical_kits_ok)
     report = {

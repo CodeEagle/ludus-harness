@@ -1,4 +1,4 @@
-"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign, spectacle, seamless transitions & cast parity rules (Rules 5, 6, 8, 9, 10, 11, 14, 18, 21, 25, 33, 39, 43-45, 47-50)."""
+"""Combat, VFX craft, audio, UI readability, long-form JRPG campaign, spectacle, seamless transitions, cast parity & attack choreography rules (Rules 5, 6, 8-11, 14, 18, 21, 25, 33, 39, 43-45, 47-52)."""
 from __future__ import annotations
 
 import re
@@ -576,6 +576,38 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
                 + "; unify all UI portraits to >= 180px HD illustrated avatars matching busts/sprites (HD2D-CAST-PARITY-01)."
             )
 
+    # 51. HD2D-COMBAT-CHOREO-01 (v8.21 — Forward Dash + Afterimage Multi-Phase Combat Choreography)
+    has_forward_dash_attack_choreo = bool(
+        re.search(r"\bplay_combat_dash_to\b", ctx.all_gd_clean)
+        and re.search(r"\b(spawn_dash_afterimage|play_combat_return|play_hurt_shudder)\b", ctx.all_gd_clean)
+    )
+    if has_break_boost and has_3d_combat_juice and chapter_count >= 5 and not has_forward_dash_attack_choreo:
+        ctx.warnings.append(
+            "HD2D_COMBAT_DASH_CHOREO_MISSING: multi-chapter JRPG combat lacks forward-dash attack choreography "
+            "(`play_combat_dash_to` + `spawn_dash_afterimage` + `play_combat_return` / `play_hurt_shudder`) "
+            "(HD2D-COMBAT-CHOREO-01)."
+        )
+
+    # 52. HD2D-WEAPON-PROJ-VFX-01 (v8.21 — 3D Weapon Swings, Energy Beam Shader & Traveling Projectiles)
+    energy_beam_shaders = [
+        p
+        for p in ctx.godot_dir.rglob("*.gdshader")
+        if p.is_file()
+        and ".godot" not in p.parts
+        and any(tok in p.name.lower() for tok in ("energy_beam", "weapon_trail", "beam_ribbon"))
+    ]
+    has_weapon_and_projectile_vfx = (
+        bool(energy_beam_shaders)
+        and bool(re.search(r"\b(HD2DWeaponVisualKit|spawn_melee_weapon_swing)\b", ctx.all_gd_clean))
+        and bool(re.search(r"\bspawn_traveling_projectile_vfx\b", ctx.all_gd_clean))
+    )
+    if has_break_boost and has_3d_combat_juice and chapter_count >= 5 and not has_weapon_and_projectile_vfx:
+        ctx.warnings.append(
+            "HD2D_WEAPON_PROJECTILE_VFX_MISSING: multi-chapter JRPG combat lacks 3D weapon swings & traveling elemental "
+            "projectiles (`vfx_energy_beam.gdshader` + `HD2DWeaponVisualKit.spawn_melee_weapon_swing` + `spawn_traveling_projectile_vfx`) "
+            "(HD2D-WEAPON-PROJ-VFX-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -618,5 +650,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_seamless_battle_transition": has_seamless_battle_transition,
             "has_rich_tactical_battle_hud": has_rich_tactical_battle_hud,
             "has_bust_sprite_palette_parity": has_bust_sprite_palette_parity,
+            "has_forward_dash_attack_choreo": has_forward_dash_attack_choreo,
+            "has_weapon_and_projectile_vfx": has_weapon_and_projectile_vfx,
         }
     )

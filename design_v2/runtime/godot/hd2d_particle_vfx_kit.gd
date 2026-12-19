@@ -183,6 +183,10 @@ func _spawn_transient_light(pos: Vector3, color: Color, energy: float, range_m: 
 		_lights.remove_at(0)
 		var old_lt: Node = oldest.get("node", null)
 		if is_instance_valid(old_lt):
+			if old_lt is Node3D:
+				(old_lt as Node3D).visible = false
+			if old_lt.get_parent() == self:
+				remove_child(old_lt)
 			old_lt.queue_free()
 	var fl := OmniLight3D.new()
 	fl.position = pos
@@ -816,6 +820,166 @@ func spawn_ultimate_convergence(caster_pos: Vector3, target_pos: Vector3, style:
 		})
 
 	_spawn_transient_light(c_base + Vector3(0.0, 1.2, 0.45), pal["light"], 3.8, 7.6, 0.38)
+
+
+func spawn_cast_charge_motes(caster_pos: Vector3, style: String = "slash", boost_level: int = 0) -> void:
+	## Fast converging elemental motes rushing inward toward caster during anticipation/charge beat.
+	_ensure_assets()
+	var key := style.strip_edges().to_lower()
+	var pal: Dictionary = _SKILL_PALETTES.get(key, _SKILL_PALETTES["slash"])
+	var blv := clampi(boost_level, 0, 4)
+	var center := Vector3(caster_pos.x, maxf(1.02, caster_pos.y + 1.02), caster_pos.z + 0.20)
+	var count := 10 + blv * 3
+	var start_r := 1.25 + 0.18 * float(blv)
+
+	for i in range(count):
+		var ang := (TAU * float(i)) / float(maxi(1, count)) + _rng.randf_range(-0.18, 0.18)
+		var is_needle := (i % 2 == 0)
+		var nd := MeshInstance3D.new()
+		nd.mesh = _quad_mesh
+		nd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := _make_particle_mat(2 if is_needle else 0, pal["mid"], pal["hot"], 1.80, true, not is_needle)
+		nd.material_override = smat
+		var offset := Vector3(cos(ang) * start_r, _rng.randf_range(-0.55, 0.72), sin(ang) * start_r * 0.42)
+		nd.position = center + offset
+		var inward := (-offset).normalized()
+		var w_sz := _rng.randf_range(0.08, 0.15)
+		var l_sz := _rng.randf_range(0.32, 0.56) if is_needle else w_sz * 1.45
+		nd.scale = Vector3(w_sz, l_sz, 1.0)
+		if is_needle:
+			_align_quad_y_to_vel(nd, inward)
+		add_child(nd)
+		var life := _rng.randf_range(0.22, 0.34)
+		_particles.append({
+			"kind": "needle" if is_needle else "debris",
+			"node": nd,
+			"mat": smat,
+			"age": 0.0,
+			"life": life,
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.78,
+			"hot": pal["hot"],
+			"mid": pal["mid"],
+			"cool": pal["cool"],
+			"vel": inward * (offset.length() / maxf(0.16, life)) * 1.15,
+			"drag": 1.4,
+			"gravity": 0.0,
+			"floor_bounce": false,
+		})
+
+	if blv >= 1:
+		_spawn_transient_light(center + Vector3(0.0, 0.1, 0.35), pal["light"], 2.2 + 0.4 * float(blv), 5.2, 0.24)
+
+
+func spawn_dash_takeoff_burst(from_pos: Vector3, to_pos: Vector3, style: String = "slash") -> void:
+	## Ground takeoff dust/shock puff + 5 velocity-stretched speed-streak needles along dash vector.
+	_ensure_assets()
+	var key := style.strip_edges().to_lower()
+	var pal: Dictionary = _SKILL_PALETTES.get(key, _SKILL_PALETTES["slash"])
+	var base := Vector3(from_pos.x, maxf(0.15, from_pos.y + 0.15), from_pos.z + 0.12)
+	var dash_v := to_pos - from_pos
+	dash_v.y = 0.0
+	var dash_dir := dash_v.normalized() if dash_v.length_squared() > 0.001 else Vector3(-1.0, 0.0, 0.0)
+
+	# 1. Ground shock-puff kicking back behind takeoff foot
+	for si in range(4):
+		var sm := MeshInstance3D.new()
+		sm.mesh = _quad_mesh
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var s_col: Color = pal["smoke"]
+		var smat := _make_particle_mat(3, s_col, s_col, 0.92, false, true, _rng.randf_range(0.0, TAU))
+		sm.material_override = smat
+		sm.position = base + Vector3(_rng.randf_range(-0.22, 0.22), _rng.randf_range(0.0, 0.18), _rng.randf_range(-0.18, 0.18))
+		var peak := _rng.randf_range(0.38, 0.68)
+		sm.scale = Vector3(peak * 0.35, peak * 0.35, 1.0)
+		add_child(sm)
+		_particles.append({
+			"kind": "smoke",
+			"node": sm,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.24, 0.40),
+			"peak_scale": peak,
+			"hot": s_col,
+			"mid": s_col,
+			"cool": Color(s_col.r, s_col.g, s_col.b, 0.0),
+			"vel": (-dash_dir * _rng.randf_range(1.6, 3.4)) + Vector3(0.0, _rng.randf_range(0.45, 1.25), _rng.randf_range(-0.5, 0.5)),
+			"drag": 4.2,
+			"gravity": -0.5,
+			"floor_bounce": false,
+		})
+
+	# 2. 5 low velocity-stretched speed-streak needles along dash trajectory
+	for ki in range(5):
+		var sp := MeshInstance3D.new()
+		sp.mesh = _quad_mesh
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var nmat := _make_particle_mat(2, pal["mid"], pal["hot"], 1.90, true, false)
+		sp.material_override = nmat
+		var y_h := 0.22 + float(ki) * 0.18
+		sp.position = Vector3(from_pos.x, maxf(0.18, from_pos.y + y_h), from_pos.z + 0.18 + _rng.randf_range(-0.12, 0.12))
+		var w_sz := _rng.randf_range(0.08, 0.14)
+		var l_sz := _rng.randf_range(0.55, 0.96)
+		sp.scale = Vector3(w_sz, l_sz, 1.0)
+		_align_quad_y_to_vel(sp, dash_dir)
+		add_child(sp)
+		_particles.append({
+			"kind": "needle",
+			"node": sp,
+			"mat": nmat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.18, 0.30),
+			"peak_scale": w_sz,
+			"len_scale": l_sz,
+			"max_alpha": 0.80,
+			"hot": pal["hot"],
+			"mid": pal["mid"],
+			"cool": pal["cool"],
+			"vel": dash_dir * _rng.randf_range(9.5, 15.0) + Vector3(0.0, _rng.randf_range(-0.2, 0.4), 0.0),
+			"drag": 5.4,
+			"gravity": 0.0,
+			"floor_bounce": false,
+		})
+
+
+func spawn_projectile_wake(world_pos: Vector3, flight_dir: Vector3, style: String = "flame", count: int = 6) -> void:
+	## Emits crisp elemental wake embers/shards/petals/smoke behind a traveling projectile.
+	_ensure_assets()
+	var key := style.strip_edges().to_lower()
+	var pal: Dictionary = _SKILL_PALETTES.get(key, _SKILL_PALETTES["flame"])
+	var dir_n := flight_dir.normalized() if flight_dir.length_squared() > 0.001 else Vector3(-1.0, 0.0, 0.0)
+	var n := clampi(count, 2, 12)
+	for i in range(n):
+		var is_smoke := (key == "void" and i % 2 == 0)
+		var is_leaf := (key == "heal" or key == "wind") and (i % 2 == 0)
+		var shape_i := 3 if is_smoke else (5 if is_leaf else (7 if key == "frost" else 0))
+		var col: Color = pal["smoke"] if is_smoke else pal["mid"]
+		var nd := MeshInstance3D.new()
+		nd.mesh = _quad_mesh
+		nd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := _make_particle_mat(shape_i, col, pal["hot"], 0.90 if is_smoke else 1.75, not is_smoke, true, _rng.randf_range(0.0, TAU))
+		nd.material_override = smat
+		nd.position = world_pos + Vector3(_rng.randf_range(-0.18, 0.18), _rng.randf_range(-0.18, 0.18), _rng.randf_range(-0.12, 0.12))
+		var sz := _rng.randf_range(0.24, 0.44) if is_smoke else _rng.randf_range(0.11, 0.22)
+		nd.scale = Vector3(sz, sz, 1.0)
+		add_child(nd)
+		_particles.append({
+			"kind": "smoke" if is_smoke else "debris",
+			"node": nd,
+			"mat": smat,
+			"age": 0.0,
+			"life": _rng.randf_range(0.22, 0.42),
+			"peak_scale": sz,
+			"max_alpha": 0.78,
+			"hot": col if is_smoke else pal["hot"],
+			"mid": col,
+			"cool": Color(col.r, col.g, col.b, 0.0) if is_smoke else pal["cool"],
+			"vel": (-dir_n * _rng.randf_range(1.2, 3.2)) + Vector3(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.4, 1.1), _rng.randf_range(-0.5, 0.5)),
+			"drag": 2.8,
+			"gravity": -0.6 if (key == "flame" or is_smoke) else 1.2,
+			"floor_bounce": false,
+		})
 
 
 static func make_ground_magic_circle(
