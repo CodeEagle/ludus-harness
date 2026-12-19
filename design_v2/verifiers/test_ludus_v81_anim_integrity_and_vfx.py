@@ -931,6 +931,39 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertEqual(good["dev_cheat_hud_locations"], [])
             self.assertFalse(any("HD2D_DEV_CHEAT_HUD_EXPOSED" in e for e in good["issues"]))
 
+    def test_v84_occlusion_rim_and_mobile_responsive_gates(self) -> None:
+        """Verifies HD2D-OCCLUSION-RIM-01 and HD2D-MOBILE-RESPONSIVE-01 catch missing occlusion rim & mobile touch dev clutter."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gp = _build_minimal_godot_project(root)
+            (gp / "scripts" / "actor.gd").write_text(
+                "extends Node3D\nvar s := AnimatedSprite3D.new()\n",
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "touch.gd").write_text(
+                "extends CanvasLayer\nsignal quick_battle_pressed\nfunc _ready():\n\tvar _x := InputEventScreenTouch.new()\n",
+                encoding="utf-8",
+            )
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["has_occlusion_rim_pass"])
+            self.assertTrue(bad["mobile_touch_dev_clutter"])
+            self.assertTrue(any("HD2D_OCCLUSION_RIM_MISSING" in w for w in bad["warnings"]))
+            self.assertTrue(any("HD2D_MOBILE_TOUCH_DEV_CLUTTER" in e for e in bad["issues"]))
+
+            (gp / "shaders").mkdir(parents=True, exist_ok=True)
+            (gp / "shaders" / "hd2d_occluded_silhouette.gdshader").write_text(
+                "shader_type spatial;\nrender_mode unshaded, depth_test_disabled, depth_draw_never;\n",
+                encoding="utf-8",
+            )
+            (gp / "scripts" / "touch.gd").write_text(
+                "extends CanvasLayer\nfunc _ready():\n\tvar _x := InputEventScreenTouch.new()\n\tget_viewport().size_changed.connect(_update_responsive_layout)\nfunc _update_responsive_layout(): pass\n",
+                encoding="utf-8",
+            )
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertTrue(good["has_occlusion_rim_pass"])
+            self.assertTrue(good["has_mobile_responsive_hud"])
+            self.assertFalse(good["mobile_touch_dev_clutter"])
+
 
 if __name__ == "__main__":
     unittest.main()

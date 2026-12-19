@@ -99,7 +99,7 @@ def audit_hd2d_godot_project(
         for line in gd_src.splitlines():
             if "BaseMaterial3D.TEXTURE_FILTER_NEAREST" in line and "_WITH_MIPMAPS" not in line:
                 # Allow Sprite3D lines (`sp.texture_filter` / `sprite.texture_filter` or bare `texture_filter` on Sprite3D subclasses)
-                if re.search(r"\b(sp|sprite|actor|billboard|icon)\w*\.texture_filter\b", line, re.IGNORECASE):
+                if re.search(r"(?:\b\w*(?:sprite|actor|billboard|icon)\w*|\bsp\w*)\.texture_filter\b", line, re.IGNORECASE):
                     continue
                 if is_sprite3d_class and re.match(r"^\s*(?:self\.)?texture_filter\s*=", line):
                     continue
@@ -1125,6 +1125,44 @@ def audit_hd2d_godot_project(
             + "); remove dev cheat buttons (`[F1]`/`[F2]` boss teleports) from shipped player UI and expose Pause/Save (`[ESC]`) instead (HD2D-NO-DEV-CHEAT-HUD-01)."
         )
 
+    # 26. HD2D-OCCLUSION-RIM-01 (v8.4 — WebGL2-Safe 2-Pass Occluded Character Silhouette Rim Highlight):
+    #     When an HD-2D project mounts `HD2DAnimatedActor` / `AnimatedSprite3D` actors, verify an occluded
+    #     silhouette rim pass exists (`depth_test_disabled` + `render_priority` / `hd2d_occluded_silhouette.gdshader`)
+    #     so characters remain readable with a glowing rim contour when walking behind roofs, stalls, or trees.
+    has_occlusion_rim_pass = (not has_animated_actors) or bool(
+        any(p.name == "hd2d_occluded_silhouette.gdshader" for p in godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+        or (
+            re.search(r"depth_test_disabled", all_shaders_txt)
+            and re.search(r"render_priority\s*=", all_gd_clean)
+        )
+    )
+    if not has_occlusion_rim_pass:
+        warnings.append(
+            "HD2D_OCCLUSION_RIM_MISSING: animated 3D sprite actors lack a WebGL2-safe occluded silhouette rim pass "
+            "(`hd2d_occluded_silhouette.gdshader` + 2-pass `render_priority`); characters will vanish invisibly behind stalls/roofs/trees (HD2D-OCCLUSION-RIM-01)."
+        )
+
+    # 27. HD2D-MOBILE-RESPONSIVE-01 (v8.4 — Responsive Mobile Portrait/Landscape HUD & Clean Touch Ergonomics):
+    #     When mobile touch support is enabled, verify responsive `size_changed` HUD/camera adaptation exists
+    #     and mobile touch overlays do not expose prototype dev quick-jump buttons (`quick_battle_pressed`).
+    has_mobile_responsive_hud = (not has_mobile_touch_support) or bool(
+        re.search(r"size_changed\.connect\s*\(", all_gd_clean)
+        and re.search(r"(?:_apply_responsive_|_update_responsive_layout|_update_viewport_framing)", all_gd_clean)
+    )
+    mobile_touch_dev_clutter = bool(
+        re.search(r"\bquick_battle_pressed\b", all_gd_clean)
+    )
+    if not has_mobile_responsive_hud:
+        warnings.append(
+            "HD2D_MOBILE_HUD_NOT_RESPONSIVE: mobile touch project lacks `size_changed` responsive HUD/camera clamping "
+            "(portrait phone panels will clip or overlap; wire `_apply_responsive_hud` per HD2D-MOBILE-RESPONSIVE-01)."
+        )
+    if mobile_touch_dev_clutter:
+        (issues if (enforce_strict or enforce_commercial) else warnings).append(
+            "HD2D_MOBILE_TOUCH_DEV_CLUTTER: mobile touch overlay exposes prototype quick-jump boss shortcut (`quick_battle_pressed`); "
+            "keep mobile touch cluster clean with Interact + Menu/Save only (HD2D-MOBILE-RESPONSIVE-01)."
+        )
+
     return {
         "hd2d_godot_ok": len(issues) == 0,
         "godot_dir": str(godot_dir),
@@ -1187,6 +1225,9 @@ def audit_hd2d_godot_project(
         "blender_doll_sprite_scripts": blender_doll_sprite_scripts,
         "has_zone_spawn_routing": has_zone_spawn_routing,
         "dev_cheat_hud_locations": dev_cheat_hud_locations,
+        "has_occlusion_rim_pass": has_occlusion_rim_pass,
+        "has_mobile_responsive_hud": has_mobile_responsive_hud,
+        "mobile_touch_dev_clutter": mobile_touch_dev_clutter,
         "missing_docs": missing_docs,
         "has_save_load": has_save_load,
         "has_gamepad": has_gamepad,
