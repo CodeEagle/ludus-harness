@@ -48,7 +48,7 @@
 ## 铁律三：提交前硬门禁与仓库卫生
 
 1. **全量验证必过**：提交前必须运行并全数通过：
-   - `design_v2/verifiers` 全量回归测试（`test_ludus_v42_gates.py` + `test_ludus_v43_regression.py`）
-   - `design/verifiers` 基线测试（`test_ludus_verifiers.py`）
-   - 所有 `design_v2/runtime/*.js` 与 `blackbox_playtest_runner.mjs` 的 `node --check` 及全部 `.py` 的 `py_compile`
+   - `design_v2/verifiers` 全量回归测试（`python3 -m unittest discover -s design_v2/verifiers -p "test_*.py" -v`）
+   - `design/verifiers` 基线测试（`python3 -m unittest discover -s design/verifiers -p "test_*.py" -v`）
+   - 所有 `design_v2/runtime/*.js` 与 `blackbox_playtest_runner.mjs` 的 `node --check` 及全部 `.py` 的 `compileall` / `py_compile`
 2. **公开仓库卫生**：严禁提交版权书籍原文/提取脚本、个人本机绝对路径硬编码、密钥 Token 或内网 IP。

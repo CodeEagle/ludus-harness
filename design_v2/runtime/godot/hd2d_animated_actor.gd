@@ -13,6 +13,8 @@ const OCCLUSION_RIM_SHADER := "res://shaders/hd2d_occluded_silhouette.gdshader"
 const ACTOR_WEATHER_SHADER := "res://shaders/hd2d_actor_weather.gdshader"
 const PARTICLE_SHADER := "res://shaders/hd2d_vfx_particle.gdshader"
 
+signal footstep_triggered(surface: String, world_pos: Vector3)
+
 @export var footsteps_enabled: bool = true
 @export var occlusion_rim_enabled: bool = true
 @export var occlusion_rim_color: Color = Color(1.0, 0.86, 0.44, 0.96)
@@ -577,8 +579,11 @@ func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "st
 				puddle_splash_wet = minf(1.0, puddle_splash_wet + (0.36 if in_puddle > 0.12 else 0.14))
 				splash_particles.restart()
 				splash_particles.emitting = true
-			if footsteps_enabled and has_node("/root/AudioManager"):
-				get_node("/root/AudioManager").play_footstep(eff_surface)
+			if footsteps_enabled:
+				footstep_triggered.emit(eff_surface, global_position)
+				var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+				if am != null and am.has_method("play_footstep"):
+					am.play_footstep(eff_surface)
 	else:
 		if _is_moving:
 			_is_moving = false

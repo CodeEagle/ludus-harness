@@ -1,6 +1,6 @@
-# LUDUS-HARNESS (`v8.13`)
+# LUDUS-HARNESS (`v8.15`)
 
-**An AI-Agent Game Development Harness & Installable Agent Skill ([`skills/ludus-harness/SKILL.md`](skills/ludus-harness/SKILL.md)) distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Multi-Chapter Anthology Diorama with Dynamic Day/Night Cycle, Real-Time Planar Reflections, Clear Translucent Water, Stationary Architectural Roof Cutaway, Cross-Source Texel Unification & Zero-Editor WebGL2 Builder), Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
+**An AI-Agent Game Development Harness & Installable Agent Skill ([`skills/ludus-harness/SKILL.md`](skills/ludus-harness/SKILL.md)) distilled from 23 foundational game design, art, animation, balance, AI, and engine-architecture books — delivering Single-Medium Art Direction (Tracks A–D incl. Godot 4 + Blender HD-2D Multi-Chapter Anthology Diorama with Dynamic Day/Night Cycle, Real-Time Planar Reflections, Clear Translucent Water, Stationary Roof & Front-Wall Dollhouse Cutaway, Mobile Thermal Governance, Cross-Source Texel Unification & Zero-Editor WebGL2 Builder), Unified `python3 -m ludus` CLI, Modular `hd2d_rules/` Verifiers, 7-Genre Dispatcher, Gurney Color & Light, Framed Ink Composition, Living 2D Character Deformation, 9-Layer Post-Hit Feel, Machinations Economies, Fair Steering AI, and Non-Bypassable Verification.**
 
 > 面向 AI 代理游戏研发的通用底层工程与美学品味脚手架：以「定调先行 + 单一媒介纯度 + 实机物理手感探针 + 确定性回放 + 反缝合视觉保真门禁」取代盲目生成与假阳性自嗨。
 
@@ -49,7 +49,7 @@
 |---|---|---|
 | **`LOOP-V62-01`** | [`ludus_v6_triangulation_audit.py`](design_v2/verifiers/ludus_v6_triangulation_audit.py) | Single-command 23-Book Closed-Loop Triangulation Auditor across all 7 pillars (Color/Light, Composition/Silhouettes/Skeletal Rigs, Feel/VFX/Audio, UX/BGM/A11y, Engine/Fair-AI, Balance/Level Arch, and Track-D HD-2D/Steam Readiness) emitting `V6_TRIANGULATION_REPORT.md` |
 | **`HD2D-PARITY-LOOP-01`** | [`hd2d_visual_parity_loop.py`](design_v2/verifiers/hd2d_visual_parity_loop.py) | Reference-driven visual parity closed loop comparing live renders against target art-direction frames across 3-band luminance architecture, focal-vs-border vignette hierarchy, dynamic range, tilt-shift DoF sharpness gradient, and shadow crush — emitting side-by-side diagnostic sheets (`PASS >= 78/100`) |
-| **`HD2D-GODOT-V813-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), anisotropic/mipmap anti-aliasing (`HD2D-TEX-AA-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost (`HD2D-JRPG-01`), Steam checklist (`STEAM-REL-01`), texel coherence (`HD2D-TEXEL-01`), commercial polish (`HD2D-AUDIO-01`/`HD2D-JUICE-01`), Web/Steam `.pck` + CJK font safety, pixel PBR/volumetrics (`HD2D-PBR-01`), shader-driven combat VFX (`HD2D-VFX-SHADER-01`), Zero Invisible Walls physics boundaries (`HD2D-ENV-BOUNDARY-01`), Mobile Touch & 60fps Web DPR/WAV perf (`HD2D-MOBILE-TOUCH-01`/`HD2D-WEB-AUDIO-PERF-01`), Walkable Path Affordance & 4-Phase Side-Walk Stride (`HD2D-WAYFIND-01`/`HD2D-LOCO-STRIDE-01`), SDF Particle & 4-Layer Hurt VFX (`HD2D-PARTICLE-CRAFT-01`), Coupled Weather/Day-Night/Planar Reflections/Clear Water (`HD2D-WEATHER-INTERACTION-01`/`HD2D-DAYNIGHT-WATER-REFLECTION-01`), Stationary Opaque Roof Cutaway (`HD2D-ROOF-CUTAWAY-01`), GDScript Typed-Array Safety & Arena Framing (`HD2D-GDSCRIPT-TYPED-ARR-01`/`HD2D-BATTLE-FLOOR-01`/`HD2D-OVERWORLD-CAM-FRAMING-01`), and **Multi-Chapter Scene Dedup & Cross-Source 8-Dir Texel Unification (`HD2D-MULTI-SCENE-DEDUP-01`/`HD2D-TEXEL-UNIFY-01`)** |
+| **`HD2D-GODOT-V815-01`** | [`hd2d_godot_gate.py`](design_v2/verifiers/hd2d_godot_gate.py) + modular `hd2d_rules/` | Enforces Godot 4 Track-D HD-2D material matte purity (`HD2D-MAT-01`), anisotropic/mipmap anti-aliasing (`HD2D-TEX-AA-01`), curved pixel-leaf canopy cards (`HD2D-FOLIAGE-01`), telephoto DoF & behind-wall rim (`HD2D-CAM-01`/`HD2D-DOF-01`), JRPG Break & Boost (`HD2D-JRPG-01`), Steam checklist (`STEAM-REL-01`), texel coherence (`HD2D-TEXEL-01`), commercial polish (`HD2D-AUDIO-01`/`HD2D-JUICE-01`), Web/Steam `.pck` + CJK font safety, pixel PBR/volumetrics (`HD2D-PBR-01`), shader-driven combat VFX (`HD2D-VFX-SHADER-01`), Zero Invisible Walls physics boundaries (`HD2D-ENV-BOUNDARY-01`), Mobile Touch & 60fps Web DPR/WAV perf (`HD2D-MOBILE-TOUCH-01`/`HD2D-WEB-AUDIO-PERF-01`), Walkable Path Affordance & 4-Phase Side-Walk Stride (`HD2D-WAYFIND-01`/`HD2D-LOCO-STRIDE-01`), SDF Particle & 4-Layer Hurt VFX (`HD2D-PARTICLE-CRAFT-01`), Coupled Weather/Day-Night/Planar Reflections/Clear Water (`HD2D-WEATHER-INTERACTION-01`/`HD2D-DAYNIGHT-WATER-REFLECTION-01`), Stationary Opaque Roof & Front-Wall Dollhouse Cutaway (`HD2D-ROOF-CUTAWAY-01`/`HD2D-ROOM-FRONT-CUTAWAY-01`), Mobile Thermal Governance (`HD2D-MOBILE-THERMAL-GOV-01`), GDScript Typed-Array Safety & Arena Framing (`HD2D-GDSCRIPT-TYPED-ARR-01`/`HD2D-BATTLE-FLOOR-01`/`HD2D-OVERWORLD-CAM-FRAMING-01`), and Multi-Chapter Scene Dedup & Cross-Source 8-Dir Texel Unification (`HD2D-MULTI-SCENE-DEDUP-01`/`HD2D-TEXEL-UNIFY-01`) |
 | **`TASTE-V50-01`** | [`art_direction_v5_gate.py`](design_v2/verifiers/art_direction_v5_gate.py) | Blocks Franken-Vector stage overlays, AI dark-box HUD slop, Track-C pixel blur/smoothing leaks, and runs optional Gurney Gamut Mask + Chromatic Shadow + Framed Ink CV audits |
 | **`COMP-V60-01` / `SILH-V60-01`** | [`composition_and_silhouette_gate.py`](design_v2/verifiers/composition_and_silhouette_gate.py) | Enforces *Framed Ink* 3-mass Notan coherence, Focal Contrast Concentration (`FCCR`), Gurney edge hierarchy, Disney silhouette solidity & Anti-"Twins" / Mattesi *Force* Line-of-Action checks |
 | **`BAL-MATH-V60-01` / `ARCH-LVL-V60-01`** | [`balance_and_level_gate.py`](design_v2/verifiers/balance_and_level_gate.py) | Transitive cost-curve OLS outlier & God/Dump stat checks, intransitive payoff-matrix dominance pruning + mixed Nash equilibrium + Yomi 3-cycle, and Totten level topology (Prospect–Refuge, Arrival contrast, Molecule cyclomatic complexity, zero blind leaps, Safe Sandbox) |
@@ -83,13 +83,17 @@
 ## Quick Start & Testing
 
 ```bash
-# 1. Run full design_v2 regression suite (55 tests)
-cd design_v2/verifiers && python3 -m unittest test_ludus_v42_gates.py test_ludus_v43_regression.py test_ludus_v60_regression.py test_ludus_v63_hd2d_animation.py test_ludus_v64_hd2d_commercial_polish.py test_ludus_v67_multi_biome_foundry.py test_ludus_v68_8dir_animation.py test_ludus_v70_pbr_and_volumetrics.py test_ludus_v71_bridge_and_vfx.py test_ludus_v72_zero_invisible_walls.py test_ludus_v73_visual_parity_loop.py -v
+# 1. Run full design_v2 regression suite via unittest discovery
+python3 -m unittest discover -s design_v2/verifiers -p "test_*.py" -v
 
-# 2. Run design v1 baseline verifier suite (9 tests)
-cd design/verifiers && python3 -m unittest test_ludus_verifiers.py -v
+# 2. Run design v1 baseline verifier suite
+python3 -m unittest discover -s design/verifiers -p "test_*.py" -v
 
-# 3. Scaffold a new multi-wave project (dry-run)
+# 3. Unified Ludus CLI (doctor, sync canonical 10 .gd + 17 .gdshader Godot kits, gates, scaffold)
+python3 -m ludus doctor
+python3 -m ludus sync-godot-kits --godot-dir ./my_game/godot_project
+
+# 4. Scaffold a new multi-wave project across any of the 7 genres (dry-run)
 python3 design_v2/orchestrator/ludus_multi_agent_dispatcher.py \
   --project-root ./my_game \
   --project-tag MyGame \
@@ -97,7 +101,7 @@ python3 design_v2/orchestrator/ludus_multi_agent_dispatcher.py \
   --game-prompt "Stylized Japanese watercolor mountain shrine tower defense" \
   --backend agy-cli --dry-run
 
-# 4. Run cross-track North-Star fidelity audit
+# 5. Run cross-track North-Star fidelity audit
 python3 design_v2/verifiers/north_star_fidelity_gate.py \
   --live ./my_game/audit/live_combat.png \
   --north-star ./my_game/audit/north_star_style_frame.png \
@@ -110,8 +114,9 @@ python3 design_v2/verifiers/north_star_fidelity_gate.py \
 
 - `SKILL.md` & `skills/ludus-harness/SKILL.md` — Installable Agent Skill package (`~/.agents/skills/ludus-harness` / `~/.gemini/config/skills/ludus-harness`)
 - `AGENTS.md` — Mandatory engineering constitution: **Zero Game-Specific Hacks** & **Post-Iteration Books ↔ Harness ↔ Code 3-Way Alignment**
-- `design_v2/` — Active `LUDUS-HARNESS v8.13` engine (23-book engineering canon, 7 genres incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, Pixel PBR normal/wetness/AO map foundry `hd2d_pbr_pixel_foundry.py`, curved-eave `-col`/`-colonly` physics-ready PBR Blender 5.1 `blender_hd2d_asset_foundry.py`, true 8-direction WebGL2-safe `hd2d_spriteframes_foundry.py`, zero-editor `godot_headless_builder.py`, 10 Godot 4 runtime kits & 17 shaders in `runtime/godot/`, 14 zero-CDN web runtime kits, 24+ universal verifiers, orchestrator, specs `05`–`31`)
-- `design/` — Original v1 theoretical foundations & 45-gate deterministic verifier suite
+- `ludus/` — Unified `python3 -m ludus` CLI package (`doctor`, `sync-godot-kits`, gate runners, and scaffolding)
+- `design_v2/` — Active `LUDUS-HARNESS v8.15` engine (23-book engineering canon, 7-genre dispatcher incl. `fighting_2d` & `jrpg_hd2d`, 5 style archetypes incl. Track D `hd2d_octopath_diorama`, Pixel PBR normal/wetness/AO map foundry `hd2d_pbr_pixel_foundry.py`, curved-eave `-col`/`-colonly` physics-ready PBR Blender 5.1 `blender_hd2d_asset_foundry.py`, true 8-direction WebGL2-safe `hd2d_spriteframes_foundry.py`, zero-editor `godot_headless_builder.py`, 10 decoupled Godot 4 runtime kits & 17 shaders in `runtime/godot/`, 14 zero-CDN web runtime kits, modular `verifiers/hd2d_rules/` + 24+ universal verifiers, orchestrator, specs `05`–`32`)
+- `design/` — Frozen v1 theoretical foundations & 45-gate deterministic verifier contract baseline
 - `reference_audit/` — Regression fixture used by automated anti-false-positive tests
 - `showcase/` — Empirical Before/After and 4-track split-diff visual proof sheets
 

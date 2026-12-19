@@ -1,15 +1,43 @@
 class_name HD2DSceneHelpers
 extends RefCounted
-## LUDUS-HARNESS v7.2 Shared Octopath HD-2D PBR Pixel Loader, Cached Matte Materials & Volumetric Environment
+## LUDUS-HARNESS v8.15 Shared Octopath HD-2D PBR Pixel Loader, Cached Matte Materials & Volumetric Environment
 static var _matte_mat_cache: Dictionary = {}
 
 
+static func is_mobile_runtime(ctx: Node = null) -> bool:
+	var gs: Node = null
+	if ctx != null and ctx.is_inside_tree():
+		gs = ctx.get_node_or_null("/root/GameState")
+	else:
+		var loop := Engine.get_main_loop()
+		if loop is SceneTree:
+			gs = (loop as SceneTree).root.get_node_or_null("GameState")
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
+	return (
+		OS.has_feature("web_android")
+		or OS.has_feature("web_ios")
+		or OS.has_feature("mobile")
+		or OS.has_feature("android")
+		or OS.has_feature("ios")
+	)
+
+
 static func is_mobile_web() -> bool:
-	var loop := Engine.get_main_loop()
-	if loop is SceneTree:
-		var gs := (loop as SceneTree).root.get_node_or_null("GameState")
-		if gs != null and "is_mobile_web" in gs:
-			return bool(gs.get("is_mobile_web"))
+	return is_mobile_runtime()
+
+
+static func notify_audio_method(ctx: Node, method_name: String, args: Array = []) -> bool:
+	var am: Node = null
+	if ctx != null and ctx.is_inside_tree():
+		am = ctx.get_node_or_null("/root/AudioManager")
+	else:
+		var loop := Engine.get_main_loop()
+		if loop is SceneTree:
+			am = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am != null and am.has_method(method_name):
+		am.callv(method_name, args)
+		return true
 	return false
 
 static func load_glb_matte(res_path: String, scale_vec: Vector3 = Vector3.ONE) -> Node3D:

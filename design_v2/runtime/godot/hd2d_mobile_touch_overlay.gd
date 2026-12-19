@@ -118,7 +118,10 @@ func is_compact_mobile_viewport() -> bool:
 		if sz.x < 980.0 or sz.y < 640.0 or sz.x < sz.y:
 			return true
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
-	if gs != null and "is_mobile_web" in gs and bool(gs.get("is_mobile_web")):
+	if gs != null and "is_mobile_web" in gs:
+		if bool(gs.get("is_mobile_web")):
+			return true
+	elif OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		return true
 	return _touch_active_mode
 
@@ -182,7 +185,7 @@ func _detect_touch_environment() -> void:
 	if DisplayServer.is_touchscreen_available():
 		_touch_active_mode = true
 		return
-	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+	if OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		_touch_active_mode = true
 		return
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):

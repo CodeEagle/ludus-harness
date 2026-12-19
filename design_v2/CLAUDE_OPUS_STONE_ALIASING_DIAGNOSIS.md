@@ -5,36 +5,36 @@
 ## 1. 为什么 10 轮后地面石头仍然锯齿、闪烁、生硬
 
 **元凶①：3D 地面用了 `TEXTURE_FILTER_NEAREST`，没有 Mipmap，也没有各向异性过滤（主因）**
-- [hd2d_scene_helpers.gd#L122](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L122)：地面材质是 `mat.texture_filter = TEXTURE_FILTER_NEAREST`。
-- [hd2d_scene_helpers.gd#L43](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L43)：所有 GLB（桥、屋顶、墙、洞壁）也被统一强制成 NEAREST。
+- `godot_project/scripts/core/hd2d_scene_helpers.gd#L122`：地面材质是 `mat.texture_filter = TEXTURE_FILTER_NEAREST`。
+- `godot_project/scripts/core/hd2d_scene_helpers.gd#L43`：所有 GLB（桥、屋顶、墙、洞壁）也被统一强制成 NEAREST。
 - 估算一下（贴图密度是从参数推出来的，屏幕密度是按画面粗估的）：贴图 256px、重复 12 次。如果地面约 24m 宽，每米大约 128 个纹素。长焦、俯角 −20° 到 −30° 时，地面纵向投到屏幕上每米只有 40–90 个像素。也就是说，一个屏幕像素要覆盖 1.5–3 个纹素，而 NEAREST 每次只取其中一个。镜头每移动 1px，取到的纹素就跳一次，表现为闪烁、摩尔纹、黑缝断断续续。这是采样理论决定的，调曝光解决不了。
-- [project.godot](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/project.godot#L88-L96) 里没有设置 `textures/default_filters/anisotropic_filtering_level`。而且就算设了，NEAREST 不是 `_ANISOTROPIC` 模式，也不会生效。
+- `godot_project/project.godot#L88-L96` 里没有设置 `textures/default_filters/anisotropic_filtering_level`。而且就算设了，NEAREST 不是 `_ANISOTROPIC` 模式，也不会生效。
 - 还需要确认 `px_stone_flag*.png.import` 里的 `mipmaps/generate`。这几张图是运行时用脚本挂到材质上的，编辑器的 "Detect 3D" 很可能没有触发，那么 mipmap 就是关的。这种情况下只改过滤模式也没用。
 
 **元凶②：贴图本身就是锯齿发生器**
-- [px_stone_flag.png](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/assets/textures/hd2d/px_stone_flag.png) 的问题：
+- `godot_project/assets/textures/hd2d/px_stone_flag.png` 的问题：
   - 2–3px 的近黑色石缝配中灰石面，明度差大约 4:1，是最高频、最高对比的图案；
   - 一张 256 的图里混了大石板、碎卵石、人字砌和嵌套方框四种图案；
   - 每块石头都有 1px 亮边，最容易产生闪烁。
-- [L76](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L76) 的 `uv_repeat = Vector3(12,12,1)` 是写死的，不管地面实际多大。结果嵌套方框的图案平铺 12×12 后，就成了战斗图里那种"迷宫/二维码"的观感。
-- 纹素密度对不上：角色 `pixel_size=0.0155`（[L362](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L362)），也就是每米约 64 纹素；地面约 128 纹素/米，是角色的 2 倍。地面比角色更"碎"，主次就反了。
+- `hd2d_scene_helpers.gd#L76` 的 `uv_repeat = Vector3(12,12,1)` 是写死的，不管地面实际多大。结果嵌套方框的图案平铺 12×12 后，就成了战斗图里那种"迷宫/二维码"的观感。
+- 纹素密度对不上：角色 `pixel_size=0.0155`（`hd2d_scene_helpers.gd#L362`），也就是每米约 64 纹素；地面约 128 纹素/米，是角色的 2 倍。地面比角色更"碎"，主次就反了。
 
 **元凶③：法线和高光造成逐纹素的白点闪烁（截图里那些盐粒一样的白点）**
-- [L77](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L77)：`normal_scale = 1.45`，偏强。
-- [L52](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L52)：`maxf(1.25, sm.normal_scale)` 是个 bug。它把所有 GLB 的法线强度"至少拉到 1.25"，美术原本设得再低也会被强行抬高。
-- [L50](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L50) 和 [L103](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L103)：`metallic_specular = 0.42/0.48`，再叠加粗糙度贴图做"湿润反光"。
+- `hd2d_scene_helpers.gd#L77`：`normal_scale = 1.45`，偏强。
+- `hd2d_scene_helpers.gd#L52`：`maxf(1.25, sm.normal_scale)` 是个 bug。它把所有 GLB 的法线强度"至少拉到 1.25"，美术原本设得再低也会被强行抬高。
+- `hd2d_scene_helpers.gd#L50` 和 `hd2d_scene_helpers.gd#L103`：`metallic_specular = 0.42/0.48`，再叠加粗糙度贴图做"湿润反光"。
 - 法线和粗糙度贴图同样是 NEAREST、没有 mip，每个纹素朝向都不同，一部分纹素正好接到灯笼的高光，就成了满地白点，镜头一动还会闪。这属于高光锯齿（specular aliasing）。
 
 **元凶④：抗锯齿等于没有**
-- [L91](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/project.godot#L91)：桌面是 `msaa_3d=2`。MSAA 只处理几何边缘，对贴图内部的锯齿没有作用。
-- [L93-L94](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/project.godot#L93-L94)：Web 端用 `gl_compatibility`，`msaa_3d.web=0`。没有 TAA，没有 FXAA，也没有 SSAO（[L201](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L201) 在 Web 上被关掉了）。
-- [L23-L25](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/project.godot#L23-L25)：窗口 1280×720 加 `canvas_items` 拉伸，3D 按窗口分辨率渲染（按 Godot 的拉伸规则推断，未实测），屏幕像素更少，缩小率又放大约 1.5 倍。
+- `project.godot#L91`：桌面是 `msaa_3d=2`。MSAA 只处理几何边缘，对贴图内部的锯齿没有作用。
+- `project.godot#L93-L94`：Web 端用 `gl_compatibility`，`msaa_3d.web=0`。没有 TAA，没有 FXAA，也没有 SSAO（`hd2d_scene_helpers.gd#L201` 在 Web 上被关掉了）。
+- `project.godot#L23-L25`：窗口 1280×720 加 `canvas_items` 拉伸，3D 按窗口分辨率渲染（按 Godot 的拉伸规则推断，未实测），屏幕像素更少，缩小率又放大约 1.5 倍。
 
 **元凶⑤：后处理继续拉高对比**
-- [L197](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L197) 的 `adjustment_contrast=1.08`，加上 SSAO `intensity 1.15/1.35`、`power 1.35`，把黑缝压得更黑。
+- `hd2d_scene_helpers.gd#L197` 的 `adjustment_contrast=1.08`，加上 SSAO `intensity 1.15/1.35`、`power 1.35`，把黑缝压得更黑。
 
 **元凶⑥：ludus-harness 自己的规则把错误做法写成了"正确答案"**
-- [hd2d_godot_gate.py#L8-L9](file:///Users/lincoln/Develop/GitHub/ludus-harness/design_v2/verifiers/hd2d_godot_gate.py#L8-L9) 和 [L87-L95](file:///Users/lincoln/Develop/GitHub/ludus-harness/design_v2/verifiers/hd2d_godot_gate.py#L87-L95)：`HD2D_MAT_MISSING_NEAREST_FILTER` 是无条件的硬性 issue（不受 `--strict` 控制）。报错文案写的是"set `TEXTURE_FILTER_NEAREST` for crisp pixel art"，没有区分 2D 精灵和 3D 斜视地面。Agent 每轮读到这句，都不敢动 NEAREST。
+- [hd2d_godot_gate.py#L8-L9](verifiers/hd2d_godot_gate.py#L8-L9) 和 [L87-L95](verifiers/hd2d_godot_gate.py#L87-L95)：`HD2D_MAT_MISSING_NEAREST_FILTER` 是无条件的硬性 issue（不受 `--strict` 控制）。报错文案写的是"set `TEXTURE_FILTER_NEAREST` for crisp pixel art"，没有区分 2D 精灵和 3D 斜视地面。Agent 每轮读到这句，都不敢动 NEAREST。
 - 它把 `default_texture_filter=0` 当成"已满足 nearest"。但这个设置只作用于 2D Canvas，跟 3D 地面没有任何关系，规则本身就混淆了概念。
 - 讽刺的是，这条正则只检查子串，`TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC` 也能通过。所以改成正确做法不会让 gate 失败，真正误导人的是那句报错文案。
 - 整个 gate 没有任何一项检查 mipmap、各向异性、AA、纹素密度、贴图对比度、帧间闪烁或高光强度。
@@ -61,14 +61,14 @@
 
 **P0-1　3D 环境改过滤模式（精灵不动）**
 
-[hd2d_scene_helpers.gd L43 和 L122](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/scripts/core/hd2d_scene_helpers.gd#L122)：
+`godot_project/scripts/core/hd2d_scene_helpers.gd`（L43 和 L122）：
 ```gdscript
 mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 # 近处仍是像素硬边，远处走 mip+各向异性，不再闪；还嫌硬就改用 LINEAR_WITH_MIPMAPS_ANISOTROPIC
 ```
 `make_pixel_sprite3d`（L366）的 NEAREST 保留，精灵用 NEAREST 是对的。
 
-[project.godot `[rendering]`](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/project.godot#L88-L96)，新增：
+`godot_project/project.godot` `[rendering]`（L88-L96），新增：
 ```ini
 textures/default_filters/anisotropic_filtering_level=3
 ```
@@ -108,7 +108,7 @@ mat.uv1_scale = Vector3(rep.x, rep.y, 1)
 - 屋顶贴图同理：瓦行加宽到至少 4 纹素，提高明度；
 - 洞壁贴图提高分辨率或缩小平铺尺寸，避免 NEAREST 放大成方块。
 
-**P1-6　AA 兜底（[project.godot](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/project.godot#L91-L94)）**
+**P1-6　AA 兜底（`godot_project/project.godot#L91-L94`）**
 ```ini
 anti_aliasing/quality/use_taa=true          ; Forward+，最接近 UE4 的柔和效果
 anti_aliasing/quality/screen_space_aa=1     ; FXAA
@@ -122,7 +122,7 @@ L197 的 `adjustment_contrast` 改为 `1.0`；L204 和 L167 的 SSAO `intensity`
 
 **P0-H　修 Harness 规则（不修的话，下一轮 Agent 还会被它带偏）**
 
-[hd2d_godot_gate.py L87-L95](file:///Users/lincoln/Develop/GitHub/ludus-harness/design_v2/verifiers/hd2d_godot_gate.py#L87-L95) 拆成两条规则：
+[hd2d_godot_gate.py L87-L95](verifiers/hd2d_godot_gate.py#L87-L95) 拆成两条规则：
 ```python
 # HD2D-MAT-01a：精灵/UI 允许 NEAREST（Sprite3D / canvas）
 # HD2D-MAT-01b：3D 环境材质禁止无 mip 的 NEAREST

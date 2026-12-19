@@ -1,6 +1,6 @@
 class_name HD2DWeatherController
 extends Node3D
-## LUDUS-HARNESS v8.9 — Dynamic HD-2D Day/Night Cycle, Real-Time Planar Reflections & Weather Interaction System
+## LUDUS-HARNESS v8.15 — Dynamic HD-2D Day/Night Cycle, Real-Time Planar Reflections & Weather Interaction System
 ## (`HD2D-WEATHER-SYS-01` / `HD2D-WEATHER-PARTICLES-01` / `HD2D-WEATHER-INTERACTION-01` / `HD2D-DAYNIGHT-CYCLE-01`)
 ## Supports orthogonal 4 Times of Day (`dawn`, `day`, `dusk`, `night`) × 5 Weather Presets (`rain`, `wind`, `storm`, `snow`, `clear`):
 ##   1. Continuous & Interactive Day/Night Cycle (`set_time_of_day` / `cycle_time_of_day` / `[T]`):
@@ -392,7 +392,11 @@ func setup(
 	_camera_rig = camera_rig
 	_foliage_color_a = foliage_a
 	_foliage_color_b = foliage_b
-	_is_mobile = has_node("/root/GameState") and bool(get_node("/root/GameState").get("is_mobile_web"))
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		_is_mobile = bool(gs.get("is_mobile_web"))
+	else:
+		_is_mobile = OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
 
 	_build_planar_reflection_rig()
 	_build_particle_layers()
@@ -724,8 +728,10 @@ func trigger_lightning_strike(play_sound: bool = true) -> void:
 		tw.tween_property(_lightning_light, "light_energy", 0.0, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		if play_sound and has_node("/root/AudioManager") and get_node("/root/AudioManager").has_method("play_thunder_rumble"):
 			get_tree().create_timer(0.24).timeout.connect(func():
-				if is_inside_tree() and has_node("/root/AudioManager"):
-					get_node("/root/AudioManager").play_thunder_rumble()
+				if is_inside_tree():
+					var am := get_node_or_null("/root/AudioManager")
+					if am != null and am.has_method("play_thunder_rumble"):
+						am.play_thunder_rumble()
 			)
 
 

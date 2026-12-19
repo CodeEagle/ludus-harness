@@ -9,7 +9,7 @@
 Never rely on Forward+-only depth-texture X-ray shaders that silently fail on WebGL2 / mobile GPUs. Use a **2-pass `render_priority` transparent-queue architecture** (plus a `SHADOWS_ONLY` twin):
 
 1. **Opaque Pass (`ActorShadowCaster3D`)**: `ALPHA_CUT_DISCARD` + `SHADOW_CASTING_SETTING_SHADOWS_ONLY` so the character still casts crisp real-time directional shadows without writing camera depth ahead of Pass 1.
-2. **Pass 1 (`OccludedSilhouetteSprite3D`, `render_priority = 1`)**: Uses `design_v2/templates/hd2d_occluded_silhouette.gdshader` (`render_mode unshaded, depth_test_disabled, depth_draw_never, blend_mix`). Discards outside `a < 0.35`, samples 8 neighbors clamped strictly within the current `AtlasTexture` `uv_bounds`, and renders a glowing `2px` inner rim contour + subtle translucent fill.
+2. **Pass 1 (`OccludedSilhouetteSprite3D`, `render_priority = 1`)**: Uses `design_v2/runtime/godot/shaders/hd2d_occluded_silhouette.gdshader` (`render_mode unshaded, depth_test_disabled, depth_draw_never, blend_mix`). Discards outside `a < 0.35`, samples 8 neighbors clamped strictly within the current `AtlasTexture` `uv_bounds`, and renders a glowing `2px` inner rim contour + subtle translucent fill.
 3. **Pass 2 (`ActorSprite3D`, `render_priority = 2`, transparent queue `ALPHA_CUT_DISABLED`, normal depth test ENABLED)**:
    - Unoccluded pixels pass depth test and completely overwrite Pass 1 (`alpha = 1.0`) → zero unwanted glow halo in the open.
    - Occluded pixels behind roofs, market stalls, stone lanterns, trees, or pillars fail depth test in Pass 2 → Pass 1's luminous rim contour shines cleanly through the obstacle (including partial half-body occlusion!).

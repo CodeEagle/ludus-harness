@@ -66,10 +66,10 @@
 ### 5. 移轴虚化质感不对，移动端降级让焦点带也糊了
 - **桌面端**：虚化像"一层薄纱"，不像微缩模型摄影。现在 `max_r ≈ 7.4 × 1.12 ≈ 8.3 px`，只占 1080p 画高的 0.77%。参考的远景模糊半径大约是 **15–25 px**。
 - **移动横屏**：上方 40% 糊成一片，**连中间焦点带都是软的、有块状感**。看起来 3D 渲染缩放低于 0.75 再双线性放大，而 shader 里的 blur 半径是固定像素数，没有随分辨率缩放。
-- **Shader 里的具体问题**（[tilt_shift_dof.gdshader](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/shaders/tilt_shift_dof.gdshader)）：
+- **Shader 里的具体问题**（`godot_project/shaders/tilt_shift_dof.gdshader`）：
   1. **注释写的是 Vogel disk，实际是 3 圈 × 6 点的六边形采样。** 在 r=8 px 时相邻采样点相距约 6 px，必然出现环纹和重影。
   2. **`top_blur_px` / `bottom_blur_px` 是绝对像素值。** 同一套参数在 720p、1080p、1440p 下看起来完全不同。
-  3. **`edge_vignette` 只乘了 `curve`**，结果是上下两条水平暗带，不是径向暗角（[L95](file:///Users/lincoln/Develop/GitHub/painted-skin-chronicles/godot_project/shaders/tilt_shift_dof.gdshader#L95)）。
+  3. **`edge_vignette` 只乘了 `curve`**，结果是上下两条水平暗带，不是径向暗角（`tilt_shift_dof.gdshader#L95`）。
   4. **`bokeh_highlight_boost` 在 LDR 画面上加权**，会把已经过曝的灯笼进一步放大成白色光斑（见底部水面的光斑）。
 - **修改方案**：
 
@@ -165,9 +165,9 @@ float lod = clamp(log2(max(radius_px, 1.0) * 0.5), 0.0, 4.0);
 ## 三、Harness 为什么 80 分却"还差一口气"
 
 ### 1. 评分算法本身让灾难性失败也很便宜
-对 [hd2d_visual_parity_loop.py](file:///Users/lincoln/Develop/GitHub/ludus-harness/design_v2/verifiers/hd2d_visual_parity_loop.py) 的分数做了倒推：
+对 [hd2d_visual_parity_loop.py](verifiers/hd2d_visual_parity_loop.py) 的分数做了倒推：
 
-- **单项封顶（[L111](file:///Users/lincoln/Develop/GitHub/ludus-harness/design_v2/verifiers/hd2d_visual_parity_loop.py#L111) `min(weight, …)`）**：Overworld 的 DoF 是 4.51 vs 12，差了 7.5，算出来的罚分远超上限，但最多只扣 **10 分**。天空亮度差 0.10 只扣约 5 分。**DoF 整项完全失败 + 天空缺失 + 其余小项，桌面端依然拿到 80.9。**
+- **单项封顶（[L111](verifiers/hd2d_visual_parity_loop.py#L111) `min(weight, …)`）**：Overworld 的 DoF 是 4.51 vs 12，差了 7.5，算出来的罚分远超上限，但最多只扣 **10 分**。天空亮度差 0.10 只扣约 5 分。**DoF 整项完全失败 + 天空缺失 + 其余小项，桌面端依然拿到 80.9。**
 - **Battle 的 79.2 分**：
   - 曝光差 0.07，只扣约 3.9。
   - `DARK_CRUSH_GAP` 只罚"比参考更黑"（`max(0, delta)`），现状 crush 3% vs 参考 16%，**一分不扣**。

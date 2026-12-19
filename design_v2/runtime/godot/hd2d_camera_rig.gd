@@ -75,8 +75,11 @@ func configure_mode(mode: String, pitch_deg: float, fov_deg: float, dist: float,
 
 	var is_mob := false
 	var is_web := OS.has_feature("web")
-	if has_node("/root/GameState"):
-		is_mob = bool(get_node("/root/GameState").is_mobile_web)
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		is_mob = bool(gs.get("is_mobile_web"))
+	else:
+		is_mob = OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
 	tilt_shift.set_lens_mode(mode, is_mob, is_web)
 	_update_viewport_framing()
 
