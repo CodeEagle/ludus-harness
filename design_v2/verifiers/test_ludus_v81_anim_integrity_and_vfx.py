@@ -2755,6 +2755,36 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertTrue(good["has_shadow_puppet_theatre_and_opera_repertoire"])
             self.assertFalse(any("HD2D_PUPPET_OR_OPERA_MISSING" in w for w in good["warnings"]))
 
+    def test_v837_mobile_safe_web_pck_budget(self) -> None:
+        """Verifies v8.37 Rule 73: HD2D-WEB-PCK-BUDGET-01 (mobile-safe WebGL2 PCK budget & orphaned .fontdata hygiene)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            root = tmp_dir / "v837_check"
+            gp = _build_minimal_godot_project(root)
+            web_dir = root / "dist" / "web"
+            web_dir.mkdir(parents=True, exist_ok=True)
+            pck_path = web_dir / "index.pck"
+            with open(pck_path, "wb") as fh:
+                fh.truncate(231_000_000)
+            imp_dir = gp / ".godot" / "imported"
+            imp_dir.mkdir(parents=True, exist_ok=True)
+            orphan_fd = imp_dir / "ui_font.ttc-deadbeef.fontdata"
+            orphan_fd.write_bytes(b"ORPHAN_FONT")
+
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["has_mobile_safe_web_pck_budget"])
+            self.assertTrue(any("HD2D_WEB_PCK_OVERSIZED" in i for i in bad["issues"]))
+            self.assertTrue(any("HD2D_ORPHANED_FONTDATA_CACHE" in i for i in bad["issues"]))
+
+            with open(pck_path, "wb") as fh:
+                fh.truncate(120_000_000)
+            orphan_fd.unlink()
+
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertTrue(good["has_mobile_safe_web_pck_budget"])
+            self.assertFalse(any("HD2D_WEB_PCK_OVERSIZED" in i for i in good["issues"]))
+            self.assertFalse(any("HD2D_ORPHANED_FONTDATA_CACHE" in i for i in good["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()

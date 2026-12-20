@@ -74,7 +74,28 @@ DPR_CAP_SCRIPT = """<script id="ludus-dpr-cap">
 
 MOBILE_TOUCH_CSS = """<style id="ludus-mobile-touch">
 html, body, #canvas { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#ludus-load-label { position: absolute; left: 0; right: 0; bottom: calc(10% + 26px); text-align: center; color: #e8dec8; font: 600 14px/1.4 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif; letter-spacing: 0.04em; text-shadow: 0 1px 4px rgba(0,0,0,0.85); pointer-events: none; }
+#ludus-retry-btn { display: none; margin-top: 14px; padding: 10px 22px; border-radius: 6px; border: 1px solid #d4af37; background: #1e2942; color: #f6ead4; font: 600 15px/1.2 -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; cursor: pointer; z-index: 2; }
 </style>"""
+
+BOOT_GUARD_SCRIPT = """<script id="ludus-boot-guard">
+(function () {
+  var KEY = 'ludus_boot_attempts_v1';
+  var now = Date.now();
+  var hist = [];
+  try {
+    hist = JSON.parse(sessionStorage.getItem(KEY) || '[]').filter(function (t) { return (now - t) < 45000; });
+  } catch (_e) { hist = []; }
+  window.__ludusClearBootGuard = function () {
+    try { sessionStorage.removeItem(KEY); } catch (_e) {}
+  };
+  window.__ludusRecordBootAttempt = function () {
+    hist.push(Date.now());
+    try { sessionStorage.setItem(KEY, JSON.stringify(hist)); } catch (_e) {}
+  };
+  window.__ludusShouldHaltLoop = hist.length >= 2;
+})();
+</script>"""
 
 
 def fix_env_texture_imports(godot_dir: Path) -> Dict[str, int]:
@@ -86,7 +107,7 @@ def fix_env_texture_imports(godot_dir: Path) -> Dict[str, int]:
         if not d.is_dir():
             continue
         for imp in sorted(d.rglob("*.png.import")):
-            if any(part in ("sprites", "portraits", "ui") for part in imp.parts):
+            if any(part in ("sprites", "portraits", "ui", "cg", "icons", "backgrounds") for part in imp.parts):
                 continue
             checked += 1
             txt = imp.read_text(encoding="utf-8", errors="ignore")
@@ -131,8 +152,76 @@ def patch_web_html(html_path: Path) -> bool:
         )
     if 'id="ludus-dpr-cap"' not in txt:
         txt = re.sub(r"(<head[^>]*>)", r"\1\n" + DPR_CAP_SCRIPT, txt, count=1, flags=re.IGNORECASE)
+    if 'id="ludus-boot-guard"' not in txt:
+        txt = re.sub(r"(<head[^>]*>)", r"\1\n" + BOOT_GUARD_SCRIPT, txt, count=1, flags=re.IGNORECASE)
     if 'id="ludus-mobile-touch"' not in txt:
         txt = re.sub(r"(</head>)", MOBILE_TOUCH_CSS + r"\n\1", txt, count=1, flags=re.IGNORECASE)
+    if 'id="ludus-load-label"' not in txt:
+        txt = txt.replace(
+            '<progress id="status-progress"></progress>',
+            '<div id="ludus-load-label">正在准备引擎资源...</div>\n\t\t\t<progress id="status-progress"></progress>\n\t\t\t<button id="ludus-retry-btn" type="button">点击重新载入</button>',
+            1,
+        )
+    if "ludus-progress-hook" not in txt and "engine.startGame({" in txt:
+        txt = txt.replace(
+            "setStatusMode('progress');\n\t\tengine.startGame({",
+            """// ludus-progress-hook
+		const loadLabel = document.getElementById('ludus-load-label');
+		const retryBtn = document.getElementById('ludus-retry-btn');
+		if (window.__ludusShouldHaltLoop) {
+			if (loadLabel) { loadLabel.style.display = 'none'; }
+			displayFailureNotice('检测到浏览器因内存限制连续中断载入，已暂停自动重试循环。\\n请关闭其他占用内存的标签页后点击下方按钮重试。');
+			if (retryBtn) {
+				retryBtn.style.display = 'inline-block';
+				retryBtn.onclick = function () {
+					if (window.__ludusClearBootGuard) { window.__ludusClearBootGuard(); }
+					window.location.reload();
+				};
+			}
+			return;
+		}
+		if (window.__ludusRecordBootAttempt) { window.__ludusRecordBootAttempt(); }
+		let _ludusSawBytes = false;
+		setStatusMode('progress');
+		engine.startGame({""",
+            1,
+        )
+        txt = txt.replace(
+            """			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');""",
+            """			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					_ludusSawBytes = true;
+					const clamped = Math.min(current, total);
+					statusProgress.value = clamped;
+					statusProgress.max = total;
+					if (loadLabel) {
+						const pct = Math.min(100, Math.floor((clamped / total) * 100));
+						const curMb = (clamped / 1048576).toFixed(1);
+						const totMb = (total / 1048576).toFixed(1);
+						loadLabel.textContent = pct >= 99
+							? ('正在挂载引擎与场景 (' + totMb + ' MB)...')
+							: ('正在载入资源 ' + curMb + ' / ' + totMb + ' MB (' + pct + '%)');
+					}
+				} else if (!_ludusSawBytes) {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			if (window.__ludusClearBootGuard) { window.__ludusClearBootGuard(); }
+			setStatusMode('hidden');""",
+            1,
+        )
     if txt != orig:
         html_path.write_text(txt, encoding="utf-8")
         return True

@@ -50,7 +50,7 @@ def run_materials_and_pbr_rules(ctx: HD2DAuditContext) -> None:
         env_tex_dir = ctx.godot_dir.joinpath(*env_dir_rel)
         if env_tex_dir.is_dir():
             for imp in sorted(env_tex_dir.rglob("*.png.import")):
-                if any(part in ("sprites", "portraits", "ui") for part in imp.parts):
+                if any(part in ("sprites", "portraits", "ui", "cg", "icons", "backgrounds") for part in imp.parts):
                     continue
                 imp_txt = imp.read_text(encoding="utf-8", errors="ignore")
                 if re.search(r"mipmaps/generate\s*=\s*false", imp_txt):

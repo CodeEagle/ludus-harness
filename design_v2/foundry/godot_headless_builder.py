@@ -20,6 +20,7 @@ and standalone WebGL2 `dist/web/` bundles using pure Python + Godot Runtime (`--
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -29,17 +30,21 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from PIL import Image
 
 # Godot 4 GST2 CompressedTexture2D format bits & Image::Format enums
 FORMAT_BIT_HAS_MIPMAPS = 1 << 23
 DATA_FORMAT_PNG = 1
+DATA_FORMAT_WEBP = 2
 IMG_FORMAT_RGB8 = 4
 IMG_FORMAT_RGBA8 = 5
+BUILDER_FORMAT_MARKER = ".ludus_builder_v837_webp_audio"
+AUDIO_OGG_THRESHOLD_BYTES = 140_000
 
 RUNTIME_IMPORT_GDSCRIPT = r'''extends SceneTree
 
@@ -107,7 +112,37 @@ func _init() -> void:
 			quit(4)
 			return
 
-	print("LUDUS_RUNTIME_IMPORT_OK glbs=%d fonts=%d" % [glb_list.size(), font_list.size()])
+	var ogg_list: Array = data.get("audio_ogg", [])
+	for oitem in ogg_list:
+		var abs_o: String = String(oitem["abs_in"])
+		var res_o: String = String(oitem["res_out"])
+		var ogg := AudioStreamOggVorbis.load_from_file(abs_o)
+		if ogg == null:
+			push_error("LUDUS_IMPORT OggVorbis failed: %s" % abs_o)
+			quit(5)
+			return
+		var oserr := ResourceSaver.save(ogg, res_o, ResourceSaver.FLAG_COMPRESS)
+		if oserr != OK:
+			push_error("LUDUS_IMPORT save oggvorbisstr failed (%d): %s" % [oserr, res_o])
+			quit(5)
+			return
+
+	var wav_list: Array = data.get("audio_wav", [])
+	for witem in wav_list:
+		var abs_w: String = String(witem["abs_in"])
+		var res_w: String = String(witem["res_out"])
+		var wav := AudioStreamWAV.load_from_file(abs_w)
+		if wav == null:
+			push_error("LUDUS_IMPORT AudioStreamWAV failed: %s" % abs_w)
+			quit(6)
+			return
+		var wserr := ResourceSaver.save(wav, res_w, ResourceSaver.FLAG_COMPRESS)
+		if wserr != OK:
+			push_error("LUDUS_IMPORT save sample failed (%d): %s" % [wserr, res_w])
+			quit(6)
+			return
+
+	print("LUDUS_RUNTIME_IMPORT_OK glbs=%d fonts=%d ogg=%d wav=%d" % [glb_list.size(), font_list.size(), ogg_list.size(), wav_list.size()])
 	quit(0)
 
 
@@ -147,13 +182,32 @@ def _res_md5(rel_posix: str) -> str:
 
 def _is_env_3d_png(rel_posix: str) -> bool:
     parts = Path(rel_posix).parts
-    if any(p in ("sprites", "portraits", "ui") for p in parts):
+    if any(p in ("sprites", "portraits", "ui", "cg", "icons", "backgrounds") for p in parts):
         return False
     return len(parts) >= 2 and parts[0] == "assets" and parts[1] in ("textures", "models")
 
 
-def compile_png_to_ctex(src_png: Path, out_ctex: Path, generate_mipmaps: bool) -> Tuple[int, int, int]:
-    """Writes a Godot 4.x `GST2` v1 CompressedTexture2D (DATA_FORMAT_PNG) with optional full mip chain."""
+def _is_painted_illustration_png(rel_posix: str, filename: str) -> bool:
+    """True for painted illustrations (lossy high-quality WebP); False for pixel art/PBR (bit-exact lossless WebP)."""
+    lower_rel = rel_posix.lower()
+    lower_name = filename.lower()
+    if "/cg/" in lower_rel or "/ui/" in lower_rel or "/backgrounds/" in lower_rel:
+        return True
+    if "/portraits/" in lower_rel and lower_name.startswith("bust_"):
+        return True
+    if lower_name.startswith("bg_horizon_"):
+        return True
+    return False
+
+
+def compile_png_to_ctex(
+    src_png: Path,
+    out_ctex: Path,
+    generate_mipmaps: bool,
+    lossy_webp: bool = False,
+    webp_quality: int = 82,
+) -> Tuple[int, int, int]:
+    """Writes a Godot 4.x `GST2` v1 CompressedTexture2D (`DATA_FORMAT_WEBP`, raw RIFF/WEBP bytes)."""
     im = Image.open(src_png)
     has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
     im = im.convert("RGBA" if has_alpha else "RGB")
@@ -185,7 +239,7 @@ def compile_png_to_ctex(src_png: Path, out_ctex: Path, generate_mipmaps: bool) -
             df,         # flags
             0xFFFFFFFF, # mipmap_limit
             0, 0, 0,    # reserved[3]
-            DATA_FORMAT_PNG,
+            DATA_FORMAT_WEBP,
             w,          # mip0 width (uint16)
             h,          # mip0 height (uint16)
             mip_count,
@@ -194,8 +248,12 @@ def compile_png_to_ctex(src_png: Path, out_ctex: Path, generate_mipmaps: bool) -
     )
     for lvl in levels:
         bio = io.BytesIO()
-        lvl.save(bio, format="PNG", optimize=False)
-        payload = b"PNG " + bio.getvalue()
+        if lossy_webp:
+            lvl.save(bio, format="WEBP", quality=webp_quality, method=4)
+        else:
+            lvl.save(bio, format="WEBP", lossless=True, exact=True, method=4)
+        # Godot 4 DATA_FORMAT_WEBP expects raw RIFF....WEBP bytes directly (no 4-byte prefix).
+        payload = bio.getvalue()
         buf.extend(struct.pack("<I", len(payload)))
         buf.extend(payload)
 
@@ -263,30 +321,36 @@ def resolve_godot_bin(explicit: Optional[str] = None) -> str:
 
 
 def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str, int]:
-    """Generates `.godot/global_script_class_cache.cfg`, `.ctex`, `.scn`, `.res`, and `.import` files."""
+    """Generates `.godot/global_script_class_cache.cfg`, WebP `.ctex`, `.scn`, `.res`, `.oggvorbisstr`/`.sample`, and `.import` files."""
     resolved_godot_bin = resolve_godot_bin(godot_bin)
     godot_dir = godot_dir.resolve()
     imported_dir = godot_dir / ".godot" / "imported"
     imported_dir.mkdir(parents=True, exist_ok=True)
+    marker_path = imported_dir / BUILDER_FORMAT_MARKER
+    force_ctex_rebuild = not marker_path.is_file()
 
     class_count = generate_global_script_class_cache(godot_dir)
+    active_imported: Set[str] = {BUILDER_FORMAT_MARKER}
 
-    png_count = 0
+    png_jobs: List[Tuple[Path, Path, bool, bool, str, str, int, int, str]] = []
     for png in sorted(godot_dir.rglob("*.png")):
         if ".godot" in png.parts or "raw" in png.parts:
             continue
         rel = png.relative_to(godot_dir).as_posix()
         h = _res_md5(rel)
         is_3d = _is_env_3d_png(rel)
-        is_hd_portrait = False
-        if "portraits/" in rel:
-            with Image.open(png) as pim:
-                pw, ph = pim.size
-            is_hd_portrait = max(pw, ph) >= 192
-        want_mips = is_3d or is_hd_portrait
+        is_portrait_hd = False
+        if "portraits" in png.parts:
+            try:
+                with Image.open(png) as _pim:
+                    is_portrait_hd = max(_pim.size) >= 192
+            except Exception:
+                is_portrait_hd = False
+        want_mips = is_3d or is_portrait_hd
+        lossy = _is_painted_illustration_png(rel, png.name)
         ctex_name = f"{png.name}-{h}.ctex"
         ctex_path = imported_dir / ctex_name
-        compile_png_to_ctex(png, ctex_path, generate_mipmaps=want_mips)
+        active_imported.add(ctex_name)
 
         norm_mode = 1 if (is_3d and png.name.endswith("_normal.png")) else 0
         rough_mode = 2 if (is_3d and png.name.endswith("_roughness.png")) else 0
@@ -296,6 +360,18 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str
             if norm_peer.exists():
                 rough_src = f"res://{norm_peer.relative_to(godot_dir).as_posix()}"
 
+        png_jobs.append((png, ctex_path, want_mips, lossy, rel, ctex_name, norm_mode, rough_mode, rough_src))
+
+    def _run_png_job(job: Tuple[Path, Path, bool, bool, str, str, int, int, str]) -> None:
+        png, ctex_path, want_mips, lossy, rel, ctex_name, norm_mode, rough_mode, rough_src = job
+        need_build = (
+            force_ctex_rebuild
+            or not ctex_path.is_file()
+            or ctex_path.stat().st_size == 0
+            or ctex_path.stat().st_mtime_ns < png.stat().st_mtime_ns
+        )
+        if need_build:
+            compile_png_to_ctex(png, ctex_path, generate_mipmaps=want_mips, lossy_webp=lossy, webp_quality=82)
         imp_txt = (
             "[remap]\n\n"
             'importer="texture"\n'
@@ -306,25 +382,37 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str
             f'source_file="res://{rel}"\n'
             f'dest_files=["res://.godot/imported/{ctex_name}"]\n\n'
             "[params]\n\n"
-            "compress/mode=0\n"
+            f"compress/mode={1 if lossy else 0}\n"
             f"compress/normal_map={norm_mode}\n"
             f"mipmaps/generate={'true' if want_mips else 'false'}\n"
             f"roughness/mode={rough_mode}\n"
             f'roughness/src_normal="{rough_src}"\n'
         )
-        png.with_name(png.name + ".import").write_text(imp_txt, encoding="utf-8")
-        png_count += 1
+        imp_path = png.with_name(png.name + ".import")
+        if not imp_path.is_file() or imp_path.read_text(encoding="utf-8", errors="ignore") != imp_txt:
+            imp_path.write_text(imp_txt, encoding="utf-8")
 
-    glbs = []
+    with ThreadPoolExecutor(max_workers=min(8, max(1, os.cpu_count() or 4))) as pool:
+        list(pool.map(_run_png_job, png_jobs))
+    png_count = len(png_jobs)
+
+    glbs: List[Dict[str, str]] = []
+    glbs_to_build: List[Dict[str, str]] = []
     for glb in sorted(godot_dir.rglob("*.glb")):
         if ".godot" in glb.parts:
             continue
         rel = glb.relative_to(godot_dir).as_posix()
         h = _res_md5(rel)
         scn_name = f"{glb.name}-{h}.scn"
-        glbs.append({"rel": rel, "abs_in": str(glb), "res_out": f"res://.godot/imported/{scn_name}", "scn_name": scn_name})
+        scn_path = imported_dir / scn_name
+        active_imported.add(scn_name)
+        item = {"rel": rel, "abs_in": str(glb), "res_out": f"res://.godot/imported/{scn_name}", "scn_name": scn_name}
+        glbs.append(item)
+        if not scn_path.is_file() or scn_path.stat().st_size == 0 or scn_path.stat().st_mtime_ns < glb.stat().st_mtime_ns:
+            glbs_to_build.append(item)
 
-    fonts = []
+    fonts: List[Dict[str, str]] = []
+    fonts_to_build: List[Dict[str, str]] = []
     for ext in ("*.ttf", "*.ttc", "*.otf"):
         for fnt in sorted(godot_dir.rglob(ext)):
             if ".godot" in fnt.parts:
@@ -332,60 +420,171 @@ def build_headless_imports(godot_dir: Path, godot_bin: str = "auto") -> Dict[str
             rel = fnt.relative_to(godot_dir).as_posix()
             h = _res_md5(rel)
             res_name = f"{fnt.name}-{h}.res"
-            fonts.append({"rel": rel, "abs_in": str(fnt), "res_out": f"res://.godot/imported/{res_name}", "res_name": res_name})
+            res_path = imported_dir / res_name
+            active_imported.add(res_name)
+            fitem = {"rel": rel, "abs_in": str(fnt), "res_out": f"res://.godot/imported/{res_name}", "res_name": res_name}
+            fonts.append(fitem)
+            if not res_path.is_file() or res_path.stat().st_size == 0 or res_path.stat().st_mtime_ns < fnt.stat().st_mtime_ns:
+                fonts_to_build.append(fitem)
 
-    if glbs or fonts:
-        script_path = godot_dir / ".godot" / "_ludus_headless_import.gd"
-        manifest_path = godot_dir / ".godot" / "_ludus_headless_manifest.json"
-        script_path.write_text(RUNTIME_IMPORT_GDSCRIPT, encoding="utf-8")
-        manifest_path.write_text(json.dumps({"glbs": glbs, "fonts": fonts}, indent=2), encoding="utf-8")
-        try:
-            proc = subprocess.run(
-                [resolved_godot_bin, "--headless", "--path", str(godot_dir), "--script", str(script_path), "--", str(manifest_path)],
-                capture_output=True,
-                text=True,
-                timeout=60,
+    ffmpeg_bin = shutil.which("ffmpeg")
+    audio_items: List[Dict[str, str]] = []
+    audio_ogg_to_build: List[Dict[str, str]] = []
+    audio_wav_to_build: List[Dict[str, str]] = []
+    tmp_ogg_dir = Path(tempfile.mkdtemp(prefix="ludus_ogg_"))
+    try:
+        ogg_transcode_jobs: List[Tuple[Path, Path, Dict[str, str]]] = []
+        for wav in sorted(godot_dir.rglob("*.wav")):
+            if ".godot" in wav.parts or "raw" in wav.parts:
+                continue
+            rel = wav.relative_to(godot_dir).as_posix()
+            h = _res_md5(rel)
+            use_ogg = bool(ffmpeg_bin) and wav.stat().st_size >= AUDIO_OGG_THRESHOLD_BYTES
+            if use_ogg:
+                dest_name = f"{wav.name}-{h}.oggvorbisstr"
+                dest_path = imported_dir / dest_name
+                active_imported.add(dest_name)
+                aitem = {
+                    "rel": rel,
+                    "dest_name": dest_name,
+                    "importer": "oggvorbisstr",
+                    "type": "AudioStreamOggVorbis",
+                }
+                audio_items.append(aitem)
+                if not dest_path.is_file() or dest_path.stat().st_size == 0 or dest_path.stat().st_mtime_ns < wav.stat().st_mtime_ns:
+                    tmp_ogg = tmp_ogg_dir / f"{h}.ogg"
+                    ogg_transcode_jobs.append(
+                        (wav, tmp_ogg, {"abs_in": str(tmp_ogg), "res_out": f"res://.godot/imported/{dest_name}"})
+                    )
+            else:
+                dest_name = f"{wav.name}-{h}.sample"
+                dest_path = imported_dir / dest_name
+                active_imported.add(dest_name)
+                aitem = {
+                    "rel": rel,
+                    "dest_name": dest_name,
+                    "importer": "wav",
+                    "type": "AudioStreamWAV",
+                }
+                audio_items.append(aitem)
+                if not dest_path.is_file() or dest_path.stat().st_size == 0 or dest_path.stat().st_mtime_ns < wav.stat().st_mtime_ns:
+                    audio_wav_to_build.append({"abs_in": str(wav), "res_out": f"res://.godot/imported/{dest_name}"})
+
+        if ogg_transcode_jobs and ffmpeg_bin:
+            def _transcode_ogg(job: Tuple[Path, Path, Dict[str, str]]) -> Dict[str, str]:
+                src_wav, out_ogg, entry = job
+                proc = subprocess.run(
+                    [ffmpeg_bin, "-y", "-i", str(src_wav), "-ac", "2", "-strict", "-2", "-c:a", "vorbis", "-b:a", "64k", str(out_ogg)],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if proc.returncode != 0 or not out_ogg.is_file():
+                    raise RuntimeError(f"ffmpeg vorbis failed for {src_wav}: {proc.stderr[-300:]}")
+                return entry
+
+            with ThreadPoolExecutor(max_workers=min(8, max(1, os.cpu_count() or 4))) as pool:
+                audio_ogg_to_build = list(pool.map(_transcode_ogg, ogg_transcode_jobs))
+
+        if glbs_to_build or fonts_to_build or audio_ogg_to_build or audio_wav_to_build:
+            script_path = godot_dir / ".godot" / "_ludus_headless_import.gd"
+            manifest_path = godot_dir / ".godot" / "_ludus_headless_manifest.json"
+            script_path.write_text(RUNTIME_IMPORT_GDSCRIPT, encoding="utf-8")
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "glbs": glbs_to_build,
+                        "fonts": fonts_to_build,
+                        "audio_ogg": audio_ogg_to_build,
+                        "audio_wav": audio_wav_to_build,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
             )
-            if proc.returncode != 0:
-                raise RuntimeError(f"Runtime import failed (rc={proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
-        finally:
-            script_path.unlink(missing_ok=True)
-            manifest_path.unlink(missing_ok=True)
+            try:
+                proc = subprocess.run(
+                    [resolved_godot_bin, "--headless", "--path", str(godot_dir), "--script", str(script_path), "--", str(manifest_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+                if proc.returncode != 0:
+                    raise RuntimeError(f"Runtime import failed (rc={proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
+            finally:
+                script_path.unlink(missing_ok=True)
+                manifest_path.unlink(missing_ok=True)
+    finally:
+        shutil.rmtree(tmp_ogg_dir, ignore_errors=True)
 
-        for item in glbs:
-            rel = item["rel"]
-            scn_name = item["scn_name"]
-            imp_txt = (
-                "[remap]\n\n"
-                'importer="scene"\n'
-                "importer_version=1\n"
-                'type="PackedScene"\n'
-                f'path="res://.godot/imported/{scn_name}"\n\n'
-                "[deps]\n\n"
-                f'source_file="res://{rel}"\n'
-                f'dest_files=["res://.godot/imported/{scn_name}"]\n\n'
-                "[params]\n\n"
-                "nodes/use_name_suffixes=true\n"
-            )
-            (godot_dir / (rel + ".import")).write_text(imp_txt, encoding="utf-8")
+    for item in glbs:
+        rel = item["rel"]
+        scn_name = item["scn_name"]
+        imp_txt = (
+            "[remap]\n\n"
+            'importer="scene"\n'
+            "importer_version=1\n"
+            'type="PackedScene"\n'
+            f'path="res://.godot/imported/{scn_name}"\n\n'
+            "[deps]\n\n"
+            f'source_file="res://{rel}"\n'
+            f'dest_files=["res://.godot/imported/{scn_name}"]\n\n'
+            "[params]\n\n"
+            "nodes/use_name_suffixes=true\n"
+        )
+        imp_p = godot_dir / (rel + ".import")
+        if not imp_p.is_file() or imp_p.read_text(encoding="utf-8", errors="ignore") != imp_txt:
+            imp_p.write_text(imp_txt, encoding="utf-8")
 
-        for fitem in fonts:
-            rel = fitem["rel"]
-            res_name = fitem["res_name"]
-            imp_txt = (
-                "[remap]\n\n"
-                'importer="font_data_dynamic"\n'
-                'type="FontFile"\n'
-                f'path="res://.godot/imported/{res_name}"\n\n'
-                "[deps]\n\n"
-                f'source_file="res://{rel}"\n'
-                f'dest_files=["res://.godot/imported/{res_name}"]\n\n'
-                "[params]\n\n"
-                "compress=true\n"
-            )
-            (godot_dir / (rel + ".import")).write_text(imp_txt, encoding="utf-8")
+    for fitem in fonts:
+        rel = fitem["rel"]
+        res_name = fitem["res_name"]
+        imp_txt = (
+            "[remap]\n\n"
+            'importer="font_data_dynamic"\n'
+            'type="FontFile"\n'
+            f'path="res://.godot/imported/{res_name}"\n\n'
+            "[deps]\n\n"
+            f'source_file="res://{rel}"\n'
+            f'dest_files=["res://.godot/imported/{res_name}"]\n\n'
+            "[params]\n\n"
+            "compress=true\n"
+        )
+        imp_p = godot_dir / (rel + ".import")
+        if not imp_p.is_file() or imp_p.read_text(encoding="utf-8", errors="ignore") != imp_txt:
+            imp_p.write_text(imp_txt, encoding="utf-8")
 
-    return {"classes": class_count, "pngs": png_count, "glbs": len(glbs), "fonts": len(fonts)}
+    for aitem in audio_items:
+        rel = aitem["rel"]
+        dest_name = aitem["dest_name"]
+        imp_txt = (
+            "[remap]\n\n"
+            f'importer="{aitem["importer"]}"\n'
+            f'type="{aitem["type"]}"\n'
+            f'path="res://.godot/imported/{dest_name}"\n\n'
+            "[deps]\n\n"
+            f'source_file="res://{rel}"\n'
+            f'dest_files=["res://.godot/imported/{dest_name}"]\n'
+        )
+        imp_p = godot_dir / (rel + ".import")
+        if not imp_p.is_file() or imp_p.read_text(encoding="utf-8", errors="ignore") != imp_txt:
+            imp_p.write_text(imp_txt, encoding="utf-8")
+
+    pruned_orphans = 0
+    for existing in list(imported_dir.iterdir()):
+        if existing.is_file() and existing.name not in active_imported:
+            existing.unlink(missing_ok=True)
+            pruned_orphans += 1
+    marker_path.write_text("v837_webp_audio_ok\n", encoding="utf-8")
+
+    return {
+        "classes": class_count,
+        "pngs": png_count,
+        "glbs": len(glbs),
+        "fonts": len(fonts),
+        "audio": len(audio_items),
+        "pruned_orphans": pruned_orphans,
+    }
 
 
 def _align(val: int, boundary: int = 16) -> int:
@@ -448,20 +647,32 @@ def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, i
     if gcache.is_file():
         files[".godot/global_script_class_cache.cfg"] = gcache.read_bytes()
 
-    imported_dir = godot_dir / ".godot" / "imported"
-    if imported_dir.is_dir():
-        for p in sorted(imported_dir.rglob("*")):
-            if p.is_file():
-                files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
-
-    include_exts = {".gd", ".gdshader", ".tscn", ".tres", ".import", ".json", ".cfg", ".wav", ".ogg"}
+    referenced_imported: Set[str] = set()
+    imp_path_re = re.compile(r'res://(\.godot/imported/[^"\'\s\]]+)')
+    include_exts = {".gd", ".gdshader", ".tscn", ".tres", ".import", ".json", ".cfg"}
     for p in sorted(godot_dir.rglob("*")):
         if not p.is_file() or ".godot" in p.parts or "raw" in p.parts:
             continue
         if p.name == "export_presets.cfg":
             continue
-        if p.suffix.lower() in include_exts:
+        suf = p.suffix.lower()
+        if suf == ".import":
+            raw_imp = p.read_bytes()
+            files[p.relative_to(godot_dir).as_posix()] = raw_imp
+            for m in imp_path_re.finditer(raw_imp.decode("utf-8", errors="ignore")):
+                referenced_imported.add(m.group(1))
+        elif suf in include_exts:
             files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
+        elif suf in (".wav", ".ogg"):
+            if not (p.parent / (p.name + ".import")).is_file():
+                files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
+
+    imported_dir = godot_dir / ".godot" / "imported"
+    if imported_dir.is_dir():
+        for rel_imp in sorted(referenced_imported):
+            imp_file = godot_dir / rel_imp
+            if imp_file.is_file():
+                files[rel_imp] = imp_file.read_bytes()
 
     out = bytearray(112)
     entries: List[Tuple[str, int, int, bytes]] = []
@@ -525,7 +736,15 @@ def export_web_build(
             if name == "godot.html":
                 html_raw = data.decode("utf-8")
             elif name == "godot.js":
-                (dist_web / "index.js").write_bytes(data)
+                js_txt = data.decode("utf-8", errors="ignore")
+                # Release each preloaded ArrayBuffer immediately after copyToFS so peak RAM doesn't double during boot.
+                js_txt = re.sub(
+                    r"for\s*\(\s*const\s+file\s+of\s+preloader\.preloadedFiles\s*\)\s*\{\s*me\.rtenv\['copyToFS'\]\(file\.path,\s*file\.buffer\);\s*\}",
+                    "for (const file of preloader.preloadedFiles) { const _ludusBuf = file.buffer; file.buffer = null; me.rtenv['copyToFS'](file.path, _ludusBuf); }",
+                    js_txt,
+                    count=1,
+                )
+                (dist_web / "index.js").write_bytes(js_txt.encode("utf-8"))
             elif name == "godot.wasm":
                 (dist_web / "index.wasm").write_bytes(data)
                 wasm_size = len(data)
@@ -541,7 +760,7 @@ def export_web_build(
         "args": [],
         "canvasResizePolicy": 2,
         "emscriptenPoolSize": 8,
-        "ensureCrossOriginIsolationHeaders": True,
+        "ensureCrossOriginIsolationHeaders": False,
         "executable": "index",
         "experimentalVK": False,
         "fileSizes": {"index.pck": pck_size, "index.wasm": wasm_size},

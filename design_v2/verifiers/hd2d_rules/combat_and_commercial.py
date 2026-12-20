@@ -1117,6 +1117,46 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "`icon_puppet_*`/`icon_opera_*`/`icon_crest_*` >= 4) (HD2D-SHADOW-PUPPET-OPERA-01)."
         )
 
+    # 73. HD2D-WEB-PCK-BUDGET-01: Mobile-Safe WebGL2 PCK Budget & Import Hygiene
+    web_pck_path = ctx.project_root / "dist" / "web" / "index.pck"
+    imported_dir = ctx.godot_dir / ".godot" / "imported"
+    orphaned_fontdata: List[str] = []
+    if imported_dir.is_dir():
+        fontdata_files = sorted(imported_dir.glob("*.fontdata"))
+        if fontdata_files:
+            referenced_import_paths = set()
+            for imp_file in ctx.godot_dir.rglob("*.import"):
+                if ".godot" in imp_file.parts:
+                    continue
+                try:
+                    imp_txt = imp_file.read_text(encoding="utf-8", errors="ignore")
+                    for m_ref in re.findall(r'res://\.godot/imported/([^\s"\']+)', imp_txt):
+                        referenced_import_paths.add(m_ref)
+                except OSError:
+                    continue
+            for fd in fontdata_files:
+                if fd.name not in referenced_import_paths:
+                    orphaned_fontdata.append(fd.name)
+    has_mobile_safe_web_pck_budget = True
+    web_pck_budget_bytes = 230_686_720  # 220 MiB mobile WebKit Jetsam ceiling
+    if web_pck_path.is_file():
+        pck_size = web_pck_path.stat().st_size
+        if pck_size > web_pck_budget_bytes:
+            has_mobile_safe_web_pck_budget = False
+            pck_mb = pck_size / (1024 * 1024)
+            (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+                f"HD2D_WEB_PCK_OVERSIZED: dist/web/index.pck is {pck_mb:.1f} MiB (> 220.0 MiB mobile-safe budget); "
+                "enable WebP GST2 texture packing + Ogg Vorbis audio transcoding in `godot_headless_builder.py` "
+                "to prevent Mobile WebKit Jetsam OOM reload loops (HD2D-WEB-PCK-BUDGET-01)."
+            )
+    if orphaned_fontdata:
+        has_mobile_safe_web_pck_budget = False
+        (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+            "HD2D_ORPHANED_FONTDATA_CACHE: detected unreferenced `.fontdata` cache(s) in `.godot/imported/` ("
+            + ", ".join(orphaned_fontdata[:4])
+            + "); prune orphaned font caches so WebGL2 `.pck` does not pack duplicate CJK fonts (HD2D-WEB-PCK-BUDGET-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -1181,5 +1221,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_spirit_homestead_and_companion_keepsakes": has_spirit_homestead_and_companion_keepsakes,
             "has_caravan_trade_and_tactical_formations": has_caravan_trade_and_tactical_formations,
             "has_shadow_puppet_theatre_and_opera_repertoire": has_shadow_puppet_theatre_and_opera_repertoire,
+            "has_mobile_safe_web_pck_budget": has_mobile_safe_web_pck_budget,
         }
     )
