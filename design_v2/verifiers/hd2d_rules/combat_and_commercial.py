@@ -1188,6 +1188,33 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
                 "split chapter assets via `godot_headless_builder.py --pack-plan` and mount via `HD2DSceneHelpers.ensure_packs_loaded()` (HD2D-CHAPTER-PACK-STREAM-01)."
             )
 
+    # 75. HD2D-STREAM-PREFETCH-01: Resilient Pack Streaming (No Short Fixed Total Timeout) & Silent Background Prefetch
+    has_fixed_pack_http_timeout = bool(
+        has_pack_streamer_api
+        and re.search(
+            r"\breq\.timeout\s*=\s*(?:[1-9](?:\.\d+)?|[1-5]\d(?:\.\d+)?|60(?:\.0+)?)\b",
+            ctx.all_gd_clean,
+        )
+    )
+    has_background_pack_prefetch = bool(
+        re.search(r"\bprefetch_packs_in_background\b", ctx.all_gd_clean)
+    )
+    has_resilient_pack_prefetch = True
+    if has_fixed_pack_http_timeout:
+        has_resilient_pack_prefetch = False
+        (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+            "HD2D_PACK_STREAM_FIXED_TIMEOUT: pack streaming sets a short fixed total-duration `req.timeout` (1..60s), "
+            "which aborts active multi-MB `.pck` downloads on slow networks; set `req.timeout = 0.0` with an idle byte-progress "
+            "stall watchdog instead (HD2D-STREAM-PREFETCH-01)."
+        )
+    if chapter_count >= 5 and web_pck_path.is_file() and has_pack_streamer_api and not has_background_pack_prefetch:
+        has_resilient_pack_prefetch = False
+        (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+            "HD2D_PACK_PREFETCH_MISSING: split-pack WebGL2 build lacks silent background prefetch "
+            "(`HD2DSceneHelpers.prefetch_packs_in_background`) for adjacent zones/chapters, causing repeated blocking "
+            "download modals during normal progression (HD2D-STREAM-PREFETCH-01)."
+        )
+
     ctx.metrics.update(
         {
             "has_break_and_boost": has_break_boost,
@@ -1254,5 +1281,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_shadow_puppet_theatre_and_opera_repertoire": has_shadow_puppet_theatre_and_opera_repertoire,
             "has_mobile_safe_web_pck_budget": has_mobile_safe_web_pck_budget,
             "has_on_demand_chapter_pack_streaming": has_on_demand_chapter_pack_streaming,
+            "has_resilient_pack_prefetch": has_resilient_pack_prefetch,
         }
     )

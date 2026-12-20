@@ -8,6 +8,9 @@ static var _ground_mat_cache: Dictionary = {}
 static var _packs_manifest: Dictionary = {}
 static var _packs_manifest_loaded: bool = false
 static var _mounted_packs: Dictionary = {}
+static var _inflight_packs: Dictionary = {}
+static var _prefetch_queue: Array[String] = []
+static var _prefetch_running: bool = false
 
 
 static func _cached_exists(res_path: String) -> bool:
@@ -677,9 +680,138 @@ static func _prune_stale_pack_caches(pack_id: String, keep_filename: String) -> 
 	d.list_dir_end()
 
 
+static func _download_and_mount_single_pack(
+	host: Node,
+	pid: String,
+	on_progress: Callable,
+	pack_idx: int,
+	total_packs: int
+) -> bool:
+	if is_pack_ready(pid):
+		return true
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
+		return false
+
+	var manifest := get_packs_manifest()
+	var packs: Dictionary = manifest.get("packs", {}) as Dictionary
+	var pinfo: Dictionary = packs.get(pid, {}) as Dictionary
+	var rel_url := String(pinfo.get("url", "packs/" + pid + ".pck"))
+	var expected_bytes := int(pinfo.get("bytes", 0))
+	var sha16 := String(pinfo.get("sha16", "v1"))
+
+	# Join an existing in-flight download (e.g. background prefetch) seamlessly at its live progress!
+	if _inflight_packs.has(pid):
+		var existing: Dictionary = _inflight_packs[pid] as Dictionary
+		while not bool(existing.get("done", false)) and is_instance_valid(host) and host.is_inside_tree():
+			if on_progress.is_valid():
+				on_progress.call(pid, int(existing.get("cur_bytes", 0)), int(existing.get("tot_bytes", expected_bytes)), pack_idx, total_packs)
+			await host.get_tree().process_frame
+		if is_pack_ready(pid) or bool(existing.get("ok", false)):
+			if on_progress.is_valid():
+				on_progress.call(pid, expected_bytes, expected_bytes, pack_idx, total_packs)
+			return true
+		return false
+
+	DirAccess.make_dir_recursive_absolute("user://ludus_packs")
+	var cache_name := "%s_%s.pck" % [pid, sha16]
+	var cache_path := "user://ludus_packs/" + cache_name
+	_prune_stale_pack_caches(pid, cache_name)
+
+	var inflight := {"done": false, "ok": false, "cur_bytes": 0, "tot_bytes": expected_bytes}
+	_inflight_packs[pid] = inflight
+
+	var cached_ok := false
+	if FileAccess.file_exists(cache_path):
+		var fa := FileAccess.open(cache_path, FileAccess.READ)
+		if fa != null:
+			var flen := int(fa.get_length())
+			fa.close()
+			if flen > 0 and (expected_bytes <= 0 or flen == expected_bytes):
+				cached_ok = true
+
+	if not cached_ok:
+		var base_url := _get_web_base_url()
+		var versioned_rel := rel_url
+		if not sha16.is_empty() and not versioned_rel.contains("?"):
+			versioned_rel = "%s?v=%s" % [versioned_rel, sha16]
+		var full_url := versioned_rel if versioned_rel.begins_with("http") else (base_url + versioned_rel)
+		var dl_ok := false
+		for _attempt in range(2):
+			if not is_instance_valid(host) or not host.is_inside_tree():
+				break
+			var req := HTTPRequest.new()
+			req.use_threads = false
+			req.download_file = cache_path
+			# Disable total-duration timeout (which kills active multi-MB downloads on slow links);
+			# rely on the progress-aware idle stall watchdog below instead!
+			req.timeout = 0.0
+			host.add_child(req)
+			var state := {"done": false, "result": -1, "code": 0}
+			req.request_completed.connect(func(res_i: int, code_i: int, _hdrs: PackedStringArray, _body: PackedByteArray) -> void:
+				state["done"] = true
+				state["result"] = res_i
+				state["code"] = code_i
+			)
+			var err := req.request(full_url)
+			if err == OK:
+				var last_bytes: int = -1
+				var stall_sec: float = 0.0
+				while not bool(state["done"]) and is_instance_valid(host) and host.is_inside_tree():
+					var cur_b := int(req.get_downloaded_bytes())
+					var tot_b := maxi(expected_bytes, int(req.get_body_size()))
+					inflight["cur_bytes"] = cur_b
+					inflight["tot_bytes"] = tot_b
+					if cur_b != last_bytes:
+						last_bytes = cur_b
+						stall_sec = 0.0
+					else:
+						stall_sec += maxf(0.001, host.get_process_delta_time())
+						if stall_sec >= 25.0:
+							req.cancel_request()
+							state["done"] = true
+							state["result"] = HTTPRequest.RESULT_TIMEOUT
+							break
+					if on_progress.is_valid():
+						on_progress.call(pid, cur_b, tot_b, pack_idx, total_packs)
+					await host.get_tree().process_frame
+			req.queue_free()
+			if int(state["result"]) == HTTPRequest.RESULT_SUCCESS and int(state["code"]) >= 200 and int(state["code"]) < 300 and FileAccess.file_exists(cache_path):
+				dl_ok = true
+				break
+			if FileAccess.file_exists(cache_path):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path))
+		if not dl_ok:
+			push_warning("HD2DSceneHelpers: failed to download resource pack '%s' from %s" % [pid, full_url])
+			inflight["ok"] = false
+			inflight["done"] = true
+			_inflight_packs.erase(pid)
+			return false
+
+	if on_progress.is_valid():
+		on_progress.call(pid, expected_bytes, expected_bytes, pack_idx, total_packs)
+	var mount_ok := ProjectSettings.load_resource_pack(cache_path, false)
+	_exists_cache.clear()
+	if not mount_ok:
+		push_warning("HD2DSceneHelpers: failed to mount resource pack '%s'" % cache_path)
+		if FileAccess.file_exists(cache_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path))
+		inflight["ok"] = false
+		inflight["done"] = true
+		_inflight_packs.erase(pid)
+		return false
+
+	_mounted_packs[pid] = true
+	inflight["cur_bytes"] = expected_bytes
+	inflight["tot_bytes"] = expected_bytes
+	inflight["ok"] = true
+	inflight["done"] = true
+	_inflight_packs.erase(pid)
+	return true
+
+
 static func ensure_packs_loaded(host: Node, pack_ids: Array, on_progress: Callable = Callable()) -> bool:
-	## Downloads (with `user://ludus_packs/` hash caching) and mounts any unmounted Web `.pck` packs.
-	## No-op instant true on desktop/headless or when already mounted.
+	## Downloads (with `user://ludus_packs/` hash caching, idle-stall watchdog & in-flight dedupe)
+	## and mounts any unmounted Web `.pck` packs. No-op instant true on desktop/headless or when mounted.
 	var pending: Array[String] = []
 	for raw_pid in pack_ids:
 		var pid := String(raw_pid).strip_edges()
@@ -690,76 +822,48 @@ static func ensure_packs_loaded(host: Node, pack_ids: Array, on_progress: Callab
 	if host == null or not host.is_inside_tree():
 		return false
 
-	DirAccess.make_dir_recursive_absolute("user://ludus_packs")
-	var manifest := get_packs_manifest()
-	var packs: Dictionary = manifest.get("packs", {}) as Dictionary
-	var base_url := _get_web_base_url()
 	var total_packs := pending.size()
-
 	for idx in range(total_packs):
-		var pid := pending[idx]
-		var pinfo: Dictionary = packs.get(pid, {}) as Dictionary
-		var rel_url := String(pinfo.get("url", "packs/" + pid + ".pck"))
-		var expected_bytes := int(pinfo.get("bytes", 0))
-		var sha16 := String(pinfo.get("sha16", "v1"))
-		var cache_name := "%s_%s.pck" % [pid, sha16]
-		var cache_path := "user://ludus_packs/" + cache_name
-		_prune_stale_pack_caches(pid, cache_name)
-
-		var cached_ok := false
-		if FileAccess.file_exists(cache_path):
-			var fa := FileAccess.open(cache_path, FileAccess.READ)
-			if fa != null:
-				var flen := int(fa.get_length())
-				fa.close()
-				if flen > 0 and (expected_bytes <= 0 or flen == expected_bytes):
-					cached_ok = true
-
-		if not cached_ok:
-			var full_url := rel_url if rel_url.begins_with("http") else (base_url + rel_url)
-			var dl_ok := false
-			for _attempt in range(2):
-				var req := HTTPRequest.new()
-				req.use_threads = false
-				req.download_file = cache_path
-				req.timeout = 45.0
-				host.add_child(req)
-				var state := {"done": false, "result": -1, "code": 0}
-				req.request_completed.connect(func(res_i: int, code_i: int, _hdrs: PackedStringArray, _body: PackedByteArray) -> void:
-					state["done"] = true
-					state["result"] = res_i
-					state["code"] = code_i
-				)
-				var err := req.request(full_url)
-				if err == OK:
-					while not bool(state["done"]) and is_instance_valid(host) and host.is_inside_tree():
-						if on_progress.is_valid():
-							var cur_b := int(req.get_downloaded_bytes())
-							var tot_b := maxi(expected_bytes, int(req.get_body_size()))
-							on_progress.call(pid, cur_b, tot_b, idx + 1, total_packs)
-						await host.get_tree().process_frame
-				req.queue_free()
-				if int(state["result"]) == HTTPRequest.RESULT_SUCCESS and int(state["code"]) >= 200 and int(state["code"]) < 300 and FileAccess.file_exists(cache_path):
-					dl_ok = true
-					break
-				if FileAccess.file_exists(cache_path):
-					DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path))
-			if not dl_ok:
-				push_warning("HD2DSceneHelpers: failed to download resource pack '%s' from %s" % [pid, full_url])
-				return false
-
-		if on_progress.is_valid():
-			on_progress.call(pid, expected_bytes, expected_bytes, idx + 1, total_packs)
-		var mount_ok := ProjectSettings.load_resource_pack(cache_path, false)
-		_exists_cache.clear()
-		if not mount_ok:
-			push_warning("HD2DSceneHelpers: failed to mount resource pack '%s'" % cache_path)
-			if FileAccess.file_exists(cache_path):
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path))
+		var ok := await _download_and_mount_single_pack(host, pending[idx], on_progress, idx + 1, total_packs)
+		if not ok:
 			return false
-		_mounted_packs[pid] = true
-
 	return true
+
+
+static func prefetch_packs_in_background(host: Node, pack_ids: Array) -> void:
+	## Silently streams upcoming Web `.pck` packs in the background (1 pack at a time, zero modal UI).
+	## Foreground `ensure_packs_loaded()` calls seamlessly join any in-flight prefetch at live progress.
+	if not OS.has_feature("web"):
+		return
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
+		return
+	var manifest := get_packs_manifest()
+	var packs_raw: Variant = manifest.get("packs", {})
+	if not (packs_raw is Dictionary):
+		return
+	var packs: Dictionary = packs_raw as Dictionary
+	for raw_pid in pack_ids:
+		var pid := String(raw_pid).strip_edges()
+		if pid.is_empty() or not packs.has(pid):
+			continue
+		if is_pack_ready(pid) or _inflight_packs.has(pid) or _prefetch_queue.has(pid):
+			continue
+		_prefetch_queue.append(pid)
+	if _prefetch_running or _prefetch_queue.is_empty():
+		return
+	_drain_prefetch_queue(host)
+
+
+static func _drain_prefetch_queue(host: Node) -> void:
+	_prefetch_running = true
+	while not _prefetch_queue.is_empty() and is_instance_valid(host) and host.is_inside_tree():
+		var next_pid: String = String(_prefetch_queue.pop_front())
+		if not is_pack_ready(next_pid):
+			await _download_and_mount_single_pack(host, next_pid, Callable(), 1, 1)
+		if is_instance_valid(host) and host.is_inside_tree():
+			await host.get_tree().process_frame
+			await host.get_tree().process_frame
+	_prefetch_running = false
 
 
 static func notify_web_first_frame_ready() -> void:

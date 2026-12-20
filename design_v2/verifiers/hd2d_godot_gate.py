@@ -74,6 +74,7 @@ _RESULT_METRIC_KEYS = (
     "has_shadow_puppet_theatre_and_opera_repertoire",
     "has_mobile_safe_web_pck_budget",
     "has_on_demand_chapter_pack_streaming",
+    "has_resilient_pack_prefetch",
 )
 
 
@@ -123,7 +124,7 @@ def audit_hd2d_godot_project(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v8.38 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
+        description="LUDUS-HARNESS v8.39 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
     )
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")

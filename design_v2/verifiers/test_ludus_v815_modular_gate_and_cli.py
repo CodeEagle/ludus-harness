@@ -219,6 +219,58 @@ class TestLudusV815ModularGateAndCLI(unittest.TestCase):
         self.assertIn("--project-root", proc.stdout)
         self.assertIn("--long-form", proc.stdout)
 
+    def test_v839_resilient_pack_prefetch_and_no_fixed_http_timeout(self) -> None:
+        from design_v2.verifiers.hd2d_rules.combat_and_commercial import run_combat_and_commercial_rules
+        from design_v2.verifiers.hd2d_rules.context import build_context
+
+        helpers_src = (REPO_ROOT / "design_v2" / "runtime" / "godot" / "hd2d_scene_helpers.gd").read_text(encoding="utf-8")
+        self.assertIn("prefetch_packs_in_background", helpers_src)
+        self.assertIn("req.timeout = 0.0", helpers_src)
+        self.assertNotIn("req.timeout = 45.0", helpers_src)
+
+        with tempfile.TemporaryDirectory(prefix="ludus_v839_stream_") as td:
+            root = Path(td)
+            gdir = root / "godot_project"
+            (gdir / "scripts").mkdir(parents=True)
+            (gdir / "project.godot").write_text('[application]\nconfig/name="Demo"\n', encoding="utf-8")
+            (root / "dist" / "web" / "packs").mkdir(parents=True)
+            (root / "dist" / "web" / "index.pck").write_bytes(b"GDPC" + b"\x00" * 64)
+            (root / "dist" / "web" / "packs" / "packs_manifest.json").write_text('{"packs":{}}', encoding="utf-8")
+            for i in range(2, 7):
+                (root / "dist" / "web" / "packs" / f"ch{i:02d}.pck").write_bytes(b"GDPC" + b"\x00" * 16)
+
+            # Negative: fixed req.timeout = 45.0 & missing prefetch_packs_in_background
+            (gdir / "scripts" / "streamer.gd").write_text(
+                'const CHAPTER_ORDER := ["ch1_a", "ch2_b", "ch3_c", "ch4_d", "ch5_e"]\n'
+                'func ensure_packs_loaded():\n'
+                '    var req = HTTPRequest.new()\n'
+                '    req.timeout = 45.0\n'
+                '    ProjectSettings.load_resource_pack("user://a.pck")\n',
+                encoding="utf-8",
+            )
+            ctx_bad = build_context(root, enforce_strict=True, enforce_commercial=True, enforce_long_form=False)
+            run_combat_and_commercial_rules(ctx_bad)
+            self.assertFalse(ctx_bad.metrics.get("has_resilient_pack_prefetch"))
+            self.assertTrue(any("HD2D_PACK_STREAM_FIXED_TIMEOUT" in x for x in ctx_bad.issues))
+            self.assertTrue(any("HD2D_PACK_PREFETCH_MISSING" in x for x in ctx_bad.issues))
+
+            # Positive: req.timeout = 0.0 with stall watchdog + prefetch_packs_in_background
+            (gdir / "scripts" / "streamer.gd").write_text(
+                'const CHAPTER_ORDER := ["ch1_a", "ch2_b", "ch3_c", "ch4_d", "ch5_e"]\n'
+                'func ensure_packs_loaded():\n'
+                '    var req = HTTPRequest.new()\n'
+                '    req.timeout = 0.0\n'
+                '    ProjectSettings.load_resource_pack("user://a.pck")\n'
+                'func prefetch_packs_in_background():\n'
+                '    pass\n',
+                encoding="utf-8",
+            )
+            ctx_ok = build_context(root, enforce_strict=True, enforce_commercial=True, enforce_long_form=False)
+            run_combat_and_commercial_rules(ctx_ok)
+            self.assertTrue(ctx_ok.metrics.get("has_resilient_pack_prefetch"))
+            self.assertFalse(any("HD2D_PACK_STREAM_FIXED_TIMEOUT" in x for x in ctx_ok.issues))
+            self.assertFalse(any("HD2D_PACK_PREFETCH_MISSING" in x for x in ctx_ok.issues))
+
 
 if __name__ == "__main__":
     unittest.main()
