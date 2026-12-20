@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import fnmatch
 import hashlib
 import io
 import json
@@ -633,47 +634,12 @@ def _infer_template_godot_version(template_zip: Optional[Path]) -> Tuple[int, in
     return (4, 8, 0)
 
 
-def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, int] = (4, 8, 0)) -> Tuple[int, int]:
-    """Packs a Godot 4.x PCK v4 (`flags=2, file_base=112`) from a headless-imported project directory."""
-    godot_dir = godot_dir.resolve()
-    files: Dict[str, bytes] = {}
-
-    proj_cfg = godot_dir / "project.godot"
-    if not proj_cfg.is_file():
-        raise FileNotFoundError(proj_cfg)
-    files["project.godot"] = proj_cfg.read_bytes()
-
-    gcache = godot_dir / ".godot" / "global_script_class_cache.cfg"
-    if gcache.is_file():
-        files[".godot/global_script_class_cache.cfg"] = gcache.read_bytes()
-
-    referenced_imported: Set[str] = set()
-    imp_path_re = re.compile(r'res://(\.godot/imported/[^"\'\s\]]+)')
-    include_exts = {".gd", ".gdshader", ".tscn", ".tres", ".import", ".json", ".cfg"}
-    for p in sorted(godot_dir.rglob("*")):
-        if not p.is_file() or ".godot" in p.parts or "raw" in p.parts:
-            continue
-        if p.name == "export_presets.cfg":
-            continue
-        suf = p.suffix.lower()
-        if suf == ".import":
-            raw_imp = p.read_bytes()
-            files[p.relative_to(godot_dir).as_posix()] = raw_imp
-            for m in imp_path_re.finditer(raw_imp.decode("utf-8", errors="ignore")):
-                referenced_imported.add(m.group(1))
-        elif suf in include_exts:
-            files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
-        elif suf in (".wav", ".ogg"):
-            if not (p.parent / (p.name + ".import")).is_file():
-                files[p.relative_to(godot_dir).as_posix()] = p.read_bytes()
-
-    imported_dir = godot_dir / ".godot" / "imported"
-    if imported_dir.is_dir():
-        for rel_imp in sorted(referenced_imported):
-            imp_file = godot_dir / rel_imp
-            if imp_file.is_file():
-                files[rel_imp] = imp_file.read_bytes()
-
+def _write_pck_v4_from_files(
+    files: Dict[str, bytes],
+    out_pck: Path,
+    godot_version: Tuple[int, int, int] = (4, 8, 0),
+) -> Tuple[int, int]:
+    """Writes a Godot 4.x PCK v4 (`flags=2, file_base=112`) from an in-memory `{rel_path: bytes}` map."""
     out = bytearray(112)
     entries: List[Tuple[str, int, int, bytes]] = []
     file_base = 112
@@ -711,13 +677,224 @@ def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, i
     return len(entries), len(out)
 
 
+def _matches_any_pattern(rel_path: str, patterns: List[str]) -> bool:
+    for pat in patterns:
+        p = str(pat).strip()
+        if not p:
+            continue
+        if p.startswith("res://"):
+            p = p[6:]
+        if p.endswith("/"):
+            if rel_path.startswith(p):
+                return True
+        elif any(ch in p for ch in "*?["):
+            if fnmatch.fnmatch(rel_path, p):
+                return True
+        elif rel_path == p:
+            return True
+    return False
+
+
+def _collect_logical_assets(godot_dir: Path) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+    """Maps every logical source `rel_path` -> PCK member files, and `.tres` -> transitive `res://` deps."""
+    imp_path_re = re.compile(r'res://(\.godot/imported/[^"\'\s\]]+)')
+    tres_dep_re = re.compile(r'path="res://([^"]+)"')
+    include_exts = {".gd", ".gdshader", ".tscn", ".tres", ".json", ".cfg"}
+    logical_members: Dict[str, List[str]] = {}
+    tres_deps: Dict[str, List[str]] = {}
+
+    for p in sorted(godot_dir.rglob("*")):
+        if not p.is_file() or ".godot" in p.parts or "raw" in p.parts:
+            continue
+        if p.name == "export_presets.cfg":
+            continue
+        rel = p.relative_to(godot_dir).as_posix()
+        suf = p.suffix.lower()
+        if suf == ".import":
+            src_rel = rel[:-7]
+            imp_txt = p.read_text(encoding="utf-8", errors="ignore")
+            members = [rel]
+            for m in imp_path_re.finditer(imp_txt):
+                imp_rel = m.group(1)
+                if (godot_dir / imp_rel).is_file() and imp_rel not in members:
+                    members.append(imp_rel)
+            logical_members[src_rel] = members
+        elif suf in include_exts:
+            logical_members[rel] = [rel]
+            if suf == ".tres":
+                txt = p.read_text(encoding="utf-8", errors="ignore")
+                deps = [m.group(1) for m in tres_dep_re.finditer(txt)]
+                if deps:
+                    tres_deps[rel] = deps
+        elif suf in (".wav", ".ogg"):
+            if not (p.parent / (p.name + ".import")).is_file():
+                logical_members[rel] = [rel]
+    return logical_members, tres_deps
+
+
+def pack_pck_v4(godot_dir: Path, out_pck: Path, godot_version: Tuple[int, int, int] = (4, 8, 0)) -> Tuple[int, int]:
+    """Packs a Godot 4.x PCK v4 (`flags=2, file_base=112`) from a headless-imported project directory."""
+    godot_dir = godot_dir.resolve()
+    files: Dict[str, bytes] = {}
+
+    proj_cfg = godot_dir / "project.godot"
+    if not proj_cfg.is_file():
+        raise FileNotFoundError(proj_cfg)
+    files["project.godot"] = proj_cfg.read_bytes()
+
+    gcache = godot_dir / ".godot" / "global_script_class_cache.cfg"
+    if gcache.is_file():
+        files[".godot/global_script_class_cache.cfg"] = gcache.read_bytes()
+
+    logical_members, _tres_deps = _collect_logical_assets(godot_dir)
+    for members in logical_members.values():
+        for mrel in members:
+            fp = godot_dir / mrel
+            if fp.is_file():
+                files[mrel] = fp.read_bytes()
+
+    return _write_pck_v4_from_files(files, out_pck, godot_version=godot_version)
+
+
+def build_split_web_packs(
+    godot_dir: Path,
+    dist_web: Path,
+    pack_plan_path: Path,
+    godot_version: Tuple[int, int, int] = (4, 8, 0),
+) -> Dict[str, Any]:
+    """Splits a project into compact Core `index.pck` + on-demand `packs/<id>.pck` bundles & `packs_manifest.json`."""
+    godot_dir = godot_dir.resolve()
+    dist_web = dist_web.resolve()
+    plan = json.loads(pack_plan_path.read_text(encoding="utf-8"))
+    packs_subdir = str(plan.get("packs_subdir", "packs")).strip("/") or "packs"
+    core_keep: List[str] = list(plan.get("core_keep", []))
+    pack_rules: Dict[str, List[str]] = {str(k): list(v) for k, v in plan.get("packs", {}).items()}
+
+    logical_members, tres_deps = _collect_logical_assets(godot_dir)
+    mandatory_core_prefixes = ("scenes/", "scripts/", "shaders/", "assets/fonts/")
+    core_sources: Set[str] = set()
+    for src_rel in logical_members:
+        if (
+            src_rel in ("project.godot", "packs_manifest.json")
+            or src_rel.startswith(mandatory_core_prefixes)
+            or _matches_any_pattern(src_rel, core_keep)
+        ):
+            core_sources.add(src_rel)
+
+    pack_sources: Dict[str, Set[str]] = {pid: set() for pid in pack_rules}
+    claimed_by_any_pack: Set[str] = set()
+    for pid, pats in pack_rules.items():
+        for src_rel in logical_members:
+            if src_rel in core_sources:
+                continue
+            if _matches_any_pattern(src_rel, pats):
+                pack_sources[pid].add(src_rel)
+                claimed_by_any_pack.add(src_rel)
+
+    # Pull transitive `.tres` ext_resource dependencies into owning packs (unless already Core)
+    for pid, srcs in pack_sources.items():
+        expanded = set(srcs)
+        queue = list(srcs)
+        while queue:
+            cur = queue.pop()
+            for dep in tres_deps.get(cur, []):
+                if dep in logical_members and dep not in core_sources and dep not in expanded:
+                    expanded.add(dep)
+                    claimed_by_any_pack.add(dep)
+                    queue.append(dep)
+        pack_sources[pid] = expanded
+
+    # Everything not claimed by a sub-pack stays in Core!
+    for src_rel in logical_members:
+        if src_rel not in claimed_by_any_pack:
+            core_sources.add(src_rel)
+
+    # Also pull transitive `.tres` deps for Core sources into Core (so Core is 100% self-contained!)
+    core_queue = list(core_sources)
+    while core_queue:
+        cur = core_queue.pop()
+        for dep in tres_deps.get(cur, []):
+            if dep in logical_members and dep not in core_sources:
+                core_sources.add(dep)
+                core_queue.append(dep)
+    for pid in pack_sources:
+        pack_sources[pid] -= core_sources
+
+    packs_dir = dist_web / packs_subdir
+    packs_dir.mkdir(parents=True, exist_ok=True)
+    expected_pck_names = {f"{pid}.pck" for pid in pack_sources}
+    for old_f in packs_dir.glob("*.pck"):
+        if old_f.name not in expected_pck_names:
+            old_f.unlink(missing_ok=True)
+
+    manifest_packs: Dict[str, Dict[str, Any]] = {}
+    asset_to_pack: Dict[str, str] = {}
+    pack_sizes: Dict[str, int] = {}
+
+    for pid in sorted(pack_sources.keys()):
+        srcs = sorted(pack_sources[pid])
+        p_files: Dict[str, bytes] = {}
+        for src_rel in srcs:
+            asset_to_pack.setdefault(f"res://{src_rel}", pid)
+            for mrel in logical_members.get(src_rel, []):
+                fp = godot_dir / mrel
+                if fp.is_file():
+                    p_files[mrel] = fp.read_bytes()
+        out_sub_pck = packs_dir / f"{pid}.pck"
+        ecount, pbytes = _write_pck_v4_from_files(p_files, out_sub_pck, godot_version=godot_version)
+        sha16 = hashlib.sha256(out_sub_pck.read_bytes()).hexdigest()[:16]
+        sentinel = f"res://{srcs[0]}" if srcs else ""
+        manifest_packs[pid] = {
+            "url": f"{packs_subdir}/{pid}.pck",
+            "bytes": pbytes,
+            "sha16": sha16,
+            "files_count": ecount,
+            "sentinel": sentinel,
+        }
+        pack_sizes[pid] = pbytes
+
+    manifest_obj = {
+        "format": 1,
+        "packs": manifest_packs,
+        "asset_to_pack": asset_to_pack,
+    }
+    manifest_bytes = json.dumps(manifest_obj, indent=2, ensure_ascii=False).encode("utf-8")
+    (packs_dir / "packs_manifest.json").write_bytes(manifest_bytes)
+
+    core_files: Dict[str, bytes] = {}
+    proj_cfg = godot_dir / "project.godot"
+    if not proj_cfg.is_file():
+        raise FileNotFoundError(proj_cfg)
+    core_files["project.godot"] = proj_cfg.read_bytes()
+    gcache = godot_dir / ".godot" / "global_script_class_cache.cfg"
+    if gcache.is_file():
+        core_files[".godot/global_script_class_cache.cfg"] = gcache.read_bytes()
+    core_files["packs_manifest.json"] = manifest_bytes
+
+    for src_rel in sorted(core_sources):
+        for mrel in logical_members.get(src_rel, []):
+            fp = godot_dir / mrel
+            if fp.is_file():
+                core_files[mrel] = fp.read_bytes()
+
+    core_entries, core_bytes = _write_pck_v4_from_files(core_files, dist_web / "index.pck", godot_version=godot_version)
+    return {
+        "core_entries": core_entries,
+        "core_bytes": core_bytes,
+        "packs_count": len(manifest_packs),
+        "pack_sizes": pack_sizes,
+        "total_subpacks_bytes": sum(pack_sizes.values()),
+    }
+
+
 def export_web_build(
     godot_dir: Path,
     dist_web: Path,
     title: Optional[str] = None,
     template_zip: Optional[Path] = None,
     godot_version: Optional[Tuple[int, int, int]] = None,
-) -> Dict[str, int]:
+    pack_plan_path: Optional[Path] = None,
+) -> Dict[str, Any]:
     """Exports a complete standalone WebGL2 `dist/web/` directory without invoking Godot Editor."""
     dist_web = dist_web.resolve()
     dist_web.mkdir(parents=True, exist_ok=True)
@@ -726,7 +903,13 @@ def export_web_build(
     ver = godot_version or _infer_template_godot_version(tzip)
 
     pck_path = dist_web / "index.pck"
-    entry_count, pck_size = pack_pck_v4(godot_dir, pck_path, godot_version=ver)
+    split_summary: Optional[Dict[str, Any]] = None
+    if pack_plan_path is not None and pack_plan_path.is_file():
+        split_summary = build_split_web_packs(godot_dir, dist_web, pack_plan_path, godot_version=ver)
+        entry_count = int(split_summary["core_entries"])
+        pck_size = int(split_summary["core_bytes"])
+    else:
+        entry_count, pck_size = pack_pck_v4(godot_dir, pck_path, godot_version=ver)
 
     wasm_size = 0
     html_raw = ""
@@ -791,13 +974,18 @@ def export_web_build(
     import godot_web_and_import_prep as prep
 
     prep.patch_web_html(html_path)
-    return {"entries": entry_count, "pck_bytes": pck_size, "wasm_bytes": wasm_size}
+    res: Dict[str, Any] = {"entries": entry_count, "pck_bytes": pck_size, "wasm_bytes": wasm_size}
+    if split_summary is not None:
+        res["packs_count"] = split_summary["packs_count"]
+        res["total_subpacks_bytes"] = split_summary["total_subpacks_bytes"]
+    return res
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v8.11 Zero-Editor Godot 4.x Headless Importer & WebGL2 Builder")
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v8.38 Zero-Editor Godot 4.x Headless Importer & WebGL2 Builder")
     ap.add_argument("--godot-dir", type=Path, required=True, help="Path to godot_project/ directory")
     ap.add_argument("--export-web", type=Path, default=None, help="Optional output directory for WebGL2 dist/web/")
+    ap.add_argument("--pack-plan", type=Path, default=None, help="Optional JSON plan splitting chapter/feature assets into on-demand packs/*.pck")
     ap.add_argument("--title", type=str, default=None, help="Optional HTML title override")
     ap.add_argument("--godot-bin", type=str, default="auto", help="Godot 4.x CLI binary (default: auto)")
     ap.add_argument("--template-zip", type=Path, default=None, help="Optional web_nothreads_release.zip path")
@@ -806,7 +994,13 @@ def main() -> int:
     imp_res = build_headless_imports(args.godot_dir, godot_bin=args.godot_bin)
     print(f"HEADLESS_IMPORTS_OK: {json.dumps(imp_res)}")
     if args.export_web is not None:
-        web_res = export_web_build(args.godot_dir, args.export_web, title=args.title, template_zip=args.template_zip)
+        web_res = export_web_build(
+            args.godot_dir,
+            args.export_web,
+            title=args.title,
+            template_zip=args.template_zip,
+            pack_plan_path=args.pack_plan,
+        )
         print(f"WEB_EXPORT_OK: {json.dumps(web_res)}")
     return 0
 

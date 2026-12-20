@@ -94,6 +94,23 @@ BOOT_GUARD_SCRIPT = """<script id="ludus-boot-guard">
     try { sessionStorage.setItem(KEY, JSON.stringify(hist)); } catch (_e) {}
   };
   window.__ludusShouldHaltLoop = hist.length >= 2;
+  window.addEventListener('DOMContentLoaded', function () {
+    var cv = document.getElementById('canvas');
+    if (cv) {
+      cv.addEventListener('webglcontextlost', function (ev) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        var ov = document.getElementById('status');
+        if (!ov) {
+          ov = document.createElement('div');
+          ov.id = 'status';
+          ov.style.cssText = 'position:fixed;inset:0;background:#0d1322;display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:9999;color:#e8dec8;padding:24px;text-align:center;';
+          ov.innerHTML = '<div style="margin-bottom:14px;font:600 15px/1.5 -apple-system,sans-serif;">图形上下文被系统回收，请点击按钮重新载入画面。</div><button type="button" onclick="window.location.reload()" style="padding:10px 22px;border-radius:6px;border:1px solid #d4af37;background:#1e2942;color:#f6ead4;font:600 15px/1.2 -apple-system,sans-serif;cursor:pointer;">重新载入</button>';
+          document.body.appendChild(ov);
+        }
+      }, true);
+    }
+  });
 })();
 </script>"""
 
@@ -218,8 +235,17 @@ def patch_web_html(html_path: Path) -> bool:
 				}
 			},
 		}).then(() => {
-			if (window.__ludusClearBootGuard) { window.__ludusClearBootGuard(); }
-			setStatusMode('hidden');""",
+			if (loadLabel) { loadLabel.textContent = '正在初始化首屏画面...'; }
+			let _ludusHiddenDone = false;
+			const _ludusFinishBoot = function () {
+				if (_ludusHiddenDone) { return; }
+				_ludusHiddenDone = true;
+				if (window.__ludusClearBootGuard) { window.__ludusClearBootGuard(); }
+				setStatusMode('hidden');
+			};
+			window.__ludusNotifyFirstFrame = _ludusFinishBoot;
+			if (window.__ludusEarlyFirstFrame) { _ludusFinishBoot(); }
+			else { setTimeout(_ludusFinishBoot, 3500); }""",
             1,
         )
     if txt != orig:

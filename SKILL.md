@@ -3,7 +3,7 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.37.0`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.38.0`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -42,7 +42,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ---
 
-## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.37.0`)
+## 3. Track D Godot 4 + Blender HD-2D JRPG Production Workflow (`v8.38.0`)
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), and native `-col` / `-colonly` physics colliders.
@@ -77,7 +77,7 @@ python3 -m ludus sync-godot-kits --godot-dir <project>/godot_project
 
 ### C. Zero-Editor WebGL2 Build & Strict Verification Loop
 ```bash
-# 1. Zero-editor headless asset import (WebP GST2 textures + Ogg Vorbis audio + orphan pruning) + mobile-safe WebGL2 PCK v4 export (`<= 220 MiB`, `HD2D-WEB-PCK-BUDGET-01`)
+# 1. Zero-editor headless asset import (WebP GST2 textures + Ogg Vorbis audio + orphan pruning) + modular per-chapter `.pck` WebGL2 export (`Core <= 90 MiB`, `HD2D-WEB-PCK-BUDGET-01`, `HD2D-CHAPTER-PACK-STREAM-01`)
 python3 design_v2/foundry/godot_headless_builder.py \
   --godot-dir <project>/godot_project \
   --export-web <project>/dist/web \

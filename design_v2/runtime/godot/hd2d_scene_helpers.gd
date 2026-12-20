@@ -5,6 +5,9 @@ static var _matte_mat_cache: Dictionary = {}
 static var _resource_cache: Dictionary = {}
 static var _exists_cache: Dictionary = {}
 static var _ground_mat_cache: Dictionary = {}
+static var _packs_manifest: Dictionary = {}
+static var _packs_manifest_loaded: bool = false
+static var _mounted_packs: Dictionary = {}
 
 
 static func _cached_exists(res_path: String) -> bool:
@@ -585,3 +588,181 @@ static func pick_combinatorial_footstep(prev_combo: int, heel_count: int = 4, to
 		"toe_delay_sec": randf_range(0.018, 0.026),
 		"cardinality": cardinality,
 	}
+
+
+static func get_packs_manifest() -> Dictionary:
+	## Loads `res://packs_manifest.json` once for on-demand modular `.pck` streaming (WebGL2).
+	if _packs_manifest_loaded:
+		return _packs_manifest
+	_packs_manifest_loaded = true
+	var mpath := "res://packs_manifest.json"
+	if FileAccess.file_exists(mpath):
+		var raw := FileAccess.get_file_as_string(mpath)
+		var parsed: Variant = JSON.parse_string(raw)
+		if parsed is Dictionary:
+			_packs_manifest = parsed as Dictionary
+	return _packs_manifest
+
+
+static func get_packs_for_resources(res_paths: Array) -> Array[String]:
+	## Maps a list of `res://...` paths to their owning modular `.pck` pack IDs via `packs_manifest.json`.
+	var out: Array[String] = []
+	var manifest := get_packs_manifest()
+	var a2p_raw: Variant = manifest.get("asset_to_pack", {})
+	if not (a2p_raw is Dictionary):
+		return out
+	var a2p: Dictionary = a2p_raw as Dictionary
+	for raw_p in res_paths:
+		var rp := String(raw_p).strip_edges()
+		if rp.is_empty():
+			continue
+		if a2p.has(rp):
+			var pid := String(a2p[rp])
+			if not pid.is_empty() and not out.has(pid):
+				out.append(pid)
+	return out
+
+
+static func is_pack_ready(pack_id: String) -> bool:
+	## Returns true immediately on desktop/headless, or when the pack is already mounted/unsplit.
+	if pack_id.is_empty():
+		return true
+	if not OS.has_feature("web"):
+		return true
+	if bool(_mounted_packs.get(pack_id, false)):
+		return true
+	var manifest := get_packs_manifest()
+	var packs_raw: Variant = manifest.get("packs", {})
+	if not (packs_raw is Dictionary):
+		return true
+	var packs: Dictionary = packs_raw as Dictionary
+	if not packs.has(pack_id):
+		return true
+	var pinfo: Dictionary = packs[pack_id] as Dictionary
+	var sentinel := String(pinfo.get("sentinel", ""))
+	if not sentinel.is_empty() and ResourceLoader.exists(sentinel):
+		_mounted_packs[pack_id] = true
+		return true
+	return false
+
+
+static func are_packs_ready(pack_ids: Array) -> bool:
+	for raw_pid in pack_ids:
+		if not is_pack_ready(String(raw_pid)):
+			return false
+	return true
+
+
+static func _get_web_base_url() -> String:
+	if OS.has_feature("web") and ClassDB.class_exists("JavaScriptBridge"):
+		var raw: Variant = JavaScriptBridge.eval("new URL('.', window.location.href).href", true)
+		if raw != null:
+			var s := String(raw)
+			if not s.is_empty():
+				return s if s.ends_with("/") else (s + "/")
+	return ""
+
+
+static func _prune_stale_pack_caches(pack_id: String, keep_filename: String) -> void:
+	var d := DirAccess.open("user://ludus_packs")
+	if d == null:
+		return
+	var prefix := pack_id + "_"
+	d.list_dir_begin()
+	var fname := d.get_next()
+	while not fname.is_empty():
+		if not d.current_is_dir() and fname.begins_with(prefix) and fname.ends_with(".pck") and fname != keep_filename:
+			d.remove(fname)
+		fname = d.get_next()
+	d.list_dir_end()
+
+
+static func ensure_packs_loaded(host: Node, pack_ids: Array, on_progress: Callable = Callable()) -> bool:
+	## Downloads (with `user://ludus_packs/` hash caching) and mounts any unmounted Web `.pck` packs.
+	## No-op instant true on desktop/headless or when already mounted.
+	var pending: Array[String] = []
+	for raw_pid in pack_ids:
+		var pid := String(raw_pid).strip_edges()
+		if not pid.is_empty() and not pending.has(pid) and not is_pack_ready(pid):
+			pending.append(pid)
+	if pending.is_empty():
+		return true
+	if host == null or not host.is_inside_tree():
+		return false
+
+	DirAccess.make_dir_recursive_absolute("user://ludus_packs")
+	var manifest := get_packs_manifest()
+	var packs: Dictionary = manifest.get("packs", {}) as Dictionary
+	var base_url := _get_web_base_url()
+	var total_packs := pending.size()
+
+	for idx in range(total_packs):
+		var pid := pending[idx]
+		var pinfo: Dictionary = packs.get(pid, {}) as Dictionary
+		var rel_url := String(pinfo.get("url", "packs/" + pid + ".pck"))
+		var expected_bytes := int(pinfo.get("bytes", 0))
+		var sha16 := String(pinfo.get("sha16", "v1"))
+		var cache_name := "%s_%s.pck" % [pid, sha16]
+		var cache_path := "user://ludus_packs/" + cache_name
+		_prune_stale_pack_caches(pid, cache_name)
+
+		var cached_ok := false
+		if FileAccess.file_exists(cache_path):
+			var fa := FileAccess.open(cache_path, FileAccess.READ)
+			if fa != null:
+				var flen := int(fa.get_length())
+				fa.close()
+				if flen > 0 and (expected_bytes <= 0 or flen == expected_bytes):
+					cached_ok = true
+
+		if not cached_ok:
+			var full_url := rel_url if rel_url.begins_with("http") else (base_url + rel_url)
+			var dl_ok := false
+			for _attempt in range(2):
+				var req := HTTPRequest.new()
+				req.use_threads = false
+				req.download_file = cache_path
+				req.timeout = 45.0
+				host.add_child(req)
+				var state := {"done": false, "result": -1, "code": 0}
+				req.request_completed.connect(func(res_i: int, code_i: int, _hdrs: PackedStringArray, _body: PackedByteArray) -> void:
+					state["done"] = true
+					state["result"] = res_i
+					state["code"] = code_i
+				)
+				var err := req.request(full_url)
+				if err == OK:
+					while not bool(state["done"]) and is_instance_valid(host) and host.is_inside_tree():
+						if on_progress.is_valid():
+							var cur_b := int(req.get_downloaded_bytes())
+							var tot_b := maxi(expected_bytes, int(req.get_body_size()))
+							on_progress.call(pid, cur_b, tot_b, idx + 1, total_packs)
+						await host.get_tree().process_frame
+				req.queue_free()
+				if int(state["result"]) == HTTPRequest.RESULT_SUCCESS and int(state["code"]) >= 200 and int(state["code"]) < 300 and FileAccess.file_exists(cache_path):
+					dl_ok = true
+					break
+				if FileAccess.file_exists(cache_path):
+					DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path))
+			if not dl_ok:
+				push_warning("HD2DSceneHelpers: failed to download resource pack '%s' from %s" % [pid, full_url])
+				return false
+
+		if on_progress.is_valid():
+			on_progress.call(pid, expected_bytes, expected_bytes, idx + 1, total_packs)
+		var mount_ok := ProjectSettings.load_resource_pack(cache_path, false)
+		_exists_cache.clear()
+		if not mount_ok:
+			push_warning("HD2DSceneHelpers: failed to mount resource pack '%s'" % cache_path)
+			if FileAccess.file_exists(cache_path):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path))
+			return false
+		_mounted_packs[pid] = true
+
+	return true
+
+
+static func notify_web_first_frame_ready() -> void:
+	## Dismisses the HTML loading overlay once Godot has drawn its first UI frame (prevents black flash).
+	if OS.has_feature("web") and ClassDB.class_exists("JavaScriptBridge"):
+		JavaScriptBridge.eval("if(window.__ludusNotifyFirstFrame){window.__ludusNotifyFirstFrame();}", true)

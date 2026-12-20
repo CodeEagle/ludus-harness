@@ -1119,6 +1119,9 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
 
     # 73. HD2D-WEB-PCK-BUDGET-01: Mobile-Safe WebGL2 PCK Budget & Import Hygiene
     web_pck_path = ctx.project_root / "dist" / "web" / "index.pck"
+    packs_dir = ctx.project_root / "dist" / "web" / "packs"
+    packs_manifest_path = packs_dir / "packs_manifest.json"
+    has_split_packs_manifest = packs_manifest_path.is_file()
     imported_dir = ctx.godot_dir / ".godot" / "imported"
     orphaned_fontdata: List[str] = []
     if imported_dir.is_dir():
@@ -1138,16 +1141,17 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
                 if fd.name not in referenced_import_paths:
                     orphaned_fontdata.append(fd.name)
     has_mobile_safe_web_pck_budget = True
-    web_pck_budget_bytes = 230_686_720  # 220 MiB mobile WebKit Jetsam ceiling
+    web_pck_budget_bytes = (90 * 1024 * 1024) if has_split_packs_manifest else (220 * 1024 * 1024)  # 90 MiB Core when split, 220 MiB monolithic cap
     if web_pck_path.is_file():
         pck_size = web_pck_path.stat().st_size
         if pck_size > web_pck_budget_bytes:
             has_mobile_safe_web_pck_budget = False
             pck_mb = pck_size / (1024 * 1024)
+            lim_mb = web_pck_budget_bytes / (1024 * 1024)
             (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
-                f"HD2D_WEB_PCK_OVERSIZED: dist/web/index.pck is {pck_mb:.1f} MiB (> 220.0 MiB mobile-safe budget); "
-                "enable WebP GST2 texture packing + Ogg Vorbis audio transcoding in `godot_headless_builder.py` "
-                "to prevent Mobile WebKit Jetsam OOM reload loops (HD2D-WEB-PCK-BUDGET-01)."
+                f"HD2D_WEB_PCK_OVERSIZED: dist/web/index.pck is {pck_mb:.1f} MiB (> {lim_mb:.1f} MiB mobile-safe budget); "
+                "enable WebP GST2 texture packing, Ogg Vorbis audio transcoding, and modular per-chapter `.pck` streaming in `godot_headless_builder.py` "
+                "to prevent Mobile WebKit Jetsam OOM / post-load black screens (HD2D-WEB-PCK-BUDGET-01)."
             )
     if orphaned_fontdata:
         has_mobile_safe_web_pck_budget = False
@@ -1156,6 +1160,33 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             + ", ".join(orphaned_fontdata[:4])
             + "); prune orphaned font caches so WebGL2 `.pck` does not pack duplicate CJK fonts (HD2D-WEB-PCK-BUDGET-01)."
         )
+
+    # 74. HD2D-CHAPTER-PACK-STREAM-01: On-Demand Per-Chapter `.pck` Streaming & Light Title Boot
+    eager_title_3d_mount = bool(
+        re.search(
+            r"func\s+_show_title_screen\s*\([^)]*\)\s*(?:->\s*\w+\s*)?:[\s\S]{0,900}?_mount_scene_now\s*\(\s*[\"']overworld[\"']\s*\)",
+            ctx.all_gd_clean,
+        )
+    )
+    has_pack_streamer_api = bool(
+        re.search(r"\b(ensure_packs_loaded|load_resource_pack)\b", ctx.all_gd_clean)
+    )
+    sub_pck_files = sorted(packs_dir.glob("*.pck")) if packs_dir.is_dir() else []
+    has_on_demand_chapter_pack_streaming = True
+    if eager_title_3d_mount:
+        has_on_demand_chapter_pack_streaming = False
+        (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+            "HD2D_TITLE_EAGER_3D_MOUNT: `_show_title_screen()` synchronously mounts 3D `overworld` behind the 2D title backdrop; "
+            "keep Title Screen 3D-free to avoid Frame-0 mobile GPU stalls / black screens (HD2D-CHAPTER-PACK-STREAM-01)."
+        )
+    if chapter_count >= 5 and web_pck_path.is_file():
+        if not (has_pack_streamer_api and has_split_packs_manifest and len(sub_pck_files) >= 5):
+            has_on_demand_chapter_pack_streaming = False
+            (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+                f"HD2D_CHAPTER_PACK_STREAM_MISSING: multi-chapter WebGL2 build ({chapter_count} chapters) lacks on-demand per-chapter `.pck` streaming "
+                f"(api={has_pack_streamer_api}, manifest={has_split_packs_manifest}, sub_packs={len(sub_pck_files)}<5); "
+                "split chapter assets via `godot_headless_builder.py --pack-plan` and mount via `HD2DSceneHelpers.ensure_packs_loaded()` (HD2D-CHAPTER-PACK-STREAM-01)."
+            )
 
     ctx.metrics.update(
         {
@@ -1222,5 +1253,6 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "has_caravan_trade_and_tactical_formations": has_caravan_trade_and_tactical_formations,
             "has_shadow_puppet_theatre_and_opera_repertoire": has_shadow_puppet_theatre_and_opera_repertoire,
             "has_mobile_safe_web_pck_budget": has_mobile_safe_web_pck_budget,
+            "has_on_demand_chapter_pack_streaming": has_on_demand_chapter_pack_streaming,
         }
     )

@@ -2785,6 +2785,69 @@ class TestLudusV81AnimIntegrityAndVfx(unittest.TestCase):
             self.assertFalse(any("HD2D_WEB_PCK_OVERSIZED" in i for i in good["issues"]))
             self.assertFalse(any("HD2D_ORPHANED_FONTDATA_CACHE" in i for i in good["issues"]))
 
+    def test_v838_chapter_pack_streaming_and_light_title_boot(self) -> None:
+        """Verifies v8.38 Rule 74: HD2D-CHAPTER-PACK-STREAM-01 (modular per-chapter `.pck` streaming & 3D-free Title boot)."""
+        import godot_headless_builder as ghb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            root = tmp_dir / "v838_check"
+            gp = _build_minimal_godot_project(root)
+            chapters_lit = ", ".join(f'"ch{i}_arc"' for i in range(1, 7))
+            (gp / "scripts" / "main_bad.gd").write_text(
+                "extends Node\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "func _show_title_screen() -> void:\n"
+                '\t_mount_scene_now("overworld")\n',
+                encoding="utf-8",
+            )
+            cg_dir = gp / "assets" / "textures" / "cg"
+            cg_dir.mkdir(parents=True, exist_ok=True)
+            for idx in range(1, 6):
+                Image.new("RGBA", (64, 36), (50 + idx * 20, 90, 130, 255)).save(cg_dir / f"cg_ch{idx:02d}.png")
+            ghb.build_headless_imports(gp)
+
+            web_dir = root / "dist" / "web"
+            web_dir.mkdir(parents=True, exist_ok=True)
+            with open(web_dir / "index.pck", "wb") as fh:
+                fh.truncate(100_000_000)
+
+            bad = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertFalse(bad["has_on_demand_chapter_pack_streaming"])
+            self.assertTrue(any("HD2D_TITLE_EAGER_3D_MOUNT" in i for i in bad["issues"]))
+            self.assertTrue(any("HD2D_CHAPTER_PACK_STREAM_MISSING" in i for i in bad["issues"]))
+
+            # Fix title boot + build real split packs with godot_headless_builder.build_split_web_packs()
+            (gp / "scripts" / "main_bad.gd").write_text(
+                "extends Node\n"
+                f"const CHAPTER_ORDER: Array[String] = [{chapters_lit}]\n"
+                "func _show_title_screen() -> void:\n"
+                "\tpass\n"
+                "func _load_ch() -> void:\n"
+                '\tawait HD2DSceneHelpers.ensure_packs_loaded(self, ["ch01"])\n',
+                encoding="utf-8",
+            )
+            plan_path = gp / "pack_plan.json"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "packs_subdir": "packs",
+                        "core_keep": [],
+                        "packs": {f"ch{idx:02d}": [f"assets/textures/cg/cg_ch{idx:02d}.png"] for idx in range(1, 6)},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            split_res = ghb.build_split_web_packs(gp, web_dir, plan_path)
+            self.assertEqual(split_res["packs_count"], 5)
+            self.assertTrue((web_dir / "packs" / "packs_manifest.json").is_file())
+
+            good = gate.audit_hd2d_godot_project(root, enforce_strict=True, enforce_commercial=True)
+            self.assertTrue(good["has_mobile_safe_web_pck_budget"])
+            self.assertTrue(good["has_on_demand_chapter_pack_streaming"])
+            self.assertFalse(any("HD2D_TITLE_EAGER_3D_MOUNT" in i for i in good["issues"]))
+            self.assertFalse(any("HD2D_CHAPTER_PACK_STREAM_MISSING" in i for i in good["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()
