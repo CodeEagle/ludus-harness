@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LUDUS-HARNESS v8.39 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
+"""LUDUS-HARNESS v8.40 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
 from __future__ import annotations
 
 import argparse
@@ -22,6 +22,7 @@ MANIFEST_FILENAME = ".ludus_kits_manifest.json"
 PASSTHROUGH_SCRIPTS: Dict[str, Path] = {
     "godot-build": REPO_ROOT / "design_v2" / "foundry" / "godot_headless_builder.py",
     "godot-gate": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_godot_gate.py",
+    "world-check": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_world_clearance_and_stage_gate.py",
     "parity": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_visual_parity_loop.py",
     "audit": REPO_ROOT / "design_v2" / "verifiers" / "ludus_v6_triangulation_audit.py",
     "dispatch": REPO_ROOT / "design_v2" / "orchestrator" / "ludus_multi_agent_dispatcher.py",
@@ -259,6 +260,7 @@ def _print_help() -> None:
         "Pass-through subcommands:",
         "  godot-build   -> design_v2/foundry/godot_headless_builder.py",
         "  godot-gate    -> design_v2/verifiers/hd2d_godot_gate.py",
+        "  world-check   -> design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py",
         "  parity        -> design_v2/verifiers/hd2d_visual_parity_loop.py",
         "  audit         -> design_v2/verifiers/ludus_v6_triangulation_audit.py",
         "  dispatch      -> design_v2/orchestrator/ludus_multi_agent_dispatcher.py",

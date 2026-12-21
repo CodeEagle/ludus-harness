@@ -20,7 +20,8 @@ signal footstep_triggered(surface: String, world_pos: Vector3)
 @export var occlusion_rim_enabled: bool = true
 @export var oblique_height_compensation: float = 1.12
 @export var occlusion_rim_color: Color = Color(1.0, 0.86, 0.44, 0.96)
-@export var occlusion_fill_color: Color = Color(0.18, 0.34, 0.56, 0.36)
+@export var occlusion_fill_color: Color = Color(0.18, 0.34, 0.56, 0.0)
+@export_range(0.0, 1.0, 0.01) var occlusion_strength: float = 1.0
 
 # Static shared pools across all HD2DAnimatedActor instances (zero redundant GPU/shader allocations!)
 static var _shaders_loaded: bool = false
@@ -239,6 +240,7 @@ func setup(frames_res_path: String, pixel_size: float = 0.0138, shadow_radius: f
 		_occlusion_mat.set_shader_parameter("fill_color", occlusion_fill_color)
 		_occlusion_mat.set_shader_parameter("outline_px", 2.0)
 		_occlusion_mat.set_shader_parameter("lean_rad", 0.0)
+		_occlusion_mat.set_shader_parameter("strength", occlusion_strength)
 
 		occlusion_sprite.name = "OccludedSilhouetteSprite3D"
 		occlusion_sprite.sprite_frames = frames
@@ -617,7 +619,14 @@ static func vector_to_dir8(vec: Vector2) -> String:
 	return "ne"
 
 
-func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "stone") -> void:
+func set_occlusion_strength(strength_val: float) -> void:
+	## Fade occluded silhouette contour to 0.0 during bird's-eye overview shots and 1.0 in gameplay.
+	occlusion_strength = clampf(strength_val, 0.0, 1.0)
+	if _occlusion_mat != null:
+		_occlusion_mat.set_shader_parameter("strength", occlusion_strength)
+
+
+func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "stone", actual_speed_mps: float = -1.0) -> void:
 	if sprite.sprite_frames == null:
 		return
 	var wc := _get_weather_controller()
@@ -626,7 +635,8 @@ func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "st
 	var in_puddle := float(wc.call("is_position_in_puddle", global_position)) if (wc != null and wc.has_method("is_position_in_puddle")) else 0.0
 
 	var spd := vel_xz.length()
-	if spd > 0.12:
+	var wall_blocked := (actual_speed_mps >= 0.0 and actual_speed_mps < 0.18)
+	if spd > 0.12 and not wall_blocked:
 		_is_moving = true
 		_active_action_anim = &""
 		_action_return_to_idle = false
@@ -677,6 +687,11 @@ func update_locomotion(vel_xz: Vector2, delta: float, surface_type: String = "st
 				if am != null and am.has_method("play_footstep"):
 					am.play_footstep(eff_surface)
 	else:
+		if spd > 0.12 and wall_blocked:
+			var push_dir := vector_to_dir8(vel_xz)
+			if push_dir != _dir8:
+				_dir8 = push_dir
+				play_idle(_dir8)
 		if _is_moving:
 			_is_moving = false
 			play_idle(_dir8)

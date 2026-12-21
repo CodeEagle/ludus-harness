@@ -211,6 +211,62 @@ func focus_rack(world_pos: Vector3, yaw_deg: float = 0.0, dist_override: float =
 	cam_attrs.dof_blur_near_distance = maxf(3.0, _desired_distance - 5.5)
 
 
+func update_party_depth_focus(party_positions: Array[Vector3], has_occluded_member: bool = false) -> void:
+	## LUDUS-HARNESS v8.40 (`HD2D-PARTY-DOF-AB-01`):
+	## Widens DoF near/far focal envelope across all active party members (e.g., leader + followers
+	## spanning stairs or bridges) and softens near-blur transition when a member is occluded behind
+	## architecture so occluded silhouette contours remain crisp.
+	if party_positions.is_empty() or not is_instance_valid(camera):
+		return
+	var cam_pos: Vector3 = camera.global_position
+	var cam_fwd: Vector3 = -camera.global_transform.basis.z
+	if cam_fwd.length_squared() < 0.0001:
+		return
+	cam_fwd = cam_fwd.normalized()
+
+	var min_depth: float = 1e9
+	var max_depth: float = 0.0
+	for p in party_positions:
+		var depth: float = maxf(1.0, (p - cam_pos).dot(cam_fwd))
+		if depth < min_depth:
+			min_depth = depth
+		if depth > max_depth:
+			max_depth = depth
+	if min_depth > max_depth:
+		return
+
+	var near_pad: float = 5.2 if has_occluded_member else 3.8
+	var far_pad: float = 6.2
+	cam_attrs.dof_blur_near_distance = maxf(2.4, min_depth - near_pad)
+	cam_attrs.dof_blur_near_transition = 5.0 if has_occluded_member else 3.5
+	cam_attrs.dof_blur_far_distance = maxf(cam_attrs.dof_blur_near_distance + 6.0, max_depth + far_pad)
+
+
+func snap_for_ab_capture(focus_world_pos: Vector3, yaw_deg: float = 0.0, dist_override: float = -1.0) -> void:
+	## Deterministic zero-trauma, zero-lerp camera lock for repeatable Blockout/Clay/Textured A/B shots.
+	_trauma = 0.0
+	_shake_intensity = 0.0
+	_kick_offset = Vector2.ZERO
+	_zoom_punch_deg = 0.0
+	_has_tracked_actor = false
+	_target_focus = focus_world_pos + Vector3(0.0, 1.0, 0.0)
+	position = _target_focus
+	_desired_yaw = deg_to_rad(yaw_deg)
+	_orbit_yaw = _desired_yaw
+	if dist_override > 0.0:
+		_desired_distance = dist_override
+	camera.h_offset = 0.0
+	camera.v_offset = 0.0
+	camera.fov = _base_viewport_fov
+	var pitch_rad := deg_to_rad(_desired_pitch)
+	camera.position = Vector3(
+		sin(_orbit_yaw) * cos(pitch_rad) * _desired_distance,
+		-sin(pitch_rad) * _desired_distance,
+		cos(_orbit_yaw) * cos(pitch_rad) * _desired_distance
+	)
+	camera.look_at(global_position, Vector3.UP)
+
+
 func set_reduced_motion(enabled: bool) -> void:
 	reduced_motion = enabled
 	if reduced_motion:

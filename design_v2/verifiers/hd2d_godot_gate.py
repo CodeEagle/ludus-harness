@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.38 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
-(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V838-01`)
+LUDUS-HARNESS v8.40 — Universal Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate
+(`verifiers/hd2d_godot_gate.py`, Gate ID: `HD2D-GODOT-V840-01`)
 
 Modular orchestrator over the 5 domain rule modules in `design_v2/verifiers/hd2d_rules/`:
   - `materials_and_pbr`: Rules 1, 2, 13 (nearest/mipmaps/anisotropy, foliage, PBR & atmosphere)
@@ -43,7 +43,7 @@ _RESULT_METRIC_KEYS = (
     "has_anim_integrity", "anim_integrity_errors", "npc_clone_reuse_detected",
     "distinct_spriteframes_count", "min_ui_font_size", "small_font_locations",
     "emoji_glyph_locations", "format_ternary_mismatch_locations", "blender_doll_sprite_scripts",
-    "has_zone_spawn_routing", "dev_cheat_hud_locations", "has_occlusion_rim_pass",
+    "has_zone_spawn_routing", "dev_cheat_hud_locations", "has_occlusion_rim_pass", "has_clear_interior_occlusion_rim",
     "has_mobile_responsive_hud", "mobile_touch_dev_clutter", "has_dynamic_weather_system",
     "has_weather_particle_craft", "has_weather_ground_puddles", "has_weather_character_coupling",
     "has_day_night_cycle", "has_planar_puddle_reflection", "has_translucent_clear_water",
@@ -75,6 +75,7 @@ _RESULT_METRIC_KEYS = (
     "has_mobile_safe_web_pck_budget",
     "has_on_demand_chapter_pack_streaming",
     "has_resilient_pack_prefetch",
+    "wheel_suffix_glb_traps",
 )
 
 
@@ -124,7 +125,7 @@ def audit_hd2d_godot_project(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v8.39 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
+        description="LUDUS-HARNESS v8.40 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
     )
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")

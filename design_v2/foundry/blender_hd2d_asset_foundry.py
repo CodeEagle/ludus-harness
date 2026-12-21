@@ -186,11 +186,177 @@ def _gen_pixel_textures(tex_dir: Path, palette_mode: str = "eastern_dusk") -> di
     return paths
 
 
+def compute_terrace_overhang_profile(
+    sample_count: int,
+    seed: int = 42,
+    style: str = "snow_drift_icicle",
+) -> list[dict[str, float]]:
+    """
+    LUDUS-HARNESS v8.40 (`HD2D-TERRACE-TRIM-WHEEL-01`):
+    Compute non-periodic multi-cluster organic overhang dimensions along a terrace/wall lip.
+    Avoids uniform sine-wave repetition by combining incommensurate harmonic ratios with
+    seeded Gaussian cluster lobes so snow drifts, moss banks, or weathered stone copings
+    protrude naturally, fold down over retaining-wall tops, taper thin onto the walkable road,
+    and cluster drip accents (icicles / fern tufts) only at thick overhang lobes.
+    """
+    n = max(4, int(sample_count))
+    rng = random.Random(seed)
+    cluster_count = max(2, min(6, n // 4))
+    clusters = [
+        (rng.uniform(0.08, 0.92), rng.uniform(0.05, 0.14), rng.uniform(0.65, 1.0))
+        for _ in range(cluster_count)
+    ]
+    ph1, ph2, ph3 = rng.uniform(0.0, math.tau), rng.uniform(0.0, math.tau), rng.uniform(0.0, math.tau)
+    style_scale = {
+        "snow_drift_icicle": (1.0, 1.0, 1.0),
+        "moss_overhang_fern": (0.88, 1.12, 0.85),
+        "stone_coping": (0.72, 0.58, 0.92),
+    }.get(style, (1.0, 1.0, 1.0))
+    out_s, drop_s, in_s = style_scale
+
+    profile: list[dict[str, float]] = []
+    for i in range(n):
+        u = i / float(max(1, n - 1))
+        harm = (
+            0.46 * math.sin(u * math.tau * 1.37 + ph1)
+            + 0.34 * math.sin(u * math.tau * 2.83 + ph2)
+            + 0.20 * math.sin(u * math.tau * 5.19 + ph3)
+        ) * 0.5 + 0.5
+        lobe = 0.0
+        for cx, sigma, amp in clusters:
+            d = (u - cx) / max(1e-4, sigma)
+            lobe = max(lobe, amp * math.exp(-0.5 * d * d))
+        w = max(0.0, min(1.0, 0.38 * harm + 0.62 * lobe))
+        outward = (0.10 + 0.18 * w) * out_s
+        wall_drop = (0.12 + 0.22 * w) * drop_s
+        inward_taper = (0.22 + 0.20 * w) * in_s
+        top_thick = (0.045 + 0.085 * w) * out_s
+        accent_len = (0.14 + 0.24 * lobe) * drop_s if lobe >= 0.58 else 0.0
+        profile.append(
+            {
+                "u": u,
+                "weight": w,
+                "outward": outward,
+                "wall_drop": wall_drop,
+                "inward_taper": inward_taper,
+                "top_thick": top_thick,
+                "accent_len": accent_len,
+            }
+        )
+    return profile
+
+
+def build_organic_terrace_edge_trim(
+    name: str,
+    edge_points: list[tuple[float, float, float]],
+    outward_xy: tuple[float, float] = (0.0, -1.0),
+    style: str = "snow_drift_icicle",
+    seed: int = 42,
+    mat_cap=None,
+    mat_accent=None,
+):
+    """
+    Build an organic non-periodic terrace/retaining-wall lip overhang mesh in Blender (`bpy`/`bmesh`),
+    breaking rigid 90-degree ground edges while tapering to 0.01m inward so walkable capsule clearance
+    stays smooth. Spawns clustered drip accents (icicles / moss fern tufts / coping stones) at thick lobes.
+    """
+    import bpy
+    import bmesh
+    from mathutils import Vector
+
+    if len(edge_points) < 2:
+        raise ValueError("build_organic_terrace_edge_trim requires at least 2 edge_points.")
+
+    ox, oy = float(outward_xy[0]), float(outward_xy[1])
+    olen = math.hypot(ox, oy)
+    if olen < 1e-6:
+        ox, oy = 0.0, -1.0
+    else:
+        ox, oy = ox / olen, oy / olen
+
+    # Resample edge polyline into dense stations (~0.25m apart, >= 12 stations)
+    stations: list[Vector] = []
+    for idx in range(len(edge_points) - 1):
+        p0 = Vector(edge_points[idx])
+        p1 = Vector(edge_points[idx + 1])
+        seg_len = (p1 - p0).length
+        sub = max(3, int(math.ceil(seg_len / 0.25)))
+        start_s = 0 if idx == 0 else 1
+        for s in range(start_s, sub + 1):
+            stations.append(p0.lerp(p1, s / float(sub)))
+
+    prof = compute_terrace_overhang_profile(len(stations), seed=seed, style=style)
+    out_vec = Vector((ox, oy, 0.0))
+
+    bm = bmesh.new()
+    rings = []
+    for st, pr in zip(stations, prof):
+        # 4-vertex cross-section per station:
+        # 0: thin inward taper on terrace road (never trips player!)
+        # 1: crest above wall edge
+        # 2: protruding outward lip nose
+        # 3: folded skirt clinging down retaining wall top
+        v_in = bm.verts.new(st - out_vec * pr["inward_taper"] + Vector((0.0, 0.0, 0.01)))
+        v_crest = bm.verts.new(st + Vector((0.0, 0.0, pr["top_thick"])))
+        v_nose = bm.verts.new(st + out_vec * pr["outward"] + Vector((0.0, 0.0, pr["top_thick"] * 0.35)))
+        v_lip = bm.verts.new(st + out_vec * (pr["outward"] * 0.48) - Vector((0.0, 0.0, pr["wall_drop"])))
+        rings.append((v_in, v_crest, v_nose, v_lip))
+
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        for k in range(3):
+            bm.faces.new((r0[k], r1[k], r1[k + 1], r0[k + 1]))
+        bm.faces.new((r0[3], r1[3], r1[0], r0[0]))
+    bm.faces.new((rings[0][3], rings[0][2], rings[0][1], rings[0][0]))
+    bm.faces.new((rings[-1][0], rings[-1][1], rings[-1][2], rings[-1][3]))
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    uv_layer = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv_layer].uv = (co.x * 0.45, (co.y + co.z) * 0.45)
+
+    me = bpy.data.meshes.new(name + "_Mesh")
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(obj)
+    if mat_cap is not None:
+        obj.data.materials.append(mat_cap)
+
+    # Clustered drip accents (icicles / hanging ferns / coping stones) only on thick overhang lobes
+    accent_objs = []
+    for idx, (st, pr) in enumerate(zip(stations, prof)):
+        if pr["accent_len"] <= 0.0 or (idx % 2 == 1):
+            continue
+        alen = pr["accent_len"]
+        base_pos = st + out_vec * (pr["outward"] * 0.72) - Vector((0.0, 0.0, pr["wall_drop"] * 0.65 + alen * 0.5))
+        bpy.ops.mesh.primitive_cone_add(
+            vertices=5 if style != "stone_coping" else 6,
+            radius1=0.014 if style == "snow_drift_icicle" else 0.055,
+            radius2=0.055 if style == "snow_drift_icicle" else 0.025,
+            depth=alen,
+            location=(base_pos.x, base_pos.y, base_pos.z),
+        )
+        acc = bpy.context.active_object
+        acc.name = f"{name}_Accent_{idx}"
+        if mat_accent is not None:
+            acc.data.materials.append(mat_accent)
+        elif mat_cap is not None:
+            acc.data.materials.append(mat_cap)
+        acc.parent = obj
+        accent_objs.append(acc)
+
+    return obj
+
+
 def _run_blender_build(
     out_dir: Path,
     tex_dir: Path,
     palette_mode: str = "eastern_dusk",
     use_existing_tex: bool = False,
+    export_terrace_trim: bool = False,
 ) -> None:
     import bpy
     import bmesh
@@ -722,6 +888,22 @@ def _run_blender_build(
     add_cyl("SL_Finial", (0, 0, 2.26), 0.11, 0.03, 0.20, 6, m_stone)
     export_glb("hd2d_stone_lantern_prop.glb")
 
+    # Optional ASSET 8: Organic Terrace / Retaining-Wall Lip Overhang Trim (`hd2d_terrace_overhang_trim.glb`)
+    if export_terrace_trim:
+        clear_scene()
+        m_cap = make_matte_pixel_mat("Mat_TerraceCap", "grass", normal_strength=0.65)
+        m_stone = make_matte_pixel_mat("Mat_TerraceStone", "stone_flag", normal_strength=0.85)
+        build_organic_terrace_edge_trim(
+            "Terrace_OrganicOverhang",
+            edge_points=[(-3.0, 0.0, 0.0), (0.0, 0.0, 0.0), (3.0, 0.0, 0.0)],
+            outward_xy=(0.0, -1.0),
+            style="moss_overhang_fern",
+            seed=42,
+            mat_cap=m_cap,
+            mat_accent=m_stone,
+        )
+        export_glb("hd2d_terrace_overhang_trim.glb")
+
     # Clean up temporary procedural fallback directory so Godot's resource tree stays clean!
     if fallback_dir != tex_dir and fallback_dir.is_dir():
         import shutil as _shutil
@@ -730,15 +912,22 @@ def _run_blender_build(
 
 def main() -> int:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
-    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v7.0 Headless Blender HD-2D Curved-Eave & PBR Asset Foundry")
+    ap = argparse.ArgumentParser(description="LUDUS-HARNESS v8.40 Headless Blender HD-2D Curved-Eave & PBR Asset Foundry")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--tex-dir", default="")
     ap.add_argument("--palette", choices=("eastern_dusk", "gothic_nocturne"), default="eastern_dusk")
     ap.add_argument("--use-existing-tex", action="store_true", help="Reuse artist PBR textures (albedo + _normal + _roughness) found in --tex-dir")
+    ap.add_argument("--export-terrace-trim", action="store_true", help="Also export organic terrace edge overhang trim (`hd2d_terrace_overhang_trim.glb`).")
     args = ap.parse_args(argv)
     out_dir = Path(args.out_dir)
     tex_dir = Path(args.tex_dir) if args.tex_dir else (out_dir / "textures")
-    _run_blender_build(out_dir, tex_dir, palette_mode=args.palette, use_existing_tex=bool(args.use_existing_tex))
+    _run_blender_build(
+        out_dir,
+        tex_dir,
+        palette_mode=args.palette,
+        use_existing_tex=bool(args.use_existing_tex),
+        export_terrace_trim=bool(args.export_terrace_trim),
+    )
     return 0
 
 

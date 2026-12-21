@@ -12,6 +12,7 @@ from .context import (
     parse_gd_string_literal,
     strip_gd_comments,
 )
+from hd2d_world_clearance_and_stage_gate import find_glb_wheel_suffix_traps
 
 
 def _normalized_lf_sha256(path: Path) -> str:
@@ -380,6 +381,20 @@ def run_world_weather_and_safety_rules(ctx: HD2DAuditContext) -> None:
     has_reduced_motion_camera = bool(re.search(r"\breduced_motion\b", ctx.all_gd_clean))
     has_gilland_erosion_vfx = bool(re.search(r"\berosion_progress\b", ctx.all_shaders + "\n" + ctx.all_gd_clean))
 
+    # 76. HD2D-GLB-WHEEL-TRAP-01 (v8.40 — Ban Raw `_Wheel`/`-wheel` GLB Suffixes Auto-Converted to VehicleWheel3D)
+    wheel_suffix_glb_traps: List[str] = []
+    for glb_path in sorted(ctx.godot_dir.rglob("*.glb")):
+        if ".godot" in glb_path.parts or not glb_path.is_file():
+            continue
+        for node_name in find_glb_wheel_suffix_traps(glb_path):
+            wheel_suffix_glb_traps.append(f"{glb_path.name}:{node_name}")
+    if wheel_suffix_glb_traps:
+        (ctx.issues if (ctx.enforce_strict or ctx.enforce_commercial) else ctx.warnings).append(
+            "HD2D_GLB_WHEEL_SUFFIX_TRAP: GLB node/mesh names ending in `_Wheel`/`-wheel` ("
+            + ", ".join(wheel_suffix_glb_traps[:6])
+            + ") are silently converted to physics-drifting `VehicleWheel3D` nodes by Godot 4; rename suffix (e.g. `_WheelRim`) (HD2D-GLB-WHEEL-TRAP-01)."
+        )
+
     ctx.metrics.update(
         {
             "coord_wall_files": coord_wall_files,
@@ -406,5 +421,6 @@ def run_world_weather_and_safety_rules(ctx: HD2DAuditContext) -> None:
             "has_stevens_audio_buses": has_stevens_audio_buses,
             "has_reduced_motion_camera": has_reduced_motion_camera,
             "has_gilland_erosion_vfx": has_gilland_erosion_vfx,
+            "wheel_suffix_glb_traps": wheel_suffix_glb_traps,
         }
     )

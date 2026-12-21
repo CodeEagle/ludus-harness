@@ -44,14 +44,28 @@ def run_camera_and_cutaway_rules(ctx: HD2DAuditContext) -> None:
             "HD2D_DOF_MISSING_BATTLE_FOCUS_RACK: add dynamic battle focus rack / camera orbit between caster and distant Boss."
         )
 
-    # 26. HD2D-OCCLUSION-RIM-01 (v8.4 — WebGL2-Safe 2-Pass Occluded Character Silhouette Rim Highlight)
+    # 26. HD2D-OCCLUSION-RIM-01 (v8.4/v8.40 — WebGL2-Safe 2-Pass Clear-Interior Occluded Character Silhouette Rim)
+    occ_shader_paths = [
+        p for p in ctx.godot_dir.rglob("hd2d_occluded_silhouette.gdshader") if ".godot" not in p.parts
+    ]
     has_occlusion_rim_pass = (not ctx.has_animated_actors) or bool(
-        any(p.name == "hd2d_occluded_silhouette.gdshader" for p in ctx.godot_dir.rglob("*.gdshader") if ".godot" not in p.parts)
+        occ_shader_paths
         or (
             re.search(r"depth_test_disabled", ctx.all_shaders)
             and re.search(r"render_priority\s*=", ctx.all_gd_clean)
         )
     )
+    has_clear_interior_occlusion_rim = True
+    if occ_shader_paths:
+        occ_txt = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in occ_shader_paths)
+        has_zero_fill = bool(re.search(r"fill_color\s*:\s*source_color\s*=\s*vec4\([^)]*,\s*0(?:\.0+)?\s*\)", occ_txt))
+        has_interior_discard = bool(re.search(r"if\s*\(\s*out_a\s*<\s*0\.\d+\s*\)\s*\{\s*discard;", occ_txt, re.S))
+        has_clear_interior_occlusion_rim = has_zero_fill and has_interior_discard
+        if not has_clear_interior_occlusion_rim:
+            ctx.warnings.append(
+                "HD2D_OCCLUSION_INTERIOR_FILLED: `hd2d_occluded_silhouette.gdshader` fills occluded character interior with opaque tint; "
+                "default `fill_color.a = 0.0` and `discard` interior non-rim pixels so roof tiles stay clear inside the golden contour (HD2D-OCCLUSION-CLEAR-RIM-01)."
+            )
     if not has_occlusion_rim_pass:
         ctx.warnings.append(
             "HD2D_OCCLUSION_RIM_MISSING: animated 3D sprite actors lack a WebGL2-safe occluded silhouette rim pass "
@@ -143,6 +157,7 @@ def run_camera_and_cutaway_rules(ctx: HD2DAuditContext) -> None:
             "has_tilt_shift_dof": has_dof,
             "has_battle_focus_rack": has_focus_rack,
             "has_occlusion_rim_pass": has_occlusion_rim_pass,
+            "has_clear_interior_occlusion_rim": has_clear_interior_occlusion_rim,
             "roof_scale_shrink_files": roof_scale_shrink_files,
             "has_roof_cutaway_shader": has_roof_cutaway_shader,
             "tight_overworld_cam_files": tight_overworld_cam_files,
