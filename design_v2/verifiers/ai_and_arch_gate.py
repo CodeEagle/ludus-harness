@@ -53,7 +53,7 @@ def audit_ai_and_arch_static(
     # including parenthesized expressions like `Math.min((now - lastTs) / 1000, 0.05)`!
     has_dt_clamp = bool(
         re.search(
-            r"Math\.min\s*\(\s*(?:0?\.(?:0\d+|10*)\b\s*,|(?:[^(),]*|\([^()]*\))+\s*,\s*0?\.(?:0\d+|10*)\b\s*\))",
+            r"Math\.min\s*\(\s*(?:0?\.(?:0\d+|10*)\b\s*,|(?:[^(),]|\([^()]*\))+\s*,\s*0?\.(?:0\d+|10*)\b\s*\))",
             combined_js,
         )
         or re.search(r"\bcreateFixedStepLoop\b|\bcreateTimeScaleController\b", combined_js)

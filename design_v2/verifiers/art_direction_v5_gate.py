@@ -30,6 +30,7 @@ VALID_VISUAL_TRACKS = (
     "pure_stylized_25d_procedural",
     "integer_grid_pixel",
     "hd2d_3d_pixel_diorama",
+    "hd2d_html_threejs_diorama",
     "cinematic_25d_pixel_pbr",
 )
 
@@ -153,6 +154,11 @@ def detect_visual_medium_track(project_root: Optional[Path]) -> str:
         or (project_root / "project.godot").is_file()
     ):
         return "hd2d_3d_pixel_diorama"
+    if project_root and (
+        (project_root / "vendor" / "ludus" / "ludus_hd2d_three_kit.js").is_file()
+        or (project_root / "public" / "vendor" / "ludus" / "ludus_hd2d_three_kit.js").is_file()
+    ):
+        return "hd2d_html_threejs_diorama"
     return resolved
 
 
@@ -202,11 +208,17 @@ def audit_art_direction_v5(
 
     bible = _load_art_bible(project_root)
     track, unknown_track, track_source_field = _resolve_visual_medium_track(bible)
-    if track_source_field is None and project_root and (
-        (project_root / "godot_project" / "project.godot").is_file()
-        or (project_root / "project.godot").is_file()
-    ):
-        track = "hd2d_3d_pixel_diorama"
+    if track_source_field is None and project_root:
+        if (
+            (project_root / "godot_project" / "project.godot").is_file()
+            or (project_root / "project.godot").is_file()
+        ):
+            track = "hd2d_3d_pixel_diorama"
+        elif (
+            (project_root / "vendor" / "ludus" / "ludus_hd2d_three_kit.js").is_file()
+            or (project_root / "public" / "vendor" / "ludus" / "ludus_hd2d_three_kit.js").is_file()
+        ):
+            track = "hd2d_html_threejs_diorama"
     has_painted_bg = bool(
         re.search(r"\bbg_[a-z0-9_]+\b", combined_js)
         or (project_root and any((project_root / "baked_assets").glob("bg_*.*")) if (project_root and (project_root / "baked_assets").is_dir()) else False)
@@ -231,10 +243,15 @@ def audit_art_direction_v5(
     ai_box_hud = bool(AI_DARK_BOX_HUD_RE.search(combined_css))
 
     has_north_star = _has_north_star_artifact(project_root)
-    has_60_30_10 = isinstance(bible.get("palette_60_30_10"), dict) and len(bible.get("palette_60_30_10") or {}) >= 3
+    has_60_30_10 = (
+        (isinstance(bible.get("palette_60_30_10"), dict) and len(bible.get("palette_60_30_10") or {}) >= 3)
+        or (isinstance(bible.get("palette_oklch"), dict) and len(bible.get("palette_oklch") or {}) >= 3)
+    )
     cam_pitch = bible.get("camera_pitch_deg")
     if cam_pitch is None and isinstance(bible.get("camera"), dict):
         cam_pitch = bible["camera"].get("pitch_deg")
+    if cam_pitch is None and isinstance(bible.get("camera_and_scale"), dict):
+        cam_pitch = bible["camera_and_scale"].get("pitch_deg")
 
     issues: List[str] = []
     warnings: List[str] = []

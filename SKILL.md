@@ -1,11 +1,11 @@
 ---
 name: ludus-harness
-description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, zero-CDN HTML5 + Three.js WebGL2 HD-2D, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
+description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, Cinematic 2.5D Pixel-Noir (real-time 3D GLB + 360-degree 3D-to-pixel foundry), zero-CDN HTML5 + Three.js WebGL2 HD-2D, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / AAA 3D VFX / deterministic test hooks / audio / weather / day-night / roof-cutaway systems, or run deterministic verification, evidence scorecards, and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.42.1`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.43.0`) — Universal Game Engineering & Art Direction Skill
 
-This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
+This skill packages the **LUDUS-HARNESS** 23-book game development methodology, 19 zero-CDN Web runtime kits, 12 Godot 4 `.gd` kits + 19 `.gdshader` shaders, 20+ Blender/360-degree 3D-to-pixel foundries, and 43 non-bypassable verification gates into an actionable agent workflow.
 
 > **Constitution**: Always read and obey [`AGENTS.md`](./AGENTS.md) before modifying harness code:
 > 1. **Zero Game-Specific Hacks** — never hardcode game titles, demo identifiers, or magic genre branches into universal kits/gates.
@@ -24,8 +24,9 @@ Never mix mismatched visual mediums (e.g., painted backdrops with crude geometri
 | **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](./design_v2/verifiers/north_star_fidelity_gate.py) |
 | **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](./design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](./design_v2/foundry/godot_headless_builder.py) |
 | **Track D-Web (`hd2d_html_threejs_diorama`)** | Zero-CDN HTML5 + Three.js WebGL2 HD-2D 3D pixel diorama JRPGs | [`design_v2/runtime/ludus_hd2d_three_kit.js`](./design_v2/runtime/ludus_hd2d_three_kit.js), [`design_v2/verifiers/hd2d_web_gate.py`](./design_v2/verifiers/hd2d_web_gate.py) |
+| **Track E (`cinematic_25d_pixel_pbr`)** | *The Last Night / Replaced*-style Three.js Cinematic 2.5D Pixel-Noir (real-time 3D `.glb` cast or 360° 3D-baked `actor_atlas.v2`) | [`design_v2/runtime/ludus_cinematic_25d_three_kit.js`](./design_v2/runtime/ludus_cinematic_25d_three_kit.js), [`design_v2/foundry/character_360_pipeline.py`](./design_v2/foundry/character_360_pipeline.py), [`design_v2/verifiers/cinematic_25d_gate.py`](./design_v2/verifiers/cinematic_25d_gate.py) |
 
-Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md), [`design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md`](./design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md), [`design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md`](./design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md), [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](./design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md), [`design_v2/37_LUDUS_HARNESS_V842_DEPTH_DOF_SSAO_AND_CRAFT_ART_GATE.md`](./design_v2/37_LUDUS_HARNESS_V842_DEPTH_DOF_SSAO_AND_CRAFT_ART_GATE.md), and [`design/combat_attack_choreography_playbook.md`](./design/combat_attack_choreography_playbook.md).
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/21_LUDUS_HARNESS_V815_CINEMATIC_25D_RUNTIME_AND_CLEANROOM_LOOP.md`](./design_v2/21_LUDUS_HARNESS_V815_CINEMATIC_25D_RUNTIME_AND_CLEANROOM_LOOP.md), [`design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md`](./design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md), [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](./design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md), [`design_v2/37_LUDUS_HARNESS_V842_DEPTH_DOF_SSAO_AND_CRAFT_ART_GATE.md`](./design_v2/37_LUDUS_HARNESS_V842_DEPTH_DOF_SSAO_AND_CRAFT_ART_GATE.md), [`design_v2/38_LUDUS_HARNESS_V843_UNIFIED_BOOKS_HARNESS_GAMES_INTROSPECTION.md`](./design_v2/38_LUDUS_HARNESS_V843_UNIFIED_BOOKS_HARNESS_GAMES_INTROSPECTION.md), [`design_v2/39_LUDUS_HARNESS_V843_THREEJS_SKILLS_ABSORPTION_AND_REMEDIATION.md`](./design_v2/39_LUDUS_HARNESS_V843_THREEJS_SKILLS_ABSORPTION_AND_REMEDIATION.md), and [`design/combat_attack_choreography_playbook.md`](./design/combat_attack_choreography_playbook.md).
 
 ---
 
@@ -113,12 +114,29 @@ python3 -m ludus hd2d-web-gate --project-root <project> --strict --commercial
 
 ---
 
-## 5. Mandatory Live Visual Inspection & Closure Checklist
+## 5. Track E Cinematic 2.5D Pixel-Noir, 360° 3D-to-Pixel Foundry & Three.js AAA VFX (`v8.43.0`)
+
+For Three.js Cinematic 2.5D Pixel-Noir (`cinematic_25d_pixel_pbr`) and any Three.js WebGL2 action/diorama build:
+- **Cinematic 2.5D Runtime & Combat Fairness**: Wire [`design_v2/runtime/ludus_cinematic_25d_three_kit.js`](./design_v2/runtime/ludus_cinematic_25d_three_kit.js) (real-time `ludus.actor_glb.v1` 3D pixel-cel actors, skinned 3D dodge/attack ghost trails, planar wet-puddle reflections, coupled weather/shelter wetness, always-landscape mobile D-pad), [`design_v2/runtime/ludus_action_timeline_kit.js`](./design_v2/runtime/ludus_action_timeline_kit.js) (phase-driven Startup/Active/Recovery combat clips), and [`design_v2/runtime/ludus_combat_fairness_kit.js`](./design_v2/runtime/ludus_combat_fairness_kit.js) (attacker tokens, reaction latency floor, telegraph windows).
+- **360° Continuous 3D-to-Pixel & GLB Character Foundry**: Build continuous humanoid meshes (`trunk_zone_islands <= 18`), contact-IK locomotion, and OKLab cluster-quantized sprites/GLBs via [`design_v2/foundry/character_360_pipeline.py`](./design_v2/foundry/character_360_pipeline.py), [`design_v2/foundry/gltf_character_foundry.py`](./design_v2/foundry/gltf_character_foundry.py), and [`design_v2/foundry/scene_prop_360_pipeline.py`](./design_v2/foundry/scene_prop_360_pipeline.py). Verify `.glb` craft and 3-bone limb chains (`>= 3` bones per arm/leg, zero destructive scale tracks).
+- **Three.js AAA VFX, Deterministic Test Hooks & Diagnostics (`THREE-VFX-DIAG-V843-01`)**: Wire [`design_v2/runtime/ludus_three_vfx_and_test_hooks_kit.js`](./design_v2/runtime/ludus_three_vfx_and_test_hooks_kit.js) for:
+  - 5-beat VFX timing grammar (`50–110ms` stillness hold dip before `1–3f` climax punch, zero-alloc scrubbable `evaluateAt(t)` without `Math.random()`, `setReducedMotion`), 11 3D topology archetypes (no flat spinning-circle spam), 2-pass `opaqueGroup` vs `vfxRootGroup` `DepthTexture` soft intersections, NaN-safe GLSL (`pow(max(0.0001, x), p)`), and Peak Combat Budget (`drawCalls <= 45` desktop / `<= 20` mobile, 4 shared procedural textures `<= 384px` / `<= 256px`, pooled `PointLight`s `<= 3` / `<= 1`, fullscreen overdraw `<= 3` / `<= 2`).
+  - `window.__THREE_GAME_TEST_HOOKS__` (`setSeed`, `setState`, `setPausedForScreenshot`, `stepFixedFrames`) and `window.__THREE_GAME_DIAGNOSTICS__` (`frame`, `drawCalls`, `triangles`, `frameTimeMs`), plus all 7 UI states (`gameplay`, `pause`, `settings`, `fail/retry`, `win/milestone`, `loading`, `touch controls`).
+```bash
+python3 -m ludus cinematic-25d-gate --project-root <project> --strict
+python3 -m ludus three-vfx-gate --project-root <project> --strict --require-hooks-and-ui
+python3 -m ludus evidence-gate --manifest <project>/artifacts/evidence.json --target-tier Premium
+```
+
+---
+
+## 6. Mandatory Live Visual Inspection, Fresh Run-ID Evidence & Closure Checklist
 
 Never declare victory from static checks alone:
 1. Serve the WebGL2 build over HTTP/1.1 (`0.0.0.0`), launch headless Chromium/Playwright with WebGL enabled, verify **0 console errors, 0 page errors, 0 WebGL errors**.
-2. Capture screenshots covering Title Screen, Day/Clear, Night/Rain (puddles & reflections), Dawn/Snow, Roof-Cutaway Interior, Boss Battle, and Mobile Portrait (`390x844`), and **visually inspect every screenshot** before delivering.
+2. Capture screenshots with a fresh `run_id` and pre-declared `(viewport, state)` slots in `artifacts/evidence.json` covering Title Screen, Active Gameplay (real input), Pause/Settings/Win/Fail, Day/Clear, Night/Rain (puddles & reflections), and Mobile (`390x844`), verify via `python3 -m ludus evidence-gate` (10-category `0–3` AAA Visual Scorecard + pixel falsification), and **visually inspect every screenshot** before delivering.
 3. Run the full harness regression suite whenever updating `ludus-harness`:
+   - `python3 -m ludus doctor`
    - `python3 -m unittest discover -s design_v2/verifiers -p "test_*.py"`
    - `python3 -m unittest discover -s design/verifiers -p "test_*.py"`
    - `python3 -m py_compile` on modified Python scripts and `node --check` on modified JS kits.

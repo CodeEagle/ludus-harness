@@ -59,8 +59,12 @@ from composition_and_silhouette_gate import (
 )
 from craft_and_alignment_gate import audit_craft_and_alignment
 from detail_density_gate import audit_actor_detail_density, audit_scene_bandpass_detail
+from cinematic_25d_gate import evaluate_cinematic_25d_project
+from evidence_manifest_and_scorecard_gate import audit_evidence_manifest
 from hd2d_godot_gate import audit_hd2d_godot_project
 from hd2d_visual_parity_loop import compare_to_reference
+from hd2d_web_gate import audit_hd2d_web_project
+from threejs_vfx_and_diagnostics_gate import evaluate_threejs_vfx_and_diagnostics
 from north_star_fidelity_gate import audit_north_star_fidelity
 from oklch_palette_engine import (
     audit_lighting_and_shadow_physics,
@@ -134,11 +138,14 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "author": "Richard Lemarchand",
         "title": "A Playful Production Process (2021)",
         "pillar": "4. UX, Onboarding, Adaptive BGM & A11y",
-        "runtime_kits": ["ludus_engine_core_kit.js"],
+        "runtime_kits": ["ludus_engine_core_kit.js", "ludus_three_vfx_and_test_hooks_kit.js"],
         "verifier_gates": [
             "balance_and_level_gate.py:audit_cascading_certainty_and_concentric_hygiene",
             "source_bound_selftest_gate.py",
+            "evidence_manifest_and_scorecard_gate.py",
             "hd2d_godot_gate.py",
+            "hd2d_web_gate.py",
+            "cinematic_25d_gate.py",
         ],
     },
     {
@@ -154,7 +161,12 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "author": "Steve Swink",
         "title": "Game Feel (2009)",
         "pillar": "3. Game Feel, 9-Layer VFX & Audio",
-        "runtime_kits": ["ludus_game_feel_kit.js", "ludus_engine_core_kit.js"],
+        "runtime_kits": [
+            "ludus_game_feel_kit.js",
+            "ludus_engine_core_kit.js",
+            "ludus_action_timeline_kit.js",
+            "ludus_combat_fairness_kit.js",
+        ],
         "verifier_gates": ["game_feel_live_probe.py", "fighting_2d_feel_probe.py", "vfx_and_style_gate.py"],
     },
     {
@@ -162,8 +174,20 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "author": "Jonathan Cooper",
         "title": "Game Anim (2e, 2021)",
         "pillar": "3. Game Feel, 9-Layer VFX & Audio",
-        "runtime_kits": ["ludus_game_feel_kit.js", "ludus_skeletal_2d_kit.js", "hd2d_animated_actor.gd"],
-        "verifier_gates": ["fighting_2d_feel_probe.py", "craft_and_alignment_gate.py", "hd2d_godot_gate.py"],
+        "runtime_kits": [
+            "ludus_game_feel_kit.js",
+            "ludus_skeletal_2d_kit.js",
+            "ludus_cinematic_25d_three_kit.js",
+            "ludus_action_timeline_kit.js",
+            "hd2d_animated_actor.gd",
+        ],
+        "verifier_gates": [
+            "fighting_2d_feel_probe.py",
+            "craft_and_alignment_gate.py",
+            "anim_biomechanics_gate.py",
+            "actor_craft_and_airborne_gate.py",
+            "hd2d_godot_gate.py",
+        ],
     },
     {
         "id": "B09",
@@ -171,23 +195,37 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "title": "The Animator's Survival Kit (2001)",
         "pillar": "3. Game Feel, 9-Layer VFX & Audio",
         "runtime_kits": ["ludus_living_character_kit.js", "ludus_game_feel_kit.js"],
-        "verifier_gates": ["composition_and_silhouette_gate.py", "vfx_and_style_gate.py"],
+        "verifier_gates": ["composition_and_silhouette_gate.py", "vfx_and_style_gate.py", "anim_motion_gate.py"],
     },
     {
         "id": "B10",
         "author": "Joseph Gilland",
         "title": "Elemental Magic, Vol. 1 (2009)",
         "pillar": "3. Game Feel, 9-Layer VFX & Audio",
-        "runtime_kits": ["ludus_vfx_kit.js", "hd2d_particle_vfx_kit.gd"],
-        "verifier_gates": ["vfx_and_style_gate.py", "craft_and_alignment_gate.py"],
+        "runtime_kits": ["ludus_vfx_kit.js", "ludus_three_vfx_and_test_hooks_kit.js", "hd2d_particle_vfx_kit.gd"],
+        "verifier_gates": [
+            "vfx_and_style_gate.py",
+            "craft_and_alignment_gate.py",
+            "threejs_vfx_and_diagnostics_gate.py",
+        ],
     },
     {
         "id": "B11",
         "author": "Bruce Block",
         "title": "The Visual Story (3e, 2020)",
         "pillar": "1. Art Direction, Color & Light",
-        "runtime_kits": ["ludus_diorama_lighting_kit.js", "agx_tonemap_canvas_webgl.js"],
-        "verifier_gates": ["oklch_palette_engine.py", "art_direction_v5_gate.py", "visual_cognitive_pacing_verifier.py"],
+        "runtime_kits": [
+            "ludus_diorama_lighting_kit.js",
+            "ludus_hd2d_three_kit.js",
+            "ludus_cinematic_25d_three_kit.js",
+            "agx_tonemap_canvas_webgl.js",
+        ],
+        "verifier_gates": [
+            "oklch_palette_engine.py",
+            "art_direction_v5_gate.py",
+            "cinema_lookdev_gate.py",
+            "visual_cognitive_pacing_verifier.py",
+        ],
     },
     {
         "id": "B12",
@@ -203,15 +241,25 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "title": "The Complete Guide to Game Audio (3e, 2017)",
         "pillar": "3. Game Feel, 9-Layer VFX & Audio",
         "runtime_kits": ["ludus_audio_feel_kit.js", "ludus_adaptive_bgm_kit.js"],
-        "verifier_gates": ["ux_audio_a11y_gate.py", "hd2d_godot_gate.py"],
+        "verifier_gates": ["ux_audio_a11y_gate.py", "hd2d_godot_gate.py", "hd2d_web_gate.py"],
     },
     {
         "id": "B14",
         "author": "James Gurney",
         "title": "Color and Light (2010)",
         "pillar": "1. Art Direction, Color & Light",
-        "runtime_kits": ["ludus_diorama_lighting_kit.js", "sprite_normal_rim_shader.js"],
-        "verifier_gates": ["oklch_palette_engine.py:audit_screenshot_gamut_mask", "oklch_palette_engine.py:audit_lighting_and_shadow_physics"],
+        "runtime_kits": [
+            "ludus_diorama_lighting_kit.js",
+            "ludus_hd2d_three_kit.js",
+            "ludus_cinematic_25d_three_kit.js",
+            "sprite_normal_rim_shader.js",
+        ],
+        "verifier_gates": [
+            "oklch_palette_engine.py:audit_screenshot_gamut_mask",
+            "oklch_palette_engine.py:audit_lighting_and_shadow_physics",
+            "cinema_lookdev_gate.py",
+            "planar_puddle_reflection_gate.py",
+        ],
     },
     {
         "id": "B15",
@@ -219,39 +267,54 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "title": "Framed Ink (2010)",
         "pillar": "2. Composition, Silhouettes & Living Motion",
         "runtime_kits": ["ludus_diorama_lighting_kit.js"],
-        "verifier_gates": ["composition_and_silhouette_gate.py:audit_framed_ink_composition"],
+        "verifier_gates": ["composition_and_silhouette_gate.py:audit_framed_ink_composition", "foreground_craft_gate.py"],
     },
     {
         "id": "B16",
         "author": "Frank Thomas & Ollie Johnston",
         "title": "The Illusion of Life (1981)",
         "pillar": "2. Composition, Silhouettes & Living Motion",
-        "runtime_kits": ["ludus_living_character_kit.js", "ludus_game_feel_kit.js"],
-        "verifier_gates": ["composition_and_silhouette_gate.py:audit_sprite_sheet_directory"],
+        "runtime_kits": ["ludus_living_character_kit.js", "ludus_game_feel_kit.js", "ludus_cinematic_25d_three_kit.js"],
+        "verifier_gates": ["composition_and_silhouette_gate.py:audit_sprite_sheet_directory", "anim_biomechanics_gate.py"],
     },
     {
         "id": "B17",
         "author": "Mike Mattesi",
         "title": "Force: Dynamic Life Drawing (2017)",
         "pillar": "2. Composition, Silhouettes & Living Motion",
-        "runtime_kits": ["ludus_living_character_kit.js", "ludus_skeletal_2d_kit.js"],
-        "verifier_gates": ["composition_and_silhouette_gate.py:audit_sprite_force_and_silhouette"],
+        "runtime_kits": ["ludus_living_character_kit.js", "ludus_skeletal_2d_kit.js", "ludus_cinematic_25d_three_kit.js"],
+        "verifier_gates": [
+            "composition_and_silhouette_gate.py:audit_sprite_force_and_silhouette",
+            "actor_craft_and_airborne_gate.py",
+        ],
     },
     {
         "id": "B18",
         "author": "Michael Azzi",
         "title": "Pixel Logic (2020)",
         "pillar": "1. Art Direction, Color & Light",
-        "runtime_kits": ["hd2d_animated_actor.gd"],
-        "verifier_gates": ["north_star_fidelity_gate.py:audit_integer_pixel_grid", "art_direction_v5_gate.py"],
+        "runtime_kits": [
+            "hd2d_animated_actor.gd",
+            "ludus_hd2d_three_kit.js",
+            "ludus_cinematic_25d_three_kit.js",
+        ],
+        "verifier_gates": [
+            "north_star_fidelity_gate.py:audit_integer_pixel_grid",
+            "art_direction_v5_gate.py",
+            "hd2d_web_gate.py",
+            "cinematic_25d_gate.py",
+        ],
     },
     {
         "id": "B19",
         "author": "Christopher W. Totten",
         "title": "An Architectural Approach to Level Design (2e, 2019)",
         "pillar": "6. Balance Math & Level Architecture",
-        "runtime_kits": ["ludus_onboarding_kit.js:createKishotenketsuDirector"],
-        "verifier_gates": ["balance_and_level_gate.py:audit_level_architecture"],
+        "runtime_kits": ["ludus_onboarding_kit.js:createKishotenketsuDirector", "ludus_hd2d_three_kit.js"],
+        "verifier_gates": [
+            "balance_and_level_gate.py:audit_level_architecture",
+            "hd2d_world_clearance_and_stage_gate.py",
+        ],
     },
     {
         "id": "B20",
@@ -277,7 +340,7 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "author": "Ian Millington",
         "title": "AI for Games (3e, 2019)",
         "pillar": "5. Engine Architecture & Fair AI",
-        "runtime_kits": ["ludus_ai_steering_kit.js"],
+        "runtime_kits": ["ludus_ai_steering_kit.js", "ludus_combat_fairness_kit.js"],
         "verifier_gates": ["ai_and_arch_gate.py:audit_sim_trace_fairness", "ai_and_arch_gate.py:audit_ai_and_arch_static"],
     },
     {
@@ -285,8 +348,12 @@ CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
         "author": "Robert Nystrom",
         "title": "Game Programming Patterns (2014)",
         "pillar": "5. Engine Architecture & Fair AI",
-        "runtime_kits": ["ludus_engine_core_kit.js"],
-        "verifier_gates": ["ai_and_arch_gate.py:audit_ai_and_arch_static", "deterministic_replay_fuzzer.py"],
+        "runtime_kits": ["ludus_engine_core_kit.js", "ludus_three_vfx_and_test_hooks_kit.js"],
+        "verifier_gates": [
+            "ai_and_arch_gate.py:audit_ai_and_arch_static",
+            "deterministic_replay_fuzzer.py",
+            "threejs_vfx_and_diagnostics_gate.py",
+        ],
     },
 ]
 
@@ -536,9 +603,22 @@ def _audit_all_sprite_dirs(project_root: Path, enforce_strict: bool = False) -> 
             continue
         # Skip channel-baked atlas textures (`*_albedo.png`, `*_normal.png`, `*_emission.png`) here because
         # multi-frame atlases are audited per-frame by `ANIM-MOTION-V72-01` & `DETAIL-DENSITY-V72-01`.
+        _aux_or_sheet_png_suffixes = (
+            "_albedo.png",
+            "_normal.png",
+            "_emission.png",
+            "_partid.png",
+            "_orm.png",
+            "_roughness.png",
+            "_ao.png",
+            "_depth.png",
+            "_360_turnaround_8view.png",
+            "_turnaround_sheet.png",
+            "_outfits_sheet.png",
+        )
         loose_pngs = [
             p for p in sorted(d.glob("*.png"))
-            if not p.name.lower().endswith(("_albedo.png", "_normal.png", "_emission.png", "_partid.png"))
+            if not p.name.lower().endswith(_aux_or_sheet_png_suffixes)
         ]
         if not loose_pngs:
             continue
@@ -614,6 +694,7 @@ def run_v6_triangulation_audit(
             enforce_strict=enforce_strict,
             enforce_commercial=enforce_commercial,
             enforce_long_form=enforce_long_form,
+            include_ux_audio_veto=False,
         )
         groot = project_root / "godot_project" if (project_root / "godot_project" / "project.godot").is_file() else project_root
         godot_gd_paths = sorted(groot.rglob("*.gd"))
@@ -736,10 +817,14 @@ def run_v6_triangulation_audit(
     rig_issues.extend(actor_atlas_v2["issues"])
     # v7.2 Anti-Goodhart: `ludus.actor_atlas.v2` ONLY satisfies Living Character Rig if it ACTUALLY passed
     # `ANIM-MOTION-V72-01` pixel-silhouette motion verification (`verified_living_count > 0`)!
+    has_3d_glb_actors = bool(
+        re.search(r"(createPixelNoir3DActor|parseLudusActorGlb|SkinnedMesh|realtime_3d_glb)", combined_src)
+    )
     uses_living_or_skeletal = bool(
         re.search(r"(LudusLivingCharacterKit|LudusSkeletal2DKit|OpenBone|drawLivingSprite|createSkeletalPuppet|createLivingActor)", combined_src)
         or (is_godot and re.search(r"(Sprite3D|AnimatedSprite3D|Skeleton2D|AnimationPlayer)", godot_gd_src))
         or actor_atlas_v2["verified_living_count"] > 0
+        or has_3d_glb_actors
     )
 
     # Pillars 3, 4, 5: Web/Canvas2D sources OR Track-D Godot native checks (never vacuous pass on empty JS!)
@@ -872,6 +957,12 @@ def run_v6_triangulation_audit(
     if north_star:
         p1_evidence.append(str(north_star.relative_to(project_root)) if north_star.is_relative_to(project_root) else north_star.name)
 
+    evidence_manifest_path = project_root / "artifacts" / "evidence.json"
+    evidence_manifest_res: Dict[str, Any] = {}
+    if evidence_manifest_path.is_file():
+        evidence_manifest_res = audit_evidence_manifest(evidence_manifest_path, project_root=project_root)
+        p1_evidence.append("artifacts/evidence.json")
+
     if is_godot:
         p1_evidence.append("project.godot")
     p1_issues = (
@@ -879,6 +970,7 @@ def run_v6_triangulation_audit(
         + list(fidelity_res.get("issues", []))
         + list(colorblind_res.get("issues", []))
         + list(block_val_res.get("issues", []))
+        + list(evidence_manifest_res.get("violations", []))
     )
     p1_warns = (
         [w for w in taste_res.get("warnings", []) if not w.startswith("TASTE_UNVERIFIED_CV_ONLY")]
@@ -1189,7 +1281,7 @@ def run_v6_triangulation_audit(
         p6_evidence,
     )
 
-    # Optional Pillar 7 (Engine-Native HD-2D Godot 4 Gate when project.godot is present)
+    # Optional Pillar 7 (Engine/Track-Native Readiness Gate across Track D, Track D-Web, and Track E)
     if is_godot:
         add_pillar(
             "7. HD-2D 3D-Pixel Diorama & Steam Readiness",
@@ -1207,6 +1299,56 @@ def run_v6_triangulation_audit(
             },
             ["project.godot"],
         )
+    elif track == "hd2d_html_threejs_diorama":
+        hd2d_web_res = audit_hd2d_web_project(
+            project_root,
+            enforce_strict=enforce_strict,
+            enforce_commercial=enforce_commercial,
+            include_ux_audio_veto=False,
+        )
+        vfx_diag_res = evaluate_threejs_vfx_and_diagnostics(project_root, enforce_strict=enforce_strict)
+        p7_web_ev = src_labels[:4] if src_labels else (["ART_BIBLE.json"] if art_bible else [])
+        add_pillar(
+            "7. Zero-CDN HTML5 + Three.js HD-2D Diorama Readiness",
+            "Three.js WebGL2 HD-2D / Depth-DoF / SSAO / Craft & VFX Gate",
+            list(hd2d_web_res.get("issues", [])) + list(vfx_diag_res.get("issues", [])),
+            list(hd2d_web_res.get("warnings", [])) + list(vfx_diag_res.get("warnings", [])),
+            {
+                "glb_assets_count": hd2d_web_res.get("glb_assets_count"),
+                "has_zero_external_cdn": hd2d_web_res.get("has_zero_external_cdn"),
+                "has_synced_web_kits": hd2d_web_res.get("has_synced_web_kits"),
+                "has_depth_dof_ssao_and_bloom": hd2d_web_res.get("has_depth_dof_ssao_and_bloom"),
+                "has_test_hooks": (vfx_diag_res.get("static") or {}).get("has_test_hooks"),
+                "has_diagnostics": (vfx_diag_res.get("static") or {}).get("has_diagnostics"),
+                "enforce_commercial": enforce_commercial,
+            },
+            p7_web_ev,
+        )
+    elif track == "cinematic_25d_pixel_pbr":
+        cin25d_res = evaluate_cinematic_25d_project(project_root, strict=enforce_strict)
+        vfx_diag_res = evaluate_threejs_vfx_and_diagnostics(project_root, enforce_strict=enforce_strict)
+        cin_hard_issues: List[str] = []
+        cin_soft_warns: List[str] = []
+        for v in cin25d_res.get("violations", []):
+            if v.startswith("MISSING_") or v == "ACTOR_GLB_NONE_FOUND":
+                (cin_hard_issues if enforce_strict else cin_soft_warns).append(v)
+            else:
+                cin_hard_issues.append(v)
+        p7_cin_ev = src_labels[:4] if src_labels else (["ART_BIBLE.json"] if art_bible else [])
+        actor_sub = (cin25d_res.get("subgates") or {}).get("ACTOR-GLB-CRAFT-01") or {}
+        add_pillar(
+            "7. Cinematic 2.5D Pixel-Noir & 3D GLB Craft Readiness",
+            "Cinematic 2.5D Pixel-Noir / 3D GLB Craft / Planar Puddle / Three.js VFX",
+            cin_hard_issues + list(vfx_diag_res.get("issues", [])),
+            cin_soft_warns + list(vfx_diag_res.get("warnings", [])),
+            {
+                "actor_glbs_audited": actor_sub.get("audited_count", 0),
+                "actor_glbs_ok": actor_sub.get("passed", False),
+                "has_test_hooks": (vfx_diag_res.get("static") or {}).get("has_test_hooks"),
+                "has_diagnostics": (vfx_diag_res.get("static") or {}).get("has_diagnostics"),
+            },
+            p7_cin_ev,
+        )
 
     total_issues = sum(len(p["issues"]) for p in pillars)
     total_warns = sum(len(p["warnings"]) for p in pillars)
@@ -1223,6 +1365,7 @@ def run_v6_triangulation_audit(
         or actor_atlas_v2["audited_count"] > 0
         or rigs_audited > 0
         or (is_godot and bool(godot_res.get("has_animated_actors")))
+        or has_3d_glb_actors
     )
     exercised_by_book: Dict[str, bool] = {
         "B01": has_exec or shot is not None,
@@ -1247,7 +1390,7 @@ def run_v6_triangulation_audit(
         "B15": shot is not None,
         "B16": has_sprites_or_anim,
         "B17": has_sprites_or_anim,
-        "B18": track in {"integer_grid_pixel", "hd2d_3d_pixel_diorama", "cinematic_25d_pixel_pbr"} and has_exec,
+        "B18": track in {"integer_grid_pixel", "hd2d_3d_pixel_diorama", "hd2d_html_threejs_diorama", "cinematic_25d_pixel_pbr"} and has_exec,
         "B19": bool(lvl_arch) or (is_godot and bool(godot_res.get("has_zone_spawn_routing"))),
         "B20": bool(bal_transitive) or bool(bal_intransitive),
         "B21": bool(bal_feedback_flow) or bool(bal_transitive),

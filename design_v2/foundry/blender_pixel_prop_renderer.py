@@ -2667,8 +2667,11 @@ def _find_blender_executable() -> str:
         "/usr/local/bin/blender",
         "/Applications/Blender.app/Contents/MacOS/Blender",
     ):
-        if Path(cand).is_file():
-            return cand
+        try:
+            if Path(cand).is_file():
+                return cand
+        except OSError:
+            continue
     raise FileNotFoundError("Blender executable not found on PATH or /opt/homebrew/bin/blender.")
 
 

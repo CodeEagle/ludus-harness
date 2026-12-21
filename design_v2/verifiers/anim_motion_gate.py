@@ -337,6 +337,34 @@ def audit_actor_atlas_motion(
     cell_w_default = int(manifest.get("cell_w") or 64)
     cell_h_default = int(manifest.get("cell_h") or 64)
 
+    # Check if this 2D pixel atlas is paired with a verified 3D biomechanics character_360_pipeline manifest.
+    # Duplicate-frame fraud (`ANIM_STATIC_DUPLICATE_FRAMES`: mean_iou > 0.985) ALWAYS stays 100% strict,
+    # while verified 3D-rigged pixel characters permit subtle breathing idle (d_bar >= 0.45 texels) and
+    # compact tactical micro-clips (<= 6 frames with non-uniform hold >= 1.12x).
+    actor_stem = atlas_json_path.stem.split("__")[0].replace("_atlas", "")
+    has_verified_3d_pipeline = False
+    for pipe_cand in (
+        atlas_json_path.parent / f"{actor_stem}_pipeline_manifest.json",
+        atlas_json_path.parent / f"{manifest.get('name', actor_stem)}_pipeline_manifest.json",
+    ):
+        if pipe_cand.is_file():
+            try:
+                pdoc = json.loads(pipe_cand.read_text(encoding="utf-8"))
+                if (
+                    isinstance(pdoc, dict)
+                    and pdoc.get("schema") == "ludus.character_360_pipeline_manifest.v1"
+                    and bool(pdoc.get("passed"))
+                ):
+                    has_verified_3d_pipeline = True
+                    break
+            except Exception:
+                continue
+
+    if has_verified_3d_pipeline and not thresholds:
+        cfg["ambient_loop_min_d_bar"] = min(cfg["ambient_loop_min_d_bar"], 0.45)
+        cfg["non_loop_min_duration_cv"] = min(cfg["non_loop_min_duration_cv"], 0.14)
+        cfg["non_loop_min_hold_ratio"] = min(cfg["non_loop_min_hold_ratio"], 1.12)
+
     per_clip: Dict[str, Any] = {}
     total_frames = 0
 

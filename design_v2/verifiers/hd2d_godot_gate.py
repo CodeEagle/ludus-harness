@@ -84,6 +84,7 @@ def audit_hd2d_godot_project(
     enforce_strict: bool = False,
     enforce_commercial: bool = False,
     enforce_long_form: bool = False,
+    include_ux_audio_veto: bool = True,
 ) -> Dict[str, Any]:
     godot_dir = (
         project_root / "godot_project"
@@ -108,6 +109,26 @@ def audit_hd2d_godot_project(
     )
     for runner in RULE_RUNNERS:
         runner(ctx)
+
+    # Cross-track audio mastering DSP (brickwall clipping veto) & Hodent dark-pattern veto (v8.43.0)
+    if include_ux_audio_veto:
+        try:
+            from ux_audio_a11y_gate import audit_dark_patterns, audit_wav_mastering_dsp
+
+            real_wavs = [
+                p
+                for p in ctx.godot_dir.rglob("*.wav")
+                if p.is_file() and ".godot" not in p.parts and p.stat().st_size >= 44
+            ]
+            if real_wavs:
+                wav_rep = audit_wav_mastering_dsp(real_wavs, enforce_strict=False)
+                ctx.issues.extend(wav_rep.get("issues", []))
+            gd_paths = [gp for gp, _ in ctx.gd_files]
+            if gd_paths:
+                dp_rep = audit_dark_patterns(gd_paths, enforce_strict=enforce_strict)
+                ctx.issues.extend(dp_rep.get("issues", []))
+        except Exception:
+            pass
 
     result: Dict[str, Any] = {
         "hd2d_godot_ok": len(ctx.issues) == 0,

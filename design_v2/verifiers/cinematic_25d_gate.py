@@ -498,11 +498,19 @@ def _iter_project_source_files(project_root: Path) -> Iterable[Path]:
 
 def _find_project_glbs(project_root: Path) -> List[Path]:
     glbs: List[Path] = []
+    seen: set[Path] = set()
     for sub in (project_root / "public" / "assets", project_root / "assets"):
         if not sub.is_dir():
             continue
-        for p in sorted(sub.glob("*.glb")):
-            if p.is_file():
+        for p in sorted(sub.rglob("*.glb")):
+            if not p.is_file():
+                continue
+            rel_parts = p.relative_to(project_root).parts
+            if any(part in EXCLUDED_DIRS for part in rel_parts):
+                continue
+            rp = p.resolve()
+            if rp not in seen:
+                seen.add(rp)
                 glbs.append(p)
     # Fallback recursive search if none in standard dirs
     if not glbs:
@@ -510,7 +518,10 @@ def _find_project_glbs(project_root: Path) -> List[Path]:
             rel_parts = p.relative_to(project_root).parts
             if any(part in EXCLUDED_DIRS for part in rel_parts):
                 continue
-            glbs.append(p)
+            rp = p.resolve()
+            if rp not in seen:
+                seen.add(rp)
+                glbs.append(p)
     return glbs
 
 

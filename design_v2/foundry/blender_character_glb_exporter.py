@@ -39,12 +39,16 @@ def _find_blender_executable() -> str:
         return env_bin
     for candidate in (
         shutil.which("blender"),
-        "/Applications/Blender.app/Contents/MacOS/Blender",
-        "/usr/bin/blender",
+        "/opt/homebrew/bin/blender",
         "/usr/local/bin/blender",
+        "/usr/bin/blender",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
     ):
-        if candidate and Path(candidate).is_file():
-            return str(candidate)
+        try:
+            if candidate and Path(candidate).is_file():
+                return str(candidate)
+        except OSError:
+            continue
     raise FileNotFoundError("Blender executable not found (set BLENDER_BIN or install Blender 4.x/5.x).")
 
 

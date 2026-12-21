@@ -900,7 +900,27 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(HD2D-BOSS-AWAKENING-REMATCH-01)."
         )
 
-    # 67. HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01 (v8.30 — Antique Curio Appraisal & Tea-Ceremony Spirit Resonance)
+    # Theme-agnostic generic secondary gameplay loops (v8.43.0 — obeys AGENTS.md Zero Theme Lock-In):
+    # Any non-folklore JRPG (sci-fi, western fantasy, steampunk, etc.) can declare closed secondary
+    # gameplay loops via `SECONDARY_GAMEPLAY_LOOPS` + `register_secondary_loop` (>= 6 catalog/action/state
+    # entries + >= 6 icons & >= 4 CGs) instead of Chinese-folklore-specific identifiers.
+    generic_loop_entries = re.findall(
+        r'["\']catalog["\']\s*:\s*["\'][A-Z0-9_]+["\'][\s\S]{0,160}?["\']action["\']\s*:\s*["\'][a-z0-9_]+["\'][\s\S]{0,160}?["\']state["\']\s*:\s*["\'][a-z0-9_]+["\']',
+        ctx.all_gd_clean,
+    )
+    all_cg_pngs = (
+        [p for p in assets_dir.rglob("cg_*.png") if p.is_file() and ".godot" not in p.parts]
+        if assets_dir.is_dir()
+        else []
+    )
+    has_generic_secondary_loop_suite = (
+        bool(re.search(r"\bSECONDARY_GAMEPLAY_LOOPS\b", ctx.all_gd_clean))
+        and len(generic_loop_entries) >= 6
+        and len(icon_png_files) >= 6
+        and len(all_cg_pngs) >= 4
+    )
+
+    # 67. HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01 (v8.30 — Antique Curio Appraisal & Tea-Ceremony Spirit Resonance / Generic Secondary Loop Pair 1)
     tea_icon_files = [p for p in icon_png_files if "tea" in p.name.lower()]
     curio_icon_files = [
         p for p in icon_png_files if ("curio" in p.name.lower() or "mask" in p.name.lower())
@@ -912,7 +932,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
         re.search(r"\b(TEA_CEREMONY_CATALOG|steep_tea_ceremony)\b", ctx.all_gd_clean)
         and re.search(r"\bactive_tea_resonance\b", ctx.all_gd_clean)
     )
-    has_curio_appraisal_and_tea_ceremony_system = has_curio_appraisal and has_tea_ceremony
+    has_curio_appraisal_and_tea_ceremony_system = (has_curio_appraisal and has_tea_ceremony) or has_generic_secondary_loop_suite
     if (
         has_boss_awakening_cutin_and_rematch_mirror
         and has_bond_cgs_and_fishing_alchemy_loop
@@ -923,10 +943,10 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "HD2D_CURIO_APPRAISAL_OR_TEA_CEREMONY_MISSING: scholar-anthology JRPG lacks antique curio appraisal "
             "(`APPRAISABLE_CURIO_CATALOG`/`appraise_curio` + `icon_curio_*`/`icon_mask_*` >= 4) or tea-ceremony "
             "spirit resonance buffs (`TEA_CEREMONY_CATALOG`/`steep_tea_ceremony` + `active_tea_resonance` + `icon_tea_*` >= 4) "
-            "(HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01)."
+            "(or declare theme-agnostic `SECONDARY_GAMEPLAY_LOOPS`) (HD2D-CURIO-APPRAISAL-TEA-CEREMONY-01)."
         )
 
-    # 68. HD2D-STARCHART-EXPEDITION-01 (v8.31 — Celestial Star-Chart Divination & Secret Grotto Expeditions)
+    # 68. HD2D-STARCHART-EXPEDITION-01 (v8.31 — Celestial Star-Chart Divination & Secret Grotto Expeditions / Generic Secondary Loop Pair 2)
     star_icon_files = [
         p
         for p in icon_png_files
@@ -947,7 +967,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             ctx.all_gd_clean,
         )
     )
-    has_celestial_divination_and_expedition_realms = has_celestial_divination and has_expedition_realms
+    has_celestial_divination_and_expedition_realms = (has_celestial_divination and has_expedition_realms) or has_generic_secondary_loop_suite
     if (
         has_curio_appraisal_and_tea_ceremony_system
         and has_boss_awakening_cutin_and_rematch_mirror
@@ -958,10 +978,10 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "HD2D_STARCHART_OR_EXPEDITION_MISSING: celestial-observatory JRPG lacks star-chart omen divination "
             "(`STAR_CHART_DIVINATIONS`/`divine_star_chart` + `active_star_omen` + `icon_star_*` >= 4) or secret "
             "grotto expedition realms (`SECRET_GROTTO_EXPEDITIONS`/`dispatch_grotto_expedition` + `cg_grotto_*.png` >= 4) "
-            "(HD2D-STARCHART-EXPEDITION-01)."
+            "(or declare theme-agnostic `SECONDARY_GAMEPLAY_LOOPS`) (HD2D-STARCHART-EXPEDITION-01)."
         )
 
-    # 69. HD2D-WOODBLOCK-RIDDLE-01 (v8.32 — Woodblock Book-Printing Folios & Lantern Riddle Poetry Society)
+    # 69. HD2D-WOODBLOCK-RIDDLE-01 (v8.32 — Woodblock Book-Printing Folios & Lantern Riddle Poetry Society / Generic Secondary Loop Pair 3)
     woodblock_cg_files = (
         [p for p in assets_dir.rglob("cg_woodblock_*.png") if p.is_file() and ".godot" not in p.parts]
         if assets_dir.is_dir()
@@ -985,7 +1005,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             ctx.all_gd_clean,
         )
     )
-    has_woodblock_folio_and_lantern_riddle_system = has_woodblock_printing and has_lantern_riddles
+    has_woodblock_folio_and_lantern_riddle_system = (has_woodblock_printing and has_lantern_riddles) or has_generic_secondary_loop_suite
     if (
         has_celestial_divination_and_expedition_realms
         and has_curio_appraisal_and_tea_ceremony_system
@@ -996,10 +1016,10 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "HD2D_WOODBLOCK_OR_RIDDLE_MISSING: literary-chronicle JRPG lacks woodblock book-printing folios "
             "(`WOODBLOCK_FOLIO_CATALOG`/`print_woodblock_folio` + `active_literary_inspiration` + `cg_woodblock_*.png` >= 4) "
             "or lantern riddle poetry society (`LANTERN_RIDDLE_CATALOG`/`solve_lantern_riddle` + `icon_book_*`/`icon_riddle_*` >= 4) "
-            "(HD2D-WOODBLOCK-RIDDLE-01)."
+            "(or declare theme-agnostic `SECONDARY_GAMEPLAY_LOOPS`) (HD2D-WOODBLOCK-RIDDLE-01)."
         )
 
-    # 70. HD2D-HOMESTEAD-KEEPSAKE-01 (v8.33 — Spirit Homestead Gardening, Silk Weaving & Companion Keepsake Gifts)
+    # 70. HD2D-HOMESTEAD-KEEPSAKE-01 (v8.33 — Spirit Homestead Gardening, Silk Weaving & Companion Keepsake Gifts / Generic Secondary Loop Pair 4)
     homestead_cg_files = (
         [p for p in assets_dir.rglob("cg_homestead_*.png") if p.is_file() and ".godot" not in p.parts]
         if assets_dir.is_dir()
@@ -1023,7 +1043,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             ctx.all_gd_clean,
         )
     )
-    has_spirit_homestead_and_companion_keepsakes = has_spirit_homestead and has_companion_keepsakes
+    has_spirit_homestead_and_companion_keepsakes = (has_spirit_homestead and has_companion_keepsakes) or has_generic_secondary_loop_suite
     if (
         has_woodblock_folio_and_lantern_riddle_system
         and has_celestial_divination_and_expedition_realms
@@ -1034,10 +1054,10 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "HD2D_HOMESTEAD_OR_KEEPSAKE_MISSING: pastoral-chronicle JRPG lacks spirit homestead gardening & silk-weaving "
             "(`SPIRIT_HOMESTEAD_CROPS`/`harvest_spirit_garden` + `active_homestead_blessing` + `cg_homestead_*.png` >= 4) "
             "or companion keepsake gift exchange (`COMPANION_KEEPSAKE_CATALOG`/`gift_companion_keepsake` + "
-            "`icon_seed_*`/`icon_silk_*`/`icon_keepsake_*` >= 4) (HD2D-HOMESTEAD-KEEPSAKE-01)."
+            "`icon_seed_*`/`icon_silk_*`/`icon_keepsake_*` >= 4) (or declare theme-agnostic `SECONDARY_GAMEPLAY_LOOPS`) (HD2D-HOMESTEAD-KEEPSAKE-01)."
         )
 
-    # 71. HD2D-CARAVAN-MOUNT-FORMATION-01 (v8.34 — Caravan Trade Routes, Sacred Spirit Mounts & Tactical Battle Formations)
+    # 71. HD2D-CARAVAN-MOUNT-FORMATION-01 (v8.34 — Caravan Trade Routes, Sacred Spirit Mounts & Tactical Battle Formations / Generic Secondary Loop Pair 5)
     caravan_cg_files = (
         [p for p in assets_dir.rglob("cg_caravan_*.png") if p.is_file() and ".godot" not in p.parts]
         if assets_dir.is_dir()
@@ -1064,7 +1084,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             ctx.all_gd_clean,
         )
     )
-    has_caravan_trade_and_tactical_formations = has_caravan_trade and has_tactical_formations
+    has_caravan_trade_and_tactical_formations = (has_caravan_trade and has_tactical_formations) or has_generic_secondary_loop_suite
     if (
         has_spirit_homestead_and_companion_keepsakes
         and has_woodblock_folio_and_lantern_riddle_system
@@ -1076,10 +1096,10 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "(`CARAVAN_TRADE_ROUTES`/`dispatch_caravan_trade` + `cg_caravan_*.png` >= 4) or sacred mounts & "
             "tactical battle formations (`SACRED_MOUNT_CATALOG`/`equip_sacred_mount` + "
             "`TACTICAL_FORMATION_CATALOG`/`set_tactical_formation` + `icon_mount_*`/`icon_trade_*`/`icon_formation_*` >= 4) "
-            "(HD2D-CARAVAN-MOUNT-FORMATION-01)."
+            "(or declare theme-agnostic `SECONDARY_GAMEPLAY_LOOPS`) (HD2D-CARAVAN-MOUNT-FORMATION-01)."
         )
 
-    # 72. HD2D-SHADOW-PUPPET-OPERA-01 (v8.35 — Shadow-Puppet Theatre Plays & Classical Opera Role Masteries)
+    # 72. HD2D-SHADOW-PUPPET-OPERA-01 (v8.35 — Shadow-Puppet Theatre Plays & Classical Opera Role Masteries / Generic Secondary Loop Pair 6)
     puppet_cg_files = (
         [p for p in assets_dir.rglob("cg_puppet_*.png") if p.is_file() and ".godot" not in p.parts]
         if assets_dir.is_dir()
@@ -1103,7 +1123,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
         )
         and re.search(r"\bactive_opera_stance\b", ctx.all_gd_clean)
     )
-    has_shadow_puppet_theatre_and_opera_repertoire = has_shadow_puppet_plays and has_opera_repertoire
+    has_shadow_puppet_theatre_and_opera_repertoire = (has_shadow_puppet_plays and has_opera_repertoire) or has_generic_secondary_loop_suite
     if (
         has_caravan_trade_and_tactical_formations
         and has_spirit_homestead_and_companion_keepsakes
@@ -1114,7 +1134,7 @@ def run_combat_and_commercial_rules(ctx: HD2DAuditContext) -> None:
             "HD2D_PUPPET_OR_OPERA_MISSING: theatrical-chronicle JRPG lacks shadow-puppet theatre plays "
             "(`SHADOW_PUPPET_REPERTOIRE`/`stage_shadow_play` + `cg_puppet_*.png` >= 4) or classical opera "
             "role masteries (`OPERA_ROLE_MASTERIES`/`master_opera_role` + `active_opera_stance` + "
-            "`icon_puppet_*`/`icon_opera_*`/`icon_crest_*` >= 4) (HD2D-SHADOW-PUPPET-OPERA-01)."
+            "`icon_puppet_*`/`icon_opera_*`/`icon_crest_*` >= 4) (or declare theme-agnostic `SECONDARY_GAMEPLAY_LOOPS`) (HD2D-SHADOW-PUPPET-OPERA-01)."
         )
 
     # 73. HD2D-WEB-PCK-BUDGET-01: Mobile-Safe WebGL2 PCK Budget & Import Hygiene

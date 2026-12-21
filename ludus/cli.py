@@ -25,12 +25,22 @@ PASSTHROUGH_SCRIPTS: Dict[str, Path] = {
     "godot-build": REPO_ROOT / "design_v2" / "foundry" / "godot_headless_builder.py",
     "godot-gate": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_godot_gate.py",
     "hd2d-web-gate": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_web_gate.py",
+    "cinematic-25d-gate": REPO_ROOT / "design_v2" / "verifiers" / "cinematic_25d_gate.py",
+    "three-vfx-gate": REPO_ROOT / "design_v2" / "verifiers" / "threejs_vfx_and_diagnostics_gate.py",
+    "evidence-gate": REPO_ROOT / "design_v2" / "verifiers" / "evidence_manifest_and_scorecard_gate.py",
     "world-check": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_world_clearance_and_stage_gate.py",
     "parity": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_visual_parity_loop.py",
     "audit": REPO_ROOT / "design_v2" / "verifiers" / "ludus_v6_triangulation_audit.py",
     "dispatch": REPO_ROOT / "design_v2" / "orchestrator" / "ludus_multi_agent_dispatcher.py",
     "v4-gate": REPO_ROOT / "design_v2" / "verifiers" / "ludus_v4_gate.py",
 }
+
+
+def _safe_is_file(path_str: str) -> bool:
+    try:
+        return Path(path_str).is_file()
+    except OSError:
+        return False
 
 
 def _sha256_file(path: Path) -> str:
@@ -51,7 +61,7 @@ def _probe_binary(candidates: Sequence[str], version_args: Sequence[str]) -> Dic
     found: Optional[str] = None
     for cand in candidates:
         if "/" in cand:
-            if Path(cand).is_file():
+            if _safe_is_file(cand):
                 found = cand
                 break
         else:
@@ -287,7 +297,15 @@ def cmd_doctor(argv: Sequence[str]) -> int:
     except Exception:
         pass
 
-    node_info = _probe_binary(["node", "/opt/homebrew/bin/node", "/usr/local/bin/node"], ["--version"])
+    node_candidates = ["node", "/opt/homebrew/bin/node", "/usr/local/bin/node"]
+    try:
+        nvm_root = Path.home() / ".nvm" / "versions" / "node"
+        if nvm_root.is_dir():
+            for p in sorted(nvm_root.glob("*/bin/node"), reverse=True):
+                node_candidates.append(str(p))
+    except OSError:
+        pass
+    node_info = _probe_binary(node_candidates, ["--version"])
     godot_info = _probe_binary(
         ["godot", "godot4", "/Applications/Godot.app/Contents/MacOS/Godot"],
         ["--version"],
@@ -364,14 +382,17 @@ def _print_help() -> None:
         "  sync-web-kits --web-dir <dir> [--check]      Sync or drift-check canonical zero-CDN Web/Three.js kits",
         "",
         "Pass-through subcommands:",
-        "  godot-build   -> design_v2/foundry/godot_headless_builder.py",
-        "  godot-gate    -> design_v2/verifiers/hd2d_godot_gate.py",
-        "  hd2d-web-gate -> design_v2/verifiers/hd2d_web_gate.py",
-        "  world-check   -> design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py",
-        "  parity        -> design_v2/verifiers/hd2d_visual_parity_loop.py",
-        "  audit         -> design_v2/verifiers/ludus_v6_triangulation_audit.py",
-        "  dispatch      -> design_v2/orchestrator/ludus_multi_agent_dispatcher.py",
-        "  v4-gate       -> design_v2/verifiers/ludus_v4_gate.py",
+        "  godot-build        -> design_v2/foundry/godot_headless_builder.py",
+        "  godot-gate         -> design_v2/verifiers/hd2d_godot_gate.py",
+        "  hd2d-web-gate      -> design_v2/verifiers/hd2d_web_gate.py",
+        "  cinematic-25d-gate -> design_v2/verifiers/cinematic_25d_gate.py",
+        "  three-vfx-gate     -> design_v2/verifiers/threejs_vfx_and_diagnostics_gate.py",
+        "  evidence-gate      -> design_v2/verifiers/evidence_manifest_and_scorecard_gate.py",
+        "  world-check        -> design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py",
+        "  parity             -> design_v2/verifiers/hd2d_visual_parity_loop.py",
+        "  audit              -> design_v2/verifiers/ludus_v6_triangulation_audit.py",
+        "  dispatch           -> design_v2/orchestrator/ludus_multi_agent_dispatcher.py",
+        "  v4-gate            -> design_v2/verifiers/ludus_v4_gate.py",
     ]
     print("\n".join(lines))
 

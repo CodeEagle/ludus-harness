@@ -676,7 +676,7 @@ def audit_ux_audio_a11y_v58(
     # 2. Action-Verified Contextual Onboarding (and anti-text-wall guard)
     has_contextual_onboarding = bool(
         re.search(
-            r"(createContextualOnboarding|LudusOnboardingKit|onboardingStepsDone|onboardingAlpha|markDone\s*\()",
+            r"(createContextualOnboarding|LudusOnboardingKit|onboardingStepsDone|onboardingAlpha|markDone\s*\(|onboarding_step|advanceOnboarding|completeOnboardingStep|onboarding\.step)",
             combined_js,
         )
     )

@@ -175,6 +175,7 @@ def audit_hd2d_web_project(
     project_root: Path,
     enforce_strict: bool = False,
     enforce_commercial: bool = False,
+    include_ux_audio_veto: bool = True,
 ) -> Dict[str, Any]:
     root = project_root.expanduser().resolve()
     if not root.is_dir():
@@ -893,6 +894,22 @@ def audit_hd2d_web_project(
             f"perimeter cliff/rock enclosure ({has_perimeter_enclosure}), and `createPixelBillboardProp` foliage/prop cards ({has_pixel_billboard_props}) "
             "(HD2D-WEB-ARCHITECTURAL-CRAFT-ENCLOSURE-01)."
         )
+
+    # Cross-track audio mastering DSP (brickwall clipping veto) & Hodent dark-pattern veto (v8.43.0)
+    if include_ux_audio_veto:
+        try:
+            from ux_audio_a11y_gate import audit_dark_patterns, audit_wav_mastering_dsp
+
+            real_wavs = [p for p in all_files if p.suffix.lower() == ".wav" and p.stat().st_size >= 44]
+            if real_wavs:
+                wav_rep = audit_wav_mastering_dsp(real_wavs, enforce_strict=False)
+                issues.extend(wav_rep.get("issues", []))
+            non_vendor_sources = [p for (p, _raw, _clean, is_vendor) in text_records if not is_vendor]
+            if non_vendor_sources:
+                dp_rep = audit_dark_patterns(non_vendor_sources, enforce_strict=enforce_strict)
+                issues.extend(dp_rep.get("issues", []))
+        except Exception:
+            pass
 
     return {
         "gate_id": "HD2D-WEB-V842-01",

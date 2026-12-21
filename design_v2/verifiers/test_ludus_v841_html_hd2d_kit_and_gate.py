@@ -41,10 +41,21 @@ import ludus  # noqa: E402
 
 
 def _resolve_node_bin() -> str:
-    for cand in ("node", "/opt/homebrew/bin/node", "/usr/local/bin/node"):
+    candidates = ["node", "/opt/homebrew/bin/node", "/usr/local/bin/node"]
+    try:
+        nvm_root = Path.home() / ".nvm" / "versions" / "node"
+        if nvm_root.is_dir():
+            for p in sorted(nvm_root.glob("*/bin/node"), reverse=True):
+                candidates.append(str(p))
+    except OSError:
+        pass
+    for cand in candidates:
         if "/" in cand:
-            if Path(cand).is_file():
-                return cand
+            try:
+                if Path(cand).is_file():
+                    return cand
+            except OSError:
+                continue
         else:
             found = shutil.which(cand)
             if found:
@@ -317,7 +328,7 @@ def _create_compliant_hd2d_web_project(project_dir: Path) -> Path:
 
 class TestLudusV841HtmlHD2DKitAndGate(unittest.TestCase):
     def test_a_version_and_cli_subcommands(self) -> None:
-        self.assertEqual(ludus.__version__, "8.42.1")
+        self.assertEqual(ludus.__version__, "8.43.0")
         p_ver = subprocess.run(
             [sys.executable, "-m", "ludus", "--version"],
             cwd=str(REPO_ROOT),
@@ -326,7 +337,7 @@ class TestLudusV841HtmlHD2DKitAndGate(unittest.TestCase):
             check=False,
         )
         self.assertEqual(p_ver.returncode, 0)
-        self.assertIn("8.42.1", p_ver.stdout)
+        self.assertIn("8.43.0", p_ver.stdout)
 
         p_help = subprocess.run(
             [sys.executable, "-m", "ludus", "--help"],
@@ -702,7 +713,8 @@ class TestLudusV841HtmlHD2DKitAndGate(unittest.TestCase):
         assert.ok(found.includes(lanternMat) && found.includes(windowMat));
         console.log('V8411_NODE_OK');
         """
-        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        node_bin = _resolve_node_bin()
+        proc = subprocess.run([node_bin, "-e", script], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("V8411_NODE_OK", proc.stdout)
 

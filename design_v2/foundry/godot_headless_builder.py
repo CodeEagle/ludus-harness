@@ -316,8 +316,11 @@ def resolve_godot_bin(explicit: Optional[str] = None) -> str:
         "/usr/local/bin/godot",
         "/Applications/Godot.app/Contents/MacOS/Godot",
     ):
-        if Path(candidate).is_file():
-            return candidate
+        try:
+            if Path(candidate).is_file():
+                return candidate
+        except OSError:
+            continue
     return "godot"
 
 

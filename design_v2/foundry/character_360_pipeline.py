@@ -111,8 +111,11 @@ def _find_blender_executable(blender_bin: Optional[str] = None) -> str:
         "/usr/local/bin/blender",
         "/Applications/Blender.app/Contents/MacOS/Blender",
     ):
-        if Path(path_cand).is_file():
-            return path_cand
+        try:
+            if Path(path_cand).is_file():
+                return path_cand
+        except OSError:
+            continue
     raise FileNotFoundError("Blender executable not found on PATH or standard install locations.")
 
 

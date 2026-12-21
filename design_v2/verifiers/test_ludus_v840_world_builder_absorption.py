@@ -254,8 +254,11 @@ class TestLudusV840WorldBuilderAbsorption(unittest.TestCase):
         self.assertEqual(len(list((GODOT_KITS_DIR / "shaders").glob("*.gdshader"))), 19)
 
         godot_bin = shutil.which("godot") or shutil.which("godot4")
-        if not godot_bin and Path("/Applications/Godot.app/Contents/MacOS/Godot").is_file():
-            godot_bin = "/Applications/Godot.app/Contents/MacOS/Godot"
+        try:
+            if not godot_bin and Path("/Applications/Godot.app/Contents/MacOS/Godot").is_file():
+                godot_bin = "/Applications/Godot.app/Contents/MacOS/Godot"
+        except OSError:
+            pass
         if godot_bin:
             with tempfile.TemporaryDirectory() as tmp:
                 td = Path(tmp)
