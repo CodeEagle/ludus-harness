@@ -20,7 +20,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this), function () {
   'use strict';
 
-  const KIT_VERSION = '8.41.1';
+  const KIT_VERSION = '8.42.1';
   const DIR8_NAMES = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 
   function clamp(v, lo, hi) {
@@ -499,6 +499,20 @@ uniform float u_grainStrength;
 uniform float u_mobileFast;
 uniform float u_dialogueFocus;
 uniform float u_inputIsLinear;
+uniform sampler2D u_depthTex;
+uniform float u_hasDepthTex;
+uniform float u_cameraNear;
+uniform float u_cameraFar;
+uniform float u_focusNear;
+uniform float u_focusFar;
+uniform float u_nearTransition;
+uniform float u_farTransition;
+uniform float u_ssaoStrength;
+uniform float u_ssaoRadiusPx;
+uniform float u_bloomStrength;
+uniform float u_bloomThreshold;
+uniform float u_depthFogStrength;
+uniform vec3 u_depthFogColor;
 uniform vec3 u_shadowTint;
 uniform vec3 u_highlightTint;
 
@@ -542,6 +556,18 @@ float filmHash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+float viewZFromDepth(float depthSample) {
+  float zNdc = depthSample * 2.0 - 1.0;
+  float denom = max(1e-5, (u_cameraFar + u_cameraNear - zNdc * (u_cameraFar - u_cameraNear)));
+  return (2.0 * u_cameraNear * u_cameraFar) / denom;
+}
+
+float computeDepthCoc(float viewZ) {
+  float nearCoc = clamp((u_focusNear - viewZ) / max(0.5, u_nearTransition), 0.0, 1.0);
+  float farCoc = clamp((viewZ - u_focusFar) / max(1.0, u_farTransition), 0.0, 1.0);
+  return max(nearCoc, farCoc);
+}
+
 void main() {
   // Note: WebGL UV.y = 0 at bottom, 1 at top; map screen-top fraction (1.0 - vUv.y) to match u_topBlurEnd <= 0.16 & u_bottomBlurStart >= 0.86
   float screenY = 1.0 - vUv.y;
@@ -550,7 +576,13 @@ void main() {
 
   float tTop = clamp((effTopEnd - screenY) / max(effTopEnd, 0.001), 0.0, 1.0);
   float tBot = clamp((screenY - effBotStart) / max(1.0 - effBotStart, 0.001), 0.0, 1.0);
-  float tBlur = max(tTop, tBot);
+  float tScreenBand = max(tTop, tBot);
+
+  float centerDepth = (u_hasDepthTex > 0.5) ? texture2D(u_depthTex, vUv).x : 0.5;
+  float centerZ = (u_hasDepthTex > 0.5) ? viewZFromDepth(centerDepth) : 20.0;
+  float depthCoc = (u_hasDepthTex > 0.5) ? computeDepthCoc(centerZ) : 0.0;
+  // Physical camera-space Depth-DoF combined with subtle miniature peripheral tilt-shift
+  float tBlur = (u_hasDepthTex > 0.5) ? max(depthCoc, tScreenBand * 0.36) : tScreenBand;
   float curve = tBlur * tBlur * (3.0 - 2.0 * tBlur);
 
   vec2 invRes = 1.0 / max(u_resolution, vec2(1.0));
@@ -569,22 +601,34 @@ void main() {
         float ang = fi * GOLDEN_ANGLE + 0.45;
         vec2 sUv = clamp(vUv + vec2(cos(ang), sin(ang)) * invRes * r, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(u_sceneTex, sUv).rgb;
+        float depthGuard = 1.0;
+        if (u_hasDepthTex > 0.5) {
+          float sZ = viewZFromDepth(texture2D(u_depthTex, sUv).x);
+          float sCoc = computeDepthCoc(sZ);
+          depthGuard = (sZ < centerZ - 1.0 && sCoc < 0.22) ? 0.14 : 1.0;
+        }
         float luma = max(dot(s, vec3(0.2126, 0.7152, 0.0722)), 0.0);
-        float w = 1.0 + luma * luma * u_bokehBoost * curve;
+        float w = (1.0 + luma * luma * u_bokehBoost * curve) * depthGuard;
         acc += s * w;
         wSum += w;
       }
     } else {
-      // Film-grade 12-tap Vogel disk bokeh for desktop
+      // Film-grade 12-tap Vogel disk bokeh for desktop with foreground anti-bleed guard
       for (int i = 0; i < 12; i++) {
         float fi = float(i);
         float r = sqrt((fi + 0.5) / 12.0) * radiusPx;
         float ang = fi * GOLDEN_ANGLE;
         vec2 sUv = clamp(vUv + vec2(cos(ang), sin(ang)) * invRes * r, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(u_sceneTex, sUv).rgb;
+        float depthGuard = 1.0;
+        if (u_hasDepthTex > 0.5) {
+          float sZ = viewZFromDepth(texture2D(u_depthTex, sUv).x);
+          float sCoc = computeDepthCoc(sZ);
+          depthGuard = (sZ < centerZ - 1.0 && sCoc < 0.22) ? 0.14 : 1.0;
+        }
         float luma = max(dot(s, vec3(0.2126, 0.7152, 0.0722)), 0.0);
         float luma2 = luma * luma;
-        float w = 1.0 + luma2 * luma2 * u_bokehBoost * curve;
+        float w = (1.0 + luma2 * luma2 * u_bokehBoost * curve) * depthGuard;
         acc += s * w;
         wSum += w;
       }
@@ -594,6 +638,54 @@ void main() {
   vec3 rawScene = max(acc / wSum, vec3(0.0));
   // Three.js WebGLRenderTarget stores linear radiance; avoid double-gamma shadow crushing!
   vec3 linearScene = mix(pow(rawScene, vec3(2.2)), rawScene, clamp(u_inputIsLinear, 0.0, 1.0));
+
+  // Symmetric-pair Laplacian Depth-Crevice SSAO: zero darkening on flat floors/ramps, crisp contact AO in corners!
+  if (u_hasDepthTex > 0.5 && centerDepth < 0.9985 && u_ssaoStrength > 0.001) {
+    float aoSum = 0.0;
+    float aoPairs = (u_mobileFast > 0.5) ? 2.0 : 4.0;
+    float baseRad = max(3.0, u_ssaoRadiusPx);
+    for (int i = 0; i < 4; i++) {
+      if (u_mobileFast > 0.5 && i >= 2) break;
+      float fi = float(i);
+      float ang = fi * 0.78539816 + 0.35;
+      float rPx = baseRad * (0.65 + 0.35 * mod(fi, 2.0));
+      vec2 off = vec2(cos(ang), sin(ang)) * invRes * rPx;
+      float zPlus = viewZFromDepth(texture2D(u_depthTex, clamp(vUv + off, vec2(0.001), vec2(0.999))).x);
+      float zMinus = viewZFromDepth(texture2D(u_depthTex, clamp(vUv - off, vec2(0.001), vec2(0.999))).x);
+      float pairAvg = 0.5 * (zPlus + zMinus);
+      float lap = centerZ - pairAvg;
+      float rangeW = smoothstep(1.65, 0.25, abs(zPlus - zMinus)) * smoothstep(1.80, 0.12, lap);
+      aoSum += smoothstep(0.025, 0.38, lap) * rangeW;
+    }
+    float aoFactor = 1.0 - clamp((aoSum / aoPairs) * 1.35, 0.0, 0.65) * clamp(u_ssaoStrength, 0.0, 1.0);
+    linearScene *= aoFactor;
+  }
+
+  // Through-arch atmospheric perspective depth haze
+  if (u_hasDepthTex > 0.5 && centerDepth < 0.9992 && u_depthFogStrength > 0.001) {
+    float hazeT = smoothstep(u_focusFar + 1.5, u_focusFar + 28.0, centerZ) * clamp(u_depthFogStrength, 0.0, 0.65);
+    linearScene = mix(linearScene, u_depthFogColor, hazeT);
+  }
+
+  // Selective multi-ring warm HDR bloom BEFORE AgX tonemapping (lanterns, torches & glowing mullioned windows)
+  if (u_bloomStrength > 0.001) {
+    vec3 bloomAcc = vec3(0.0);
+    float bCount = (u_mobileFast > 0.5) ? 4.0 : 8.0;
+    for (int i = 0; i < 8; i++) {
+      if (u_mobileFast > 0.5 && i >= 4) break;
+      float fi = float(i);
+      float ang = fi * GOLDEN_ANGLE + 0.25;
+      float rad = mix(10.0, 28.0, (fi + 0.5) / bCount);
+      vec2 bUv = clamp(vUv + vec2(cos(ang), sin(ang)) * invRes * rad, vec2(0.001), vec2(0.999));
+      vec3 bs = max(texture2D(u_sceneTex, bUv).rgb, vec3(0.0));
+      vec3 bLin = mix(pow(bs, vec3(2.2)), bs, clamp(u_inputIsLinear, 0.0, 1.0));
+      float bLuma = dot(bLin, vec3(0.2126, 0.7152, 0.0722));
+      float knee = max(0.0, bLuma - u_bloomThreshold);
+      bloomAcc += bLin * (knee / (knee + 0.65));
+    }
+    linearScene += (bloomAcc / bCount) * clamp(u_bloomStrength, 0.0, 1.2);
+  }
+
   vec3 graded = agxTonemap(linearScene);
 
   // Subtle cool-shadow / warm-amber highlight split-tone
@@ -647,10 +739,9 @@ void main() {
   if (u_strength < 0.01) {
     discard;
   }
-  vec2 atlasUv = vec2(
-    mix(u_uvBounds.x, u_uvBounds.z, vUv.x),
-    mix(u_uvBounds.y, u_uvBounds.w, vUv.y)
-  );
+  // Note: spriteGeom UVs are already mapped into atlas space [u0..u1, v0..v1] by applyAtlasFrame;
+  // do NOT double-remap vUv through u_uvBounds!
+  vec2 atlasUv = vUv;
   float a = sampleAtlasAlpha(atlasUv);
   if (a < 0.35) {
     discard;
@@ -672,8 +763,9 @@ void main() {
   vec3 col = mix(u_fillColor, u_rimColor.rgb * (1.25 * pulse), isRim);
   float outA = mix(u_fillAlpha, u_rimColor.a, isRim) * clamp(u_strength, 0.0, 1.0);
   if (outA < 0.02) discard;
+  if (isRim < 0.08 && u_fillAlpha < 0.02) discard;
 
-  gl_FragColor = vec4(col, outA);
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
@@ -748,9 +840,9 @@ float puddleRainRing(vec2 wUv, float t) {
   float ph = fract(t * (0.72 + h * 0.42) + h);
   vec2 ctr = (vec2(pHash(cid + 13.7), pHash(cid + 29.1)) - 0.5) * 0.44;
   float d = length(f - ctr);
-  float rr = ph * 0.46;
-  float ring1 = smoothstep(0.040, 0.0, abs(d - rr)) * (1.0 - ph) * (1.0 - ph);
-  float ring2 = smoothstep(0.030, 0.0, abs(d - rr * 0.62)) * (1.0 - ph) * 0.42;
+  float rr = ph * 0.44;
+  float ring1 = smoothstep(0.016, 0.0, abs(d - rr)) * (1.0 - ph) * (1.0 - ph);
+  float ring2 = smoothstep(0.012, 0.0, abs(d - rr * 0.62)) * (1.0 - ph) * 0.35;
   return ring1 + ring2;
 }
 
@@ -803,11 +895,12 @@ void main() {
     mirrorCol = mix(mirrorCol, u_warmReflectColor, warmShimmer * (1.0 - u_daylightFactor * 0.8) * 0.26);
   }
 
-  vec3 iceCol = mix(vec3(0.40, 0.56, 0.76), vec3(0.78, 0.88, 0.98), clamp(fresnel * 0.6 + shapeNoise * 0.5, 0.0, 1.0));
+  vec3 iceCol = mix(vec3(0.32, 0.44, 0.62), vec3(0.56, 0.70, 0.86), clamp(fresnel * 0.5 + shapeNoise * 0.5, 0.0, 1.0));
   vec3 surfCol = mix(vec3(0.018, 0.025, 0.042), mix(mirrorCol, iceCol, u_freezeAmount), liquidMask);
-  surfCol += vec3(0.84, 0.93, 1.0) * ripple * 0.52 * liquidMask;
+  surfCol += vec3(0.76, 0.88, 1.0) * ripple * 0.24 * liquidMask;
 
-  float outAlpha = clamp(max(liquidMask * (0.84 * effFill + fresnel * 0.10), dampFringe * 0.48 * effFill), 0.0, 0.94);
+  float baseA = mix(0.82, 0.36, u_freezeAmount);
+  float outAlpha = clamp(max(liquidMask * (baseA * effFill + fresnel * 0.10), dampFringe * 0.34 * effFill), 0.0, 0.90);
   gl_FragColor = vec4(surfCol, outAlpha);
 }
 `;
@@ -1049,20 +1142,41 @@ void main() {
     }
 
     const renderTarget = new THREE.WebGLRenderTarget(rtW, rtH, rtOpts);
+    if (typeof THREE.DepthTexture === 'function' && options.useDepthTexture !== false) {
+      const depthTex = new THREE.DepthTexture(rtW, rtH);
+      if (THREE.UnsignedIntType !== undefined) {
+        depthTex.type = THREE.UnsignedIntType;
+      }
+      renderTarget.depthTexture = depthTex;
+    }
     const topBlurEnd = clamp(Number.isFinite(Number(options.topBlurEnd)) ? Number(options.topBlurEnd) : 0.14, 0.02, 0.16);
     const bottomBlurStart = clamp(Number.isFinite(Number(options.bottomBlurStart)) ? Number(options.bottomBlurStart) : 0.87, 0.86, 0.98);
     const shoulderCap = clamp(Number.isFinite(Number(options.shoulderCap)) ? Number(options.shoulderCap) : 0.94, 0.80, 0.94);
 
     const uniforms = {
       u_sceneTex: { value: renderTarget.texture },
+      u_depthTex: { value: renderTarget.depthTexture || null },
+      u_hasDepthTex: { value: renderTarget.depthTexture ? 1.0 : 0.0 },
+      u_cameraNear: { value: 0.25 },
+      u_cameraFar: { value: 165.0 },
+      u_focusNear: { value: Number.isFinite(Number(options.focusNear)) ? Number(options.focusNear) : 16.0 },
+      u_focusFar: { value: Number.isFinite(Number(options.focusFar)) ? Number(options.focusFar) : 24.5 },
+      u_nearTransition: { value: Number.isFinite(Number(options.nearTransition)) ? Number(options.nearTransition) : 5.5 },
+      u_farTransition: { value: Number.isFinite(Number(options.farTransition)) ? Number(options.farTransition) : 13.5 },
+      u_ssaoStrength: { value: Number.isFinite(Number(options.ssaoStrength)) ? Number(options.ssaoStrength) : 0.44 },
+      u_ssaoRadiusPx: { value: Number.isFinite(Number(options.ssaoRadiusPx)) ? Number(options.ssaoRadiusPx) : 9.0 },
+      u_bloomStrength: { value: Number.isFinite(Number(options.bloomStrength)) ? Number(options.bloomStrength) : 0.38 },
+      u_bloomThreshold: { value: Number.isFinite(Number(options.bloomThreshold)) ? Number(options.bloomThreshold) : 0.78 },
+      u_depthFogStrength: { value: Number.isFinite(Number(options.depthFogStrength)) ? Number(options.depthFogStrength) : 0.22 },
+      u_depthFogColor: { value: new THREE.Vector3(0.42, 0.54, 0.74) },
       u_resolution: { value: new THREE.Vector2(rtW, rtH) },
       u_time: { value: 0.0 },
       u_exposure: { value: Number.isFinite(Number(options.exposure)) ? Number(options.exposure) : 1.05 },
       u_shoulderCap: { value: shoulderCap },
       u_topBlurEnd: { value: topBlurEnd },
       u_bottomBlurStart: { value: bottomBlurStart },
-      u_maxBlurPx: { value: Number.isFinite(Number(options.maxBlurPx)) ? Number(options.maxBlurPx) : 5.5 },
-      u_bokehBoost: { value: Number.isFinite(Number(options.bokehBoost)) ? Number(options.bokehBoost) : 0.30 },
+      u_maxBlurPx: { value: Number.isFinite(Number(options.maxBlurPx)) ? Number(options.maxBlurPx) : 6.2 },
+      u_bokehBoost: { value: Number.isFinite(Number(options.bokehBoost)) ? Number(options.bokehBoost) : 0.34 },
       u_vignette: { value: Number.isFinite(Number(options.vignette)) ? Number(options.vignette) : 0.14 },
       u_grainStrength: { value: Number.isFinite(Number(options.grainStrength)) ? Number(options.grainStrength) : 0.010 },
       u_mobileFast: { value: options.mobileFast ? 1.0 : 0.0 },
@@ -1112,8 +1226,35 @@ void main() {
         uniforms.u_topBlurEnd.value = clamp(Number(topEnd) || 0.14, 0.02, 0.16);
         uniforms.u_bottomBlurStart.value = clamp(Number(bottomStart) || 0.87, 0.86, 0.98);
       },
+      setDepthFocus: function (focusNear, focusFar, nearTrans, farTrans) {
+        if (Number.isFinite(Number(focusNear))) uniforms.u_focusNear.value = Math.max(1.0, Number(focusNear));
+        if (Number.isFinite(Number(focusFar))) uniforms.u_focusFar.value = Math.max(uniforms.u_focusNear.value + 1.0, Number(focusFar));
+        if (Number.isFinite(Number(nearTrans))) uniforms.u_nearTransition.value = Math.max(0.5, Number(nearTrans));
+        if (Number.isFinite(Number(farTrans))) uniforms.u_farTransition.value = Math.max(1.0, Number(farTrans));
+      },
+      setAtmosphere: function (cfg) {
+        if (!cfg) return;
+        if (Number.isFinite(Number(cfg.ssaoStrength))) uniforms.u_ssaoStrength.value = clamp(Number(cfg.ssaoStrength), 0.0, 1.0);
+        if (Number.isFinite(Number(cfg.bloomStrength))) uniforms.u_bloomStrength.value = clamp(Number(cfg.bloomStrength), 0.0, 1.2);
+        if (Number.isFinite(Number(cfg.bloomThreshold))) uniforms.u_bloomThreshold.value = clamp(Number(cfg.bloomThreshold), 0.2, 2.5);
+        if (Number.isFinite(Number(cfg.depthFogStrength))) uniforms.u_depthFogStrength.value = clamp(Number(cfg.depthFogStrength), 0.0, 0.65);
+        if (cfg.depthFogColor && uniforms.u_depthFogColor.value && typeof uniforms.u_depthFogColor.value.set === 'function') {
+          uniforms.u_depthFogColor.value.set(cfg.depthFogColor.r, cfg.depthFogColor.g, cfg.depthFogColor.b);
+        }
+      },
       render: function (scene, camera, timeSec = 0.0) {
         uniforms.u_time.value = Number(timeSec) || 0.0;
+        if (camera) {
+          if (Number.isFinite(Number(camera.near))) uniforms.u_cameraNear.value = Math.max(0.05, Number(camera.near));
+          if (Number.isFinite(Number(camera.far))) uniforms.u_cameraFar.value = Math.max(uniforms.u_cameraNear.value + 1.0, Number(camera.far));
+          const dof = camera.userData && camera.userData.ludusDof;
+          if (dof) {
+            if (Number.isFinite(Number(dof.focusNear))) uniforms.u_focusNear.value = Number(dof.focusNear);
+            if (Number.isFinite(Number(dof.focusFar))) uniforms.u_focusFar.value = Number(dof.focusFar);
+            if (Number.isFinite(Number(dof.nearTransition))) uniforms.u_nearTransition.value = Number(dof.nearTransition);
+            if (Number.isFinite(Number(dof.farTransition))) uniforms.u_farTransition.value = Number(dof.farTransition);
+          }
+        }
         const prevTarget = renderer.getRenderTarget ? renderer.getRenderTarget() : null;
         renderer.setRenderTarget(renderTarget);
         renderer.clear();
@@ -1334,17 +1475,32 @@ void main() {
           if (depth < minDepth) minDepth = depth;
           if (depth > maxDepth) maxDepth = depth;
         }
-        const nearPad = hasOccludedMember ? 5.2 : 3.8;
-        const farPad = 6.2;
+        const nearPad = hasOccludedMember ? 4.4 : 2.8;
+        const farPad = 4.6;
         const span = Math.max(0.0, maxDepth - minDepth);
+        const focusNear = Math.max(2.4, minDepth - nearPad);
+        const focusFar = Math.max(focusNear + 3.0, maxDepth + farPad);
         partyDepthState = {
           minDepth: minDepth,
           maxDepth: maxDepth,
-          nearDistance: Math.max(2.4, minDepth - nearPad),
-          farDistance: Math.max(8.4, maxDepth + farPad),
+          nearDistance: focusNear,
+          farDistance: focusFar,
+          focusNear: focusNear,
+          focusFar: focusFar,
+          nearTransition: hasOccludedMember ? 7.2 : 5.2,
+          farTransition: 13.5,
           recommendedTopBlurEnd: clamp(0.14 - Math.min(0.03, span * 0.004), 0.08, 0.16),
           recommendedBottomBlurStart: clamp(0.87 + (hasOccludedMember ? 0.02 : 0.0), 0.86, 0.94),
         };
+        if (camera) {
+          camera.userData = camera.userData || {};
+          camera.userData.ludusDof = {
+            focusNear: partyDepthState.focusNear,
+            focusFar: partyDepthState.focusFar,
+            nearTransition: partyDepthState.nearTransition,
+            farTransition: partyDepthState.farTransition,
+          };
+        }
         return partyDepthState;
       },
       addDirectionalTrauma: function (amount, hitDirXZ, zoomPunch = 1.2) {
@@ -1489,10 +1645,12 @@ void main() {
     spriteMesh.name = 'ActorSpriteMesh';
     spriteMesh.castShadow = true;
     spriteMesh.receiveShadow = true;
-    spriteMesh.renderOrder = 2;
+    spriteMesh.renderOrder = 16;
     group.add(spriteMesh);
 
     // Pass-1 / GreaterDepth hollow golden silhouette contour mesh
+    // Rendered in opaque pass at renderOrder=12 (AFTER world buildings/bridges/trees at 0,
+    // BEFORE all actor spriteMeshes at 16) so teammates NEVER trigger golden outlines on each other!
     const occUniforms = {
       u_map: { value: texture || null },
       u_texSize: { value: new THREE.Vector2(texW, texH) },
@@ -1500,7 +1658,7 @@ void main() {
       u_rimColor: { value: new THREE.Vector4(1.0, 0.86, 0.44, 0.96) },
       u_fillColor: { value: new THREE.Vector3(0.18, 0.34, 0.56) },
       u_fillAlpha: { value: 0.0 },
-      u_outlinePx: { value: 2.0 },
+      u_outlinePx: { value: Number.isFinite(Number(options.outlinePx)) ? Number(options.outlinePx) : 1.25 },
       u_strength: { value: Number.isFinite(Number(options.occlusionStrength)) ? Number(options.occlusionStrength) : 1.0 },
       u_time: { value: 0.0 },
     };
@@ -1509,7 +1667,7 @@ void main() {
       uniforms: occUniforms,
       vertexShader: OCCLUDED_SILHOUETTE_VERT,
       fragmentShader: OCCLUDED_SILHOUETTE_FRAG,
-      transparent: true,
+      transparent: false,
       depthTest: true,
       depthWrite: false,
       depthFunc: THREE.GreaterDepth,
@@ -1518,9 +1676,12 @@ void main() {
 
     const silhouetteMesh = new THREE.Mesh(spriteGeom, occMat);
     silhouetteMesh.name = 'OccludedSilhouetteMesh';
+    // Offset +0.028m in front of spriteMesh so GreaterDepth strictly rejects ground/self depth
+    // while passing cleanly behind true foreground bridges, roofs, and trees!
+    silhouetteMesh.position.z = 0.028;
     silhouetteMesh.castShadow = false;
     silhouetteMesh.receiveShadow = false;
-    silhouetteMesh.renderOrder = 20;
+    silhouetteMesh.renderOrder = 12;
     group.add(silhouetteMesh);
 
     // Grounded soft contact shadow disc
@@ -2429,11 +2590,213 @@ void main() {
         const nameMatch = Boolean(m.name && nameRe.test(m.name)) || Boolean(node.name && nameRe.test(node.name));
         if (emSum > 0.08 || nameMatch) {
           seen.add(m);
+          if (options.preserveEmissiveMap !== false && m.map && !m.emissiveMap) {
+            m.emissiveMap = m.map;
+          }
           matched.push(m);
         }
       }
     });
     return matched;
+  }
+
+  /**
+   * Configure a pixel-art 3D surface albedo texture (`HD2D-WEB-ANTI-PROGRAMMER-TEXTURE-LOCAL-UV-01`):
+   * crisp NearestFilter close-up magnification paired with LinearMipmapLinearFilter distant anti-shimmer.
+   */
+  function configurePixelSurfaceTexture(THREE, tex, opts) {
+    if (!tex || !THREE) return tex;
+    const options = opts || {};
+    if (THREE.NearestFilter !== undefined) {
+      tex.magFilter = THREE.NearestFilter;
+    }
+    if (options.disableMipmaps) {
+      if (THREE.NearestFilter !== undefined) tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+    } else if (THREE.LinearMipmapLinearFilter !== undefined) {
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+    }
+    if (Number.isFinite(Number(options.anisotropy))) {
+      tex.anisotropy = Math.max(1, Number(options.anisotropy));
+    } else {
+      tex.anisotropy = 4;
+    }
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  /**
+   * Bottom-anchored opaque alpha-cutout pixel-art billboard/crossed prop (`HD2D-WEB-ARCHITECTURAL-CRAFT-ENCLOSURE-01`).
+   * Writes exact pixel silhouettes into WebGL2 DepthTexture (for Depth-DoF & SSAO) and shadow maps!
+   */
+  function createPixelBillboardProp(THREE, texture, opts) {
+    const options = opts || {};
+    const height = Math.max(0.25, Number(options.height) || 2.8);
+    let width = Number(options.width);
+    if (!Number.isFinite(width) || width <= 0) {
+      const img = texture && texture.image;
+      const aspect = (img && img.width > 0 && img.height > 0) ? (img.width / img.height) : 0.82;
+      width = height * aspect;
+    }
+    const mode = String(options.mode || 'y-billboard');
+    const swayAmp = Number.isFinite(Number(options.swayAmp)) ? Number(options.swayAmp) : 0.018;
+    const swayPhase = Number(options.swayPhase) || 0.0;
+
+    if (texture) {
+      configurePixelSurfaceTexture(THREE, texture, { disableMipmaps: false, anisotropy: 4 });
+    }
+
+    const group = new THREE.Group();
+    group.name = String(options.name || 'PixelBillboardProp');
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture || null,
+      alphaTest: 0.45,
+      transparent: false,
+      depthWrite: true,
+      roughness: Math.max(0.90, Number(options.roughness) || 0.94),
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    if (options.emissiveHex !== undefined && mat.emissive && typeof mat.emissive.setHex === 'function') {
+      if (texture && !mat.emissiveMap) mat.emissiveMap = texture;
+      mat.emissive.setHex(options.emissiveHex);
+      mat.emissiveIntensity = Number(options.emissiveIntensity) || 0.65;
+    }
+
+    const cardGeom = new THREE.PlaneGeometry(width, height);
+    cardGeom.translate(0, height * 0.5, 0);
+    const cardMesh = new THREE.Mesh(cardGeom, mat);
+    cardMesh.castShadow = options.castShadow !== false;
+    cardMesh.receiveShadow = options.receiveShadow !== false;
+    group.add(cardMesh);
+
+    if (mode === 'crossed') {
+      const cardMesh2 = new THREE.Mesh(cardGeom.clone(), mat);
+      cardMesh2.rotation.y = Math.PI * 0.5;
+      cardMesh2.castShadow = cardMesh.castShadow;
+      cardMesh2.receiveShadow = cardMesh.receiveShadow;
+      group.add(cardMesh2);
+    }
+
+    let shadowDisc = null;
+    if (options.groundShadow !== false) {
+      const sRad = Math.max(0.18, Number(options.shadowRadius) || (width * 0.42));
+      const sGeom = new THREE.CircleGeometry(sRad, 14);
+      sGeom.rotateX(-Math.PI * 0.5);
+      const sMat = new THREE.MeshBasicMaterial({
+        color: 0x090e1c,
+        transparent: true,
+        opacity: Number.isFinite(Number(options.shadowOpacity)) ? Number(options.shadowOpacity) : 0.34,
+        depthWrite: false,
+      });
+      shadowDisc = new THREE.Mesh(sGeom, sMat);
+      shadowDisc.position.y = 0.014;
+      group.add(shadowDisc);
+    }
+
+    return {
+      group: group,
+      mesh: cardMesh,
+      material: mat,
+      shadowDisc: shadowDisc,
+      mode: mode,
+      update: function (camera, timeSec = 0.0) {
+        if (mode === 'y-billboard' && camera && camera.position) {
+          const dx = camera.position.x - group.position.x;
+          const dz = camera.position.z - group.position.z;
+          cardMesh.rotation.y = Math.atan2(dx, dz);
+        }
+        if (swayAmp > 0.0001) {
+          cardMesh.rotation.z = Math.sin((Number(timeSec) || 0.0) * 1.45 + swayPhase) * swayAmp;
+        }
+      },
+    };
+  }
+
+  /**
+   * Volumetric additive warm/cool radial glow halo + optional flickering PointLight
+   * for fire braziers, bridge torches, harbor lamps, and hot-spring lanterns.
+   */
+  function createVolumetricLightHalo(THREE, opts) {
+    const options = opts || {};
+    const radius = Math.max(0.25, Number(options.radius) || 1.65);
+    const colorHex = options.color !== undefined ? options.color : 0xffaa44;
+    const baseOpacity = clamp(Number.isFinite(Number(options.opacity)) ? Number(options.opacity) : 0.42, 0.05, 0.90);
+    const flickerAmp = Number.isFinite(Number(options.flickerAmp)) ? Number(options.flickerAmp) : 0.14;
+    const flickerPhase = Number(options.flickerPhase) || 0.0;
+
+    let glowTex = null;
+    if (typeof THREE.DataTexture === 'function') {
+      const sz = 64;
+      const data = new Uint8Array(sz * sz * 4);
+      for (let y = 0; y < sz; y += 1) {
+        for (let x = 0; x < sz; x += 1) {
+          const nx = (x / (sz - 1)) * 2.0 - 1.0;
+          const ny = (y / (sz - 1)) * 2.0 - 1.0;
+          const d = Math.hypot(nx, ny);
+          const falloff = Math.exp(-d * d * 4.4) * clamp(1.0 - d, 0.0, 1.0);
+          const idx = (y * sz + x) * 4;
+          data[idx] = 255;
+          data[idx + 1] = 236;
+          data[idx + 2] = 196;
+          data[idx + 3] = Math.round(clamp(falloff * 255.0, 0, 255));
+        }
+      }
+      glowTex = new THREE.DataTexture(data, sz, sz);
+      glowTex.needsUpdate = true;
+    }
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: colorHex,
+      transparent: true,
+      opacity: baseOpacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const haloGeom = new THREE.PlaneGeometry(radius * 2.0, radius * 2.0);
+    const haloMesh = new THREE.Mesh(haloGeom, haloMat);
+    haloMesh.renderOrder = 14;
+
+    const group = new THREE.Group();
+    group.name = String(options.name || 'VolumetricLightHalo');
+    group.add(haloMesh);
+
+    let light = null;
+    if (options.attachPointLight && typeof THREE.PointLight === 'function') {
+      light = new THREE.PointLight(
+        colorHex,
+        Number(options.lightIntensity) || 2.8,
+        Number(options.lightDistance) || 10.5,
+        Number(options.lightDecay) || 1.7
+      );
+      group.add(light);
+    }
+
+    return {
+      group: group,
+      haloMesh: haloMesh,
+      material: haloMat,
+      light: light,
+      update: function (camera, timeSec = 0.0, intensityScale = 1.0) {
+        const t = Number(timeSec) || 0.0;
+        const flick = 1.0 + Math.sin(t * 7.3 + flickerPhase) * flickerAmp * 0.65 + Math.cos(t * 13.1 + flickerPhase * 1.7) * flickerAmp * 0.35;
+        const eff = clamp(intensityScale, 0.0, 2.0) * flick;
+        haloMat.opacity = clamp(baseOpacity * eff, 0.0, 0.92);
+        haloMesh.visible = haloMat.opacity > 0.015;
+        if (camera && camera.position) {
+          const dx = camera.position.x - group.position.x;
+          const dz = camera.position.z - group.position.z;
+          haloMesh.rotation.y = Math.atan2(dx, dz);
+        }
+        if (light) {
+          light.intensity = (Number(options.lightIntensity) || 2.8) * eff;
+        }
+      },
+    };
   }
 
   return {
@@ -2456,5 +2819,8 @@ void main() {
     createCombatVFXHelpers: createCombatVFXHelpers,
     createMobileThermalGovernor: createMobileThermalGovernor,
     collectDiegeticEmissiveMaterials: collectDiegeticEmissiveMaterials,
+    configurePixelSurfaceTexture: configurePixelSurfaceTexture,
+    createPixelBillboardProp: createPixelBillboardProp,
+    createVolumetricLightHalo: createVolumetricLightHalo,
   };
 });

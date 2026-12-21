@@ -52,19 +52,19 @@ def _resolve_node_bin() -> str:
     raise RuntimeError("Node.js binary not found on machine")
 
 
-def _synthesize_textured_glb(node_name: str = "Arch_StoneBridge", with_texture: bool = True) -> bytes:
+def _synthesize_textured_glb(node_name: str = "Arch_StoneBridge", with_texture: bool = True, vert_count: int = 360) -> bytes:
     """Create a minimal valid glTF 2.0 binary `.glb` asset with matching POSITION & TEXCOORD_0 counts."""
-    pos_bytes = struct.pack(
-        "<12f",
-        0.0, 0.0, 0.0,
-        1.0, 0.0, 0.0,
-        1.0, 0.0, 1.0,
-        0.0, 0.0, 1.0,
-    )
-    uv_bytes = struct.pack("<8f", 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0)
+    vc = max(4, int(vert_count))
+    pos_vals = []
+    uv_vals = []
+    for i in range(vc):
+        pos_vals.extend([float(i % 16) * 0.25, float((i // 16) % 8) * 0.25, float(i // 128) * 0.25])
+        uv_vals.extend([float(i % 16) / 16.0, float((i // 16) % 16) / 16.0])
+    pos_bytes = struct.pack(f"<{vc * 3}f", *pos_vals)
+    uv_bytes = struct.pack(f"<{vc * 2}f", *uv_vals)
     bin_parts = [pos_bytes]
     buffer_views = [{"buffer": 0, "byteOffset": 0, "byteLength": len(pos_bytes)}]
-    accessors = [{"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3"}]
+    accessors = [{"bufferView": 0, "componentType": 5126, "count": vc, "type": "VEC3"}]
     attrs = {"POSITION": 0}
     offset = len(pos_bytes)
     images = []
@@ -72,7 +72,7 @@ def _synthesize_textured_glb(node_name: str = "Arch_StoneBridge", with_texture: 
 
     if with_texture:
         buffer_views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(uv_bytes)})
-        accessors.append({"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2"})
+        accessors.append({"bufferView": 1, "componentType": 5126, "count": vc, "type": "VEC2"})
         attrs["TEXCOORD_0"] = 1
         bin_parts.append(uv_bytes)
         offset += len(uv_bytes)
@@ -129,12 +129,36 @@ def _create_compliant_hd2d_web_project(project_dir: Path) -> Path:
     (project_dir / "vendor" / "three.min.js").write_text("window.THREE = window.THREE || {};\n", encoding="utf-8")
     (project_dir / "assets" / "models").mkdir(parents=True, exist_ok=True)
     (project_dir / "assets" / "portraits").mkdir(parents=True, exist_ok=True)
+    (project_dir / "assets" / "sprites").mkdir(parents=True, exist_ok=True)
+    (project_dir / "assets" / "textures").mkdir(parents=True, exist_ok=True)
     (project_dir / "data").mkdir(parents=True, exist_ok=True)
 
     (project_dir / "assets" / "models" / "arch_bridge.glb").write_bytes(
-        _synthesize_textured_glb("Arch_StoneBridge", with_texture=True)
+        _synthesize_textured_glb("Arch_StoneBridge", with_texture=True, vert_count=1800)
+    )
+    (project_dir / "assets" / "models" / "perimeter_cliffs.glb").write_bytes(
+        _synthesize_textured_glb("Perimeter_RockCliffs", with_texture=True, vert_count=1600)
     )
     Image.new("RGBA", (360, 480), (68, 92, 138, 255)).save(project_dir / "assets" / "portraits" / "bust_traveler.png")
+
+    # Synthesize shaded multi-tone pixel sprite & texture fixtures satisfying v8.42 commercial richness gates
+    import numpy as np  # local test helper
+    yy, xx = np.mgrid[0:64, 0:64]
+    spr_arr = np.zeros((64, 64, 4), dtype=np.uint8)
+    spr_arr[8:56, 12:52, 0] = np.clip(40 + xx[8:56, 12:52] * 3 + (yy[8:56, 12:52] % 7) * 9, 0, 255)
+    spr_arr[8:56, 12:52, 1] = np.clip(50 + yy[8:56, 12:52] * 3 + (xx[8:56, 12:52] % 5) * 11, 0, 255)
+    spr_arr[8:56, 12:52, 2] = np.clip(60 + ((xx[8:56, 12:52] + yy[8:56, 12:52]) % 19) * 10, 0, 255)
+    spr_arr[8:56, 12:52, 3] = 255
+    for sname in ("hero_a_8dir.png", "hero_b_8dir.png", "npc_guide_8dir.png"):
+        Image.fromarray(spr_arr, "RGBA").save(project_dir / "assets" / "sprites" / sname)
+
+    tex_arr = np.zeros((64, 64, 4), dtype=np.uint8)
+    tex_arr[..., 0] = np.clip(55 + xx * 2 + (yy % 9) * 8, 0, 255)
+    tex_arr[..., 1] = np.clip(65 + yy * 2 + (xx % 7) * 9, 0, 255)
+    tex_arr[..., 2] = np.clip(75 + ((xx * 3 + yy * 5) % 23) * 7, 0, 255)
+    tex_arr[..., 3] = 255
+    for tname in ("px_cobble.png", "px_stone.png", "px_wood.png", "px_window_warm.png"):
+        Image.fromarray(tex_arr, "RGBA").save(project_dir / "assets" / "textures" / tname)
 
     world = {
         "floors": [
@@ -201,11 +225,15 @@ def _create_compliant_hd2d_web_project(project_dir: Path) -> Path:
   });
 
   const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0 });
+  const surfaceTex = Kit.configurePixelSurfaceTexture(THREE, new THREE.Texture(), {});
+  groundMat.map = surfaceTex;
   const heroTex = new THREE.Texture();
   heroTex.magFilter = THREE.NearestFilter;
   heroTex.minFilter = THREE.NearestFilter;
   const heroActor = Kit.createSpriteActor(THREE, heroTex, 8, 8, { obliqueHeightCompensation: 1.12 });
   scene.add(heroActor.group);
+  const pineProp = Kit.createPixelBillboardProp(THREE, heroTex, { height: 3.4 });
+  scene.add(pineProp.group);
 
   const roofCtrl = Kit.createRoofCutawayController(THREE);
   roofCtrl.registerBuilding({
@@ -289,7 +317,7 @@ def _create_compliant_hd2d_web_project(project_dir: Path) -> Path:
 
 class TestLudusV841HtmlHD2DKitAndGate(unittest.TestCase):
     def test_a_version_and_cli_subcommands(self) -> None:
-        self.assertEqual(ludus.__version__, "8.41.1")
+        self.assertEqual(ludus.__version__, "8.42.1")
         p_ver = subprocess.run(
             [sys.executable, "-m", "ludus", "--version"],
             cwd=str(REPO_ROOT),
@@ -298,7 +326,7 @@ class TestLudusV841HtmlHD2DKitAndGate(unittest.TestCase):
             check=False,
         )
         self.assertEqual(p_ver.returncode, 0)
-        self.assertIn("8.41.1", p_ver.stdout)
+        self.assertIn("8.42.1", p_ver.stdout)
 
         p_help = subprocess.run(
             [sys.executable, "-m", "ludus", "--help"],
@@ -342,7 +370,7 @@ class TestLudusV841HtmlHD2DKitAndGate(unittest.TestCase):
         vm.createContext(winSandbox);
         vm.runInContext(fs.readFileSync({json.dumps(str(KIT_JS_PATH))}, 'utf8'), winSandbox);
         assert.ok(winSandbox.LudusHD2DThreeKit, 'window.LudusHD2DThreeKit must be exported in browser UMD');
-        assert.strictEqual(Kit.KIT_VERSION, '8.41.1');
+        assert.strictEqual(Kit.KIT_VERSION, '8.42.1');
 
         const floors = [
           {{ x: -2, z: -6, X: 2, Z: 6, y: 0.0, surface: 'cobble' }},

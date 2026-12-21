@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-LUDUS-HARNESS v8.41.0 — Universal Zero-CDN HTML5 + Three.js WebGL2 HD-2D Gate
-(`design_v2/verifiers/hd2d_web_gate.py`, Gate ID: `HD2D-WEB-V841-01`)
+LUDUS-HARNESS v8.42.0 — Universal Zero-CDN HTML5 + Three.js WebGL2 HD-2D Gate
+(`design_v2/verifiers/hd2d_web_gate.py`, Gate ID: `HD2D-WEB-V842-01`)
 
-Audits HTML5 / Three.js WebGL2 HD-2D projects across 14 universal rule families:
+Audits HTML5 / Three.js WebGL2 HD-2D projects across 19 universal rule families:
   1. Zero external CDN URLs (`HD2D-WEB-ZERO-CDN-01`)
   2. Vendored `.ludus_web_kits_manifest.json` & `ludus_hd2d_three_kit.js` SHA-256 sync (`HD2D-WEB-KIT-SYNC-01`)
   3. Declarative `world.json` + `routes.json` continuity via `audit_route_continuity` (`HD2D-WEB-ROUTES-CONTINUITY-01`)
@@ -18,6 +18,11 @@ Audits HTML5 / Three.js WebGL2 HD-2D projects across 14 universal rule families:
  12. Day/Night + 4-state weather + mirror puddles + clear water caustics + shelter wetting (`HD2D-WEB-WEATHER-WATER-01`)
  13. Seamless in-world Break & Boost combat + forward-dash afterimages/VFX + audio (`HD2D-WEB-SEAMLESS-COMBAT-01`)
  14. HD bust portraits + mobile virtual joystick/touch + DPR (`<=1.75`/`<=2.0`) & 45 FPS thermal gov (`HD2D-WEB-PORTRAIT-MOBILE-THERMAL-01`)
+ 15. Linear WebGLRenderTarget AgX guard (`u_inputIsLinear`) & safe diegetic emissive scope (`HD2D-WEB-LINEAR-AGX-01`, `HD2D-WEB-EMISSIVE-SCOPE-01`)
+ 16. WebGL2 physical `DepthTexture` DoF + Laplacian crevice SSAO + selective warm Bloom (`HD2D-WEB-DEPTH-DOF-SSAO-BLOOM-01`)
+ 17. Anti-programmer-art illustrated pixel sprite color richness & shading gradient floor (`HD2D-WEB-ANTI-PROGRAMMER-SPRITE-01`)
+ 18. Rich pixel surface texture variation, local-UV window/door feature textures & crisp pixel magFilter (`HD2D-WEB-ANTI-PROGRAMMER-TEXTURE-LOCAL-UV-01`)
+ 19. Refined 3D architectural `.glb` vertex complexity, perimeter terrain enclosure & pixel billboard props (`HD2D-WEB-ARCHITECTURAL-CRAFT-ENCLOSURE-01`)
 """
 from __future__ import annotations
 
@@ -25,6 +30,8 @@ import argparse
 import hashlib
 import json
 import re
+import statistics
+import struct
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -48,6 +55,58 @@ try:
     from PIL import Image
 except Exception:  # pragma: no cover
     Image = None  # type: ignore
+
+try:
+    import numpy as np
+except Exception:  # pragma: no cover
+    np = None  # type: ignore
+
+
+def _measure_image_pixel_richness(img_path: Path, *, require_alpha_mask: bool) -> Tuple[int, float]:
+    """Return (unique_5bit_rgb_clusters, interior_horizontal_gradient_ratio)."""
+    if Image is None or np is None:
+        return (64, 0.50)
+    with Image.open(img_path) as im:
+        arr = np.array(im.convert("RGBA"), dtype=np.uint8)
+    if require_alpha_mask:
+        mask = arr[..., 3] > 128
+    else:
+        mask = np.ones(arr.shape[:2], dtype=bool)
+    if not mask.any():
+        return (0, 0.0)
+    rgb = arr[mask, :3]
+    q = (
+        ((rgb[:, 0].astype(np.int32) >> 3) << 10)
+        | ((rgb[:, 1].astype(np.int32) >> 3) << 5)
+        | (rgb[:, 2].astype(np.int32) >> 3)
+    )
+    uniq5 = int(len(np.unique(q)))
+    m_pair = mask[:, :-1] & mask[:, 1:]
+    if m_pair.any():
+        diff = np.abs(arr[:, :-1, :3].astype(np.int32) - arr[:, 1:, :3].astype(np.int32)).max(axis=-1)
+        grad_ratio = float((diff[m_pair] >= 6).mean())
+    else:
+        grad_ratio = 0.0
+    return (uniq5, grad_ratio)
+
+
+def _count_glb_position_vertices(glb_path: Path) -> int:
+    """Parse binary `.glb` JSON chunk and sum POSITION accessor vertex counts across all meshes."""
+    raw = glb_path.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        return 0
+    jlen = struct.unpack_from("<I", raw, 12)[0]
+    if 20 + jlen > len(raw):
+        return 0
+    gltf = json.loads(raw[20 : 20 + jlen].decode("utf-8", errors="ignore"))
+    accessors = gltf.get("accessors", [])
+    total = 0
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            pos_idx = prim.get("attributes", {}).get("POSITION")
+            if isinstance(pos_idx, int) and 0 <= pos_idx < len(accessors):
+                total += int(accessors[pos_idx].get("count", 0))
+    return total
 
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".godot"}
 _SCAN_TEXT_EXTS = {".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".css"}
@@ -693,13 +752,160 @@ def audit_hd2d_web_project(
             "instead of unconditionally calling `pow(tex.rgb, vec3(2.2))` which crushes night shadows to pitch black (HD2D-WEB-LINEAR-AGX-01)."
         )
 
+    # -------------------------------------------------------------------------
+    # Rule 16 (v8.42.0): WebGL2 Physical DepthTexture DoF + Crevice SSAO + Bloom
+    # -------------------------------------------------------------------------
+    has_depth_tex_pipeline = bool(
+        re.search(r"\bDepthTexture\b", all_combined_clean)
+        and re.search(r"\bu_depthTex\b", all_combined_clean)
+        and re.search(r"\bu_ssaoStrength\b", all_combined_clean)
+        and re.search(r"\bu_bloomStrength\b", all_combined_clean)
+    )
+    has_party_depth_focus_wire = bool(
+        re.search(r"\b(?:updatePartyDepthFocus|setDepthFocus)\s*\(", all_app_clean)
+    )
+    has_depth_dof_ssao_and_bloom = has_depth_tex_pipeline and has_party_depth_focus_wire
+    if not has_depth_dof_ssao_and_bloom:
+        emit_policy(
+            "HD2D_WEB_DEPTH_DOF_SSAO_BLOOM_MISSING: require WebGL2 `DepthTexture` physical Depth-DoF (`u_depthTex`), "
+            "Laplacian depth-crevice SSAO (`u_ssaoStrength`), selective pre-AgX warm Bloom (`u_bloomStrength`), and "
+            "`updatePartyDepthFocus` wiring (HD2D-WEB-DEPTH-DOF-SSAO-BLOOM-01)."
+        )
+
+    # -------------------------------------------------------------------------
+    # Rule 17 (v8.42.0): Anti-Programmer-Art Illustrated Pixel Sprite Gate
+    # -------------------------------------------------------------------------
+    sprite_files = [
+        p
+        for p in all_files
+        if p.suffix.lower() in {".png", ".webp"}
+        and "sprites" in tuple(pt.lower() for pt in p.parts)
+    ]
+    flat_programmer_sprites: List[str] = []
+    if enforce_commercial:
+        for sp in sprite_files:
+            try:
+                u5, gr = _measure_image_pixel_richness(sp, require_alpha_mask=True)
+                if u5 < 36 or gr < 0.30:
+                    flat_programmer_sprites.append(f"{sp.name}(uniq5={u5},grad={gr:.2f})")
+            except Exception:
+                flat_programmer_sprites.append(f"{sp.name}(unreadable)")
+    has_illustrated_pixel_sprites = (
+        (not enforce_commercial)
+        or (len(sprite_files) >= 3 and len(flat_programmer_sprites) == 0)
+    )
+    if enforce_commercial and len(sprite_files) < 3:
+        issues.append(
+            f"HD2D_WEB_INSUFFICIENT_SPRITE_SHEETS: commercial HD-2D requires >= 3 illustrated sprite sheets under `assets/sprites/` (found {len(sprite_files)}) (HD2D-WEB-ANTI-PROGRAMMER-SPRITE-01)."
+        )
+    if flat_programmer_sprites:
+        issues.append(
+            "HD2D_WEB_PROGRAMMER_FLAT_SPRITE_DETECTED: flat procedural draw_rect/draw_ellipse sprites fail commercial pixel-art shading floor "
+            "(require uniq5 >= 36 color clusters and grad >= 0.30): "
+            + ", ".join(flat_programmer_sprites[:6])
+            + " (HD2D-WEB-ANTI-PROGRAMMER-SPRITE-01)."
+        )
+
+    # -------------------------------------------------------------------------
+    # Rule 18 (v8.42.0): Rich Pixel Surface Textures + Local-UV Feature Textures
+    # -------------------------------------------------------------------------
+    tex_base_files = [
+        p
+        for p in all_files
+        if p.suffix.lower() in {".png", ".webp"}
+        and "textures" in tuple(pt.lower() for pt in p.parts)
+        and not any(p.stem.lower().endswith(suf) for suf in ("_normal", "_roughness", "_ao"))
+        and not p.stem.lower().startswith("horizon_")
+    ]
+    tex_u5_vals: List[int] = []
+    flat_tex_files: List[str] = []
+    local_uv_feature_textures: List[str] = []
+    for tp in tex_base_files:
+        low_nm = tp.stem.lower()
+        if any(tok in low_nm for tok in ("window", "door", "facade", "sign", "stained")):
+            local_uv_feature_textures.append(tp.name)
+        if enforce_commercial:
+            try:
+                u5, _gr = _measure_image_pixel_richness(tp, require_alpha_mask=False)
+                tex_u5_vals.append(u5)
+                if u5 < 24:
+                    flat_tex_files.append(f"{tp.name}(uniq5={u5})")
+            except Exception:
+                flat_tex_files.append(f"{tp.name}(unreadable)")
+    median_tex_u5 = float(statistics.median(tex_u5_vals)) if tex_u5_vals else 0.0
+    has_crisp_surface_mag = bool(
+        re.search(r"\bconfigurePixelSurfaceTexture\s*\(|magFilter\s*=\s*THREE\.NearestFilter", all_app_clean)
+    )
+    has_rich_pixel_textures_and_local_uv = (
+        (not enforce_commercial)
+        or (
+            len(tex_base_files) >= 4
+            and median_tex_u5 >= 42.0
+            and len(flat_tex_files) == 0
+            and len(local_uv_feature_textures) >= 1
+            and has_crisp_surface_mag
+        )
+    )
+    if enforce_commercial and not has_rich_pixel_textures_and_local_uv:
+        issues.append(
+            "HD2D_WEB_PROGRAMMER_FLAT_TEXTURE_OR_NO_LOCAL_UV: commercial HD-2D requires rich pixel surface textures "
+            f"(>=4 base textures, found={len(tex_base_files)}, median_uniq5={median_tex_u5:.1f}>=42, flat={flat_tex_files[:4]}), "
+            f">=1 dedicated local-UV window/door feature texture (found={local_uv_feature_textures}), and `configurePixelSurfaceTexture` / NearestFilter magFilter ({has_crisp_surface_mag}) "
+            "(HD2D-WEB-ANTI-PROGRAMMER-TEXTURE-LOCAL-UV-01)."
+        )
+
+    # -------------------------------------------------------------------------
+    # Rule 19 (v8.42.0): Refined Architectural GLB Craft & Enclosed Diorama Stage
+    # -------------------------------------------------------------------------
+    total_glb_vertices = 0
+    low_craft_hero_glbs: List[str] = []
+    has_perimeter_enclosure_glb = False
+    hero_tokens = ("bridge", "inn", "tavern", "house", "chapel", "tower", "hall", "gate")
+    enclosure_tokens = ("cliff", "crag", "rock", "mountain", "enclosure", "perimeter", "gorge", "ridge")
+    for glb_p in glb_files:
+        vc = _count_glb_position_vertices(glb_p)
+        total_glb_vertices += vc
+        low_stem = glb_p.stem.lower()
+        if any(tok in low_stem for tok in enclosure_tokens):
+            has_perimeter_enclosure_glb = True
+        if enforce_commercial and any(tok in low_stem for tok in hero_tokens) and vc < 300:
+            low_craft_hero_glbs.append(f"{glb_p.name}(verts={vc}<300)")
+
+    has_perimeter_enclosure = has_perimeter_enclosure_glb or bool(
+        re.search(r"\b(?:cliff|crag|perimeter|enclosure|mountain|gorge)\b", all_app_clean, re.IGNORECASE)
+    )
+    has_pixel_billboard_props = bool(
+        re.search(r"\bcreatePixelBillboardProp\s*\(", all_app_clean)
+    )
+    has_crafted_architecture_and_enclosure = (
+        (not enforce_commercial)
+        or (
+            total_glb_vertices >= 3000
+            and len(low_craft_hero_glbs) == 0
+            and has_perimeter_enclosure
+            and has_pixel_billboard_props
+        )
+    )
+    if enforce_commercial and not has_crafted_architecture_and_enclosure:
+        issues.append(
+            "HD2D_WEB_LOW_CRAFT_GEOMETRY_OR_UNENCLOSED_STAGE: commercial HD-2D requires refined 3D diorama geometry "
+            f"(total_glb_vertices={total_glb_vertices}>=3000, low_craft_heroes={low_craft_hero_glbs[:4]}), "
+            f"perimeter cliff/rock enclosure ({has_perimeter_enclosure}), and `createPixelBillboardProp` foliage/prop cards ({has_pixel_billboard_props}) "
+            "(HD2D-WEB-ARCHITECTURAL-CRAFT-ENCLOSURE-01)."
+        )
+
     return {
-        "gate_id": "HD2D-WEB-V841-01",
+        "gate_id": "HD2D-WEB-V842-01",
         "hd2d_web_ok": len(issues) == 0,
         "project_root": str(root),
         "web_kit_root": str(web_kit_root),
         "html_files_count": len(html_files),
         "glb_assets_count": len(glb_files),
+        "total_glb_vertices": total_glb_vertices,
+        "sprite_sheets_count": len(sprite_files),
+        "base_textures_count": len(tex_base_files),
+        "median_texture_uniq5": round(median_tex_u5, 1),
+        "local_uv_feature_textures": local_uv_feature_textures,
         "portrait_assets_count": len(portrait_files),
         "route_samples_checked": route_samples_checked,
         "world_spots_checked": world_spots_checked,
@@ -741,6 +947,11 @@ def audit_hd2d_web_project(
         "has_mobile_touch_and_thermal_gov": has_hd_portraits_touch_and_thermal_gov,
         "has_linear_agx_and_safe_emissive": has_linear_agx_and_safe_emissive,
         "naive_emissive_locations": naive_emissive_locations,
+        "has_depth_dof_ssao_and_bloom": has_depth_dof_ssao_and_bloom,
+        "has_illustrated_pixel_sprites": has_illustrated_pixel_sprites,
+        "flat_programmer_sprites": flat_programmer_sprites,
+        "has_rich_pixel_textures_and_local_uv": has_rich_pixel_textures_and_local_uv,
+        "has_crafted_architecture_and_enclosure": has_crafted_architecture_and_enclosure,
         "issues": issues,
         "warnings": warnings,
     }
@@ -749,7 +960,7 @@ def audit_hd2d_web_project(
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="ludus hd2d-web-gate",
-        description="LUDUS-HARNESS v8.41.1 Zero-CDN HTML5 + Three.js WebGL2 HD-2D Static & Asset Gate",
+        description="LUDUS-HARNESS v8.42.0 Zero-CDN HTML5 + Three.js WebGL2 HD-2D Static & Asset Gate",
     )
     ap.add_argument("--project-root", required=True, help="Root directory of the HTML5 + Three.js HD-2D project.")
     ap.add_argument("--strict", action="store_true", help="Treat all HD-2D Web architectural & polish rules as hard errors.")

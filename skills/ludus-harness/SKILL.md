@@ -3,11 +3,11 @@ name: ludus-harness
 description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, zero-CDN HTML5 + Three.js WebGL2 HD-2D, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.41.1`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.42.1`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
-> **Constitution**: Always read and obey [`AGENTS.md`](./AGENTS.md) before modifying harness code:
+> **Constitution**: Always read and obey [`AGENTS.md`](../../AGENTS.md) before modifying harness code:
 > 1. **Zero Game-Specific Hacks** — never hardcode game titles, demo identifiers, or magic genre branches into universal kits/gates.
 > 2. **Mandatory 3-Way Alignment (`Books <-> Harness <-> Code`)** — every iteration must reconcile book principles, harness gates/kits, and live rendered output.
 
@@ -19,13 +19,13 @@ Never mix mismatched visual mediums (e.g., painted backdrops with crude geometri
 
 | Track | Best For | Key Modules |
 |---|---|---|
-| **Track A (`layout_guided_painted`)** | Hand-painted 2D / TD / Adventure | [`design_v2/foundry/layout_guided_map_foundry.py`](./design_v2/foundry/layout_guided_map_foundry.py) |
-| **Track B (`pure_stylized_25d_procedural`)** | Sunlit faceted 2.5D dioramas (*Bad North / Thronefall*) | [`design_v2/runtime/ludus_diorama_lighting_kit.js`](./design_v2/runtime/ludus_diorama_lighting_kit.js) |
-| **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](./design_v2/verifiers/north_star_fidelity_gate.py) |
-| **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](./design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](./design_v2/foundry/godot_headless_builder.py) |
-| **Track D-Web (`hd2d_html_threejs_diorama`)** | Zero-CDN HTML5 + Three.js WebGL2 HD-2D 3D pixel diorama JRPGs | [`design_v2/runtime/ludus_hd2d_three_kit.js`](./design_v2/runtime/ludus_hd2d_three_kit.js), [`design_v2/verifiers/hd2d_web_gate.py`](./design_v2/verifiers/hd2d_web_gate.py) |
+| **Track A (`layout_guided_painted`)** | Hand-painted 2D / TD / Adventure | [`design_v2/foundry/layout_guided_map_foundry.py`](../../design_v2/foundry/layout_guided_map_foundry.py) |
+| **Track B (`pure_stylized_25d_procedural`)** | Sunlit faceted 2.5D dioramas (*Bad North / Thronefall*) | [`design_v2/runtime/ludus_diorama_lighting_kit.js`](../../design_v2/runtime/ludus_diorama_lighting_kit.js) |
+| **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](../../design_v2/verifiers/north_star_fidelity_gate.py) |
+| **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](../../design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](../../design_v2/foundry/godot_headless_builder.py) |
+| **Track D-Web (`hd2d_html_threejs_diorama`)** | Zero-CDN HTML5 + Three.js WebGL2 HD-2D 3D pixel diorama JRPGs | [`design_v2/runtime/ludus_hd2d_three_kit.js`](../../design_v2/runtime/ludus_hd2d_three_kit.js), [`design_v2/verifiers/hd2d_web_gate.py`](../../design_v2/verifiers/hd2d_web_gate.py) |
 
-Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md), [`design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md`](./design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md), [`design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md`](./design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md), [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](./design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md), and [`design/combat_attack_choreography_playbook.md`](./design/combat_attack_choreography_playbook.md).
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](../../design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](../../design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](../../design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](../../design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md), [`design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md`](../../design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md), [`design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md`](../../design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md), [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](../../design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md), [`design_v2/37_LUDUS_HARNESS_V842_DEPTH_DOF_SSAO_AND_CRAFT_ART_GATE.md`](../../design_v2/37_LUDUS_HARNESS_V842_DEPTH_DOF_SSAO_AND_CRAFT_ART_GATE.md), and [`design/combat_attack_choreography_playbook.md`](../../design/combat_attack_choreography_playbook.md).
 
 ---
 
@@ -38,7 +38,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
    - **Living 2D Characters**: `ludus_living_character_kit.js` + `ludus_skeletal_2d_kit.js` + `design_v2/foundry/opensprite_autorig_foundry.py`.
    - **Fair AI, Economy & Onboarding**: `ludus_ai_steering_kit.js`, `ludus_economy_balance_kit.js` (Machinations graph + `simulateLanchesterAttrition` + runaway singularity telemetry), `ludus_onboarding_kit.js`, `ludus_one_hand_input.js`.
 2. **Non-Bypassable Gates (`design_v2/verifiers/`)**:
-   - `art_taste_and_bible_verifier.py` (thin facade backed by modular [`design_v2/verifiers/art_taste_rules/`](./design_v2/verifiers/art_taste_rules/) — constants/color, Art Bible OKLCH contract, screenshot forensics, multi-frame animation forensics, and hardened `agy` VLM critic).
+   - `art_taste_and_bible_verifier.py` (thin facade backed by modular [`design_v2/verifiers/art_taste_rules/`](../../design_v2/verifiers/art_taste_rules/) — constants/color, Art Bible OKLCH contract, screenshot forensics, multi-frame animation forensics, and hardened `agy` VLM critic).
    - `art_direction_v5_gate.py`, `north_star_fidelity_gate.py`, `craft_and_alignment_gate.py`, `vfx_and_style_gate.py`, `ux_audio_a11y_gate.py` (including Aaron Marks `.wav` DSP mastering gate & Celia Hodent 8 predatory dark patterns gate), `composition_and_silhouette_gate.py` (including Bruce Block 26-D visual structure lock), `balance_and_level_gate.py` (cost curve, Nash RPS, Lanchester attrition, Kramarzewski 5-tier MBT formula stat pyramid, verb-object elegance, Morrowind singularity/Flow-Cup, cascading certainty DAG & Lemarchand temp-file hygiene), `ai_and_arch_gate.py`, `game_feel_live_probe.py`, `fighting_2d_feel_probe.py`, `deterministic_replay_fuzzer.py`, `ludus_v6_triangulation_audit.py` (dynamic empirical 23-Book Fidelity Scorecard + anti-vacuous-pass empty-dir guard).
 
 ---
@@ -47,7 +47,7 @@ Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL
 
 ### A. Asset & Sprite Foundries (`design_v2/foundry/`)
 - **3D Landmarks & Organic Terrace Trims**: `blender_hd2d_asset_foundry.py` — curved-eave architectural `.glb` models with matte roughness (`>= 0.90`), curved pixel-leaf tree canopies (zero clay spheres), native `-col` / `-colonly` physics colliders, and non-periodic multi-cluster organic terrace/wall-lip overhangs (`build_organic_terrace_edge_trim` / `--export-terrace-trim`, `HD2D-TERRACE-TRIM-WHEEL-01`; never end static mesh/node names with `_Wheel`/`-wheel`, `HD2D-GLB-WHEEL-TRAP-01`).
-- **Routes-First Staged Layout & 5-Point Capsule Clearance (`HD2D-ROUTES-STAGE-01`, `HD2D-CLEARANCE-5RAY-01`)**: Author declarative `world.json` (`floors`, `spots`) + `routes.json` before hero architecture, freeze layout across Blockout -> Clay Greybox -> Textured `.glb` via `python3 -m ludus world-check` ([`design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py`](./design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py)), and run the headless Blender downward ground + 5-ray capsule headroom probe ([`design_v2/foundry/blender_hd2d_clearance_probe.py`](./design_v2/foundry/blender_hd2d_clearance_probe.py)) before exporting.
+- **Routes-First Staged Layout & 5-Point Capsule Clearance (`HD2D-ROUTES-STAGE-01`, `HD2D-CLEARANCE-5RAY-01`)**: Author declarative `world.json` (`floors`, `spots`) + `routes.json` before hero architecture, freeze layout across Blockout -> Clay Greybox -> Textured `.glb` via `python3 -m ludus world-check` ([`design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py`](../../design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py)), and run the headless Blender downward ground + 5-ray capsule headroom probe ([`design_v2/foundry/blender_hd2d_clearance_probe.py`](../../design_v2/foundry/blender_hd2d_clearance_probe.py)) before exporting.
 - **Pixel PBR Maps**: `hd2d_pbr_pixel_foundry.py` — height/normal/AO/roughness maps for matte stone/dirt/sanctum textures (`anisotropic_filtering_level >= 3`, mipmaps enabled; never bare `TEXTURE_FILTER_NEAREST` on 3D ground).
 - **8-Direction SpriteFrames**: `hd2d_spriteframes_foundry.py` — builds WebGL2-safe (`<= 4096px`) atlases with 4-phase alternating side-walk strides (`HD2D-LOCO-STRIDE-01`), 1px transparent frame borders, `0` OOB/empty frames, and unified height ratio (`<= 1.85x` across all 8-dir party actors per `HD2D-TEXEL-UNIFY-01`).
 
@@ -97,7 +97,7 @@ godot --headless --path <project>/godot_project --script res://../scripts/test_e
 
 ## 4. Track D-Web Zero-CDN HTML5 + Three.js WebGL2 HD-2D Production Workflow (`v8.41.0`)
 
-When building browser-native HTML5 + Three.js WebGL2 HD-2D dioramas without Godot WASM exports, follow [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](./design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md):
+When building browser-native HTML5 + Three.js WebGL2 HD-2D dioramas without Godot WASM exports, follow [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](../../design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md):
 
 ```bash
 # 1. Sync canonical zero-CDN Web kits into <project>/vendor/ludus/ + .ludus_web_kits_manifest.json
@@ -107,7 +107,7 @@ python3 -m ludus sync-web-kits --web-dir <project>
 python3 -m ludus hd2d-web-gate --project-root <project> --strict --commercial
 ```
 
-- **Zero External CDNs & Vendored Manifest (`HD2D-WEB-ZERO-CDN-01`, `HD2D-WEB-KIT-SYNC-01`)**: Bundle local Three.js and [`design_v2/runtime/ludus_hd2d_three_kit.js`](./design_v2/runtime/ludus_hd2d_three_kit.js) under `vendor/`; never reference remote `http(s)://` CDNs.
+- **Zero External CDNs & Vendored Manifest (`HD2D-WEB-ZERO-CDN-01`, `HD2D-WEB-KIT-SYNC-01`)**: Bundle local Three.js and [`design_v2/runtime/ludus_hd2d_three_kit.js`](../../design_v2/runtime/ludus_hd2d_three_kit.js) under `vendor/`; never reference remote `http(s)://` CDNs.
 - **Deterministic Layered Physics, 3D Trails & Footstep Guard**: Use `sampleLayeredFloorHeight`, `moveAndSlide3D` (capsule tangential sliding over `world.json` floors/barriers — zero coordinate-clamp air walls), `samplePolyline3DTrail` (3D arc-length followers preserving bridge/ramp `Y`), `vectorToDir8`, and `createFootstepTracker` (suppressing footsteps when `realSpeed < 0.18`).
 - **LookDev, Stationary IGN Cutaway & Mobile Thermal Governance**: Wire `createHD2DCameraRig` (pitch `[-35, -15]`, FOV `[18, 34]`, portrait frustum actor guard), `createHD2DPostPipeline` (Troy Sobotka AgX `shoulderCap <= 0.94` + crisp Tilt-Shift `topBlurEnd <= 0.16`, `bottomBlurStart >= 0.86`), `createSpriteActor` (`NearestFilter`, `alphaTest: 0.35`, `obliqueHeightCompensation: 1.12`, `GreaterDepth` + `discard` hollow golden silhouette, `spawnAfterimage`), `createRoofCutawayController` (stationary IGN roof + front-wall dissolve; **never** mutate roof `.scale`), `createRainPuddleMesh` + `createTranslucentWaterMesh`, `createCombatVFXHelpers`, and `createMobileThermalGovernor` (mobile DPR `<= 1.75`, desktop `<= 2.0`, mobile `45 FPS` cap & reflection RT disable).
 
