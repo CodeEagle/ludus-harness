@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LUDUS-HARNESS v8.40 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
+"""LUDUS-HARNESS v8.41 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
 from __future__ import annotations
 
 import argparse
@@ -17,11 +17,14 @@ from . import __version__
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GODOT_KITS_DIR = REPO_ROOT / "design_v2" / "runtime" / "godot"
 GODOT_SHADERS_DIR = GODOT_KITS_DIR / "shaders"
+WEB_KITS_DIR = REPO_ROOT / "design_v2" / "runtime"
 MANIFEST_FILENAME = ".ludus_kits_manifest.json"
+WEB_MANIFEST_FILENAME = ".ludus_web_kits_manifest.json"
 
 PASSTHROUGH_SCRIPTS: Dict[str, Path] = {
     "godot-build": REPO_ROOT / "design_v2" / "foundry" / "godot_headless_builder.py",
     "godot-gate": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_godot_gate.py",
+    "hd2d-web-gate": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_web_gate.py",
     "world-check": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_world_clearance_and_stage_gate.py",
     "parity": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_visual_parity_loop.py",
     "audit": REPO_ROOT / "design_v2" / "verifiers" / "ludus_v6_triangulation_audit.py",
@@ -38,6 +41,10 @@ def _canonical_godot_kits() -> Tuple[List[Path], List[Path]]:
     scripts = sorted(GODOT_KITS_DIR.glob("*.gd")) if GODOT_KITS_DIR.is_dir() else []
     shaders = sorted(GODOT_SHADERS_DIR.glob("*.gdshader")) if GODOT_SHADERS_DIR.is_dir() else []
     return scripts, shaders
+
+
+def _canonical_web_kits() -> List[Path]:
+    return sorted(p for p in WEB_KITS_DIR.glob("*.js") if p.is_file()) if WEB_KITS_DIR.is_dir() else []
 
 
 def _probe_binary(candidates: Sequence[str], version_args: Sequence[str]) -> Dict[str, Any]:
@@ -161,10 +168,102 @@ def cmd_sync_godot_kits(argv: Sequence[str]) -> int:
     return 0
 
 
+def cmd_sync_web_kits(argv: Sequence[str]) -> int:
+    ap = argparse.ArgumentParser(
+        prog="ludus sync-web-kits",
+        description="Sync or drift-check canonical LUDUS-HARNESS zero-CDN HTML5 / Three.js WebGL2 runtime JS kits.",
+    )
+    ap.add_argument("--web-dir", required=True, help="Target Web project directory to receive vendor/ludus/*.js.")
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify SHA-256 parity and .ludus_web_kits_manifest.json without modifying target files.",
+    )
+    args = ap.parse_args(list(argv))
+
+    web_dir = Path(args.web_dir).expanduser().resolve()
+    web_kits = _canonical_web_kits()
+    manifest_path = web_dir / WEB_MANIFEST_FILENAME
+
+    if args.check:
+        missing: List[str] = []
+        drifted: List[str] = []
+        checked = 0
+        manifest_files_recorded: Dict[str, str] = {}
+        manifest_present = manifest_path.is_file()
+        if not manifest_present:
+            missing.append(WEB_MANIFEST_FILENAME)
+        else:
+            try:
+                manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
+                raw_files = manifest_obj.get("files", {})
+                if isinstance(raw_files, dict):
+                    manifest_files_recorded = {str(k): str(v) for k, v in raw_files.items()}
+            except Exception:
+                drifted.append(WEB_MANIFEST_FILENAME)
+
+        for src in web_kits:
+            rel = f"vendor/ludus/{src.name}"
+            dst = web_dir / "vendor" / "ludus" / src.name
+            checked += 1
+            src_hash = _sha256_file(src)
+            if not dst.is_file():
+                missing.append(rel)
+            else:
+                dst_hash = _sha256_file(dst)
+                if dst_hash != src_hash or (manifest_present and manifest_files_recorded.get(rel) != src_hash):
+                    drifted.append(rel)
+
+        in_sync = len(missing) == 0 and len(drifted) == 0
+        payload = {
+            "mode": "check",
+            "harness_version": __version__,
+            "web_dir": str(web_dir),
+            "kits_count": len(web_kits),
+            "checked_files": checked,
+            "manifest_present": manifest_present,
+            "in_sync": in_sync,
+            "missing": missing,
+            "drifted": drifted,
+        }
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0 if in_sync else 1
+
+    vendor_dst = web_dir / "vendor" / "ludus"
+    vendor_dst.mkdir(parents=True, exist_ok=True)
+
+    manifest_files: Dict[str, str] = {}
+    for src in web_kits:
+        dst = vendor_dst / src.name
+        shutil.copy2(src, dst)
+        manifest_files[f"vendor/ludus/{src.name}"] = _sha256_file(dst)
+
+    manifest = {
+        "harness_version": __version__,
+        "kits_count": len(web_kits),
+        "primary_hd2d_kit": "vendor/ludus/ludus_hd2d_three_kit.js",
+        "files": manifest_files,
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    summary = {
+        "mode": "sync",
+        "ok": True,
+        "harness_version": __version__,
+        "web_dir": str(web_dir),
+        "manifest_path": str(manifest_path),
+        "kits_count": len(web_kits),
+        "total_files": len(manifest_files),
+        "files": manifest_files,
+    }
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_doctor(argv: Sequence[str]) -> int:
     ap = argparse.ArgumentParser(
         prog="ludus doctor",
-        description="Inspect local LUDUS-HARNESS toolchain, Python packages, test suites, and canonical Godot kits.",
+        description="Inspect local LUDUS-HARNESS toolchain, Python packages, test suites, and canonical Godot & Web kits.",
     )
     ap.add_argument("--json", action="store_true", help="Emit structured JSON diagnostics (default).")
     ap.parse_args(list(argv))
@@ -188,7 +287,7 @@ def cmd_doctor(argv: Sequence[str]) -> int:
     except Exception:
         pass
 
-    node_info = _probe_binary(["node"], ["--version"])
+    node_info = _probe_binary(["node", "/opt/homebrew/bin/node", "/usr/local/bin/node"], ["--version"])
     godot_info = _probe_binary(
         ["godot", "godot4", "/Applications/Godot.app/Contents/MacOS/Godot"],
         ["--version"],
@@ -201,7 +300,9 @@ def cmd_doctor(argv: Sequence[str]) -> int:
     v2_tests = sorted((REPO_ROOT / "design_v2" / "verifiers").glob("test_*.py"))
     v1_tests = sorted((REPO_ROOT / "design" / "verifiers").glob("test_*.py"))
     scripts, shaders = _canonical_godot_kits()
-    canonical_kits_ok = len(scripts) >= 12 and len(shaders) >= 19
+    web_kits = _canonical_web_kits()
+    hd2d_three_kit_ok = (WEB_KITS_DIR / "ludus_hd2d_three_kit.js").is_file()
+    canonical_kits_ok = len(scripts) >= 12 and len(shaders) >= 19 and hd2d_three_kit_ok
 
     ok = bool(py_ok and pillow_info["available"] and numpy_info["available"] and node_info["available"] and canonical_kits_ok)
     report = {
@@ -230,7 +331,11 @@ def cmd_doctor(argv: Sequence[str]) -> int:
         "godot_kits": {
             "scripts_count": len(scripts),
             "shaders_count": len(shaders),
-            "canonical_ok": canonical_kits_ok,
+            "canonical_ok": len(scripts) >= 12 and len(shaders) >= 19,
+        },
+        "web_kits": {
+            "kits_count": len(web_kits),
+            "hd2d_three_kit_ok": hd2d_three_kit_ok,
         },
     }
     print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -256,10 +361,12 @@ def _print_help() -> None:
         "Built-in subcommands:",
         "  doctor [--json]                              Inspect toolchain, dependencies, tests, and kits",
         "  sync-godot-kits --godot-dir <dir> [--check]  Sync or drift-check canonical Godot HD-2D kits",
+        "  sync-web-kits --web-dir <dir> [--check]      Sync or drift-check canonical zero-CDN Web/Three.js kits",
         "",
         "Pass-through subcommands:",
         "  godot-build   -> design_v2/foundry/godot_headless_builder.py",
         "  godot-gate    -> design_v2/verifiers/hd2d_godot_gate.py",
+        "  hd2d-web-gate -> design_v2/verifiers/hd2d_web_gate.py",
         "  world-check   -> design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py",
         "  parity        -> design_v2/verifiers/hd2d_visual_parity_loop.py",
         "  audit         -> design_v2/verifiers/ludus_v6_triangulation_audit.py",
@@ -281,6 +388,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     subcmd, rest = args[0], args[1:]
     if subcmd == "sync-godot-kits":
         return cmd_sync_godot_kits(rest)
+    if subcmd == "sync-web-kits":
+        return cmd_sync_web_kits(rest)
     if subcmd == "doctor":
         return cmd_doctor(rest)
     if subcmd in PASSTHROUGH_SCRIPTS:

@@ -1,9 +1,9 @@
 ---
 name: ludus-harness
-description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
+description: End-to-end commercial game engineering, single-medium art direction, and automated verification harness for building polished 2D, 2.5D, pixel-art, fighting, tower-defense, shmup, zero-CDN HTML5 + Three.js WebGL2 HD-2D, and Godot 4 + Blender HD-2D JRPG games. Use when the user asks to create, polish, refactor, visually audit, or consolidate a playable game, add game feel / hitstop / VFX / audio / weather / day-night / roof-cutaway systems, or run deterministic verification and live visual parity gates.
 ---
 
-# LUDUS-HARNESS (`v8.40.0`) — Universal Game Engineering & Art Direction Skill
+# LUDUS-HARNESS (`v8.41.1`) — Universal Game Engineering & Art Direction Skill
 
 This skill packages the **LUDUS-HARNESS** 23-book game development methodology, zero-CDN runtime kits, Blender/sprite foundries, and non-bypassable verification gates into an actionable agent workflow.
 
@@ -23,8 +23,9 @@ Never mix mismatched visual mediums (e.g., painted backdrops with crude geometri
 | **Track B (`pure_stylized_25d_procedural`)** | Sunlit faceted 2.5D dioramas (*Bad North / Thronefall*) | [`design_v2/runtime/ludus_diorama_lighting_kit.js`](./design_v2/runtime/ludus_diorama_lighting_kit.js) |
 | **Track C (`integer_grid_pixel`)** | Native integer-scaled retro pixel art (`320x180`, 0 mixels) | [`design_v2/verifiers/north_star_fidelity_gate.py`](./design_v2/verifiers/north_star_fidelity_gate.py) |
 | **Track D (`hd2d_3d_pixel_diorama`)** | Commercial *Octopath*-style Godot 4 + Blender 3D pixel diorama JRPGs | [`design_v2/runtime/godot/`](./design_v2/runtime/godot/), [`design_v2/foundry/godot_headless_builder.py`](./design_v2/foundry/godot_headless_builder.py) |
+| **Track D-Web (`hd2d_html_threejs_diorama`)** | Zero-CDN HTML5 + Three.js WebGL2 HD-2D 3D pixel diorama JRPGs | [`design_v2/runtime/ludus_hd2d_three_kit.js`](./design_v2/runtime/ludus_hd2d_three_kit.js), [`design_v2/verifiers/hd2d_web_gate.py`](./design_v2/verifiers/hd2d_web_gate.py) |
 
-Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md), [`design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md`](./design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md), [`design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md`](./design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md), and [`design/combat_attack_choreography_playbook.md`](./design/combat_attack_choreography_playbook.md).
+Reference specs: [`design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md`](./design_v2/11_LUDUS_HARNESS_V50_ART_DIRECTION_AND_TASTE_KERNEL.md), [`design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md`](./design_v2/16_LUDUS_HARNESS_V62_HD2D_GODOT_BLENDER_AND_JRPG_LOOP.md), [`design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md`](./design_v2/32_LUDUS_HARNESS_V815_CONSOLIDATION_CLI_AND_FULL_PARITY.md), [`design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md`](./design_v2/33_LUDUS_HARNESS_V816_23_BOOK_DEEP_FIDELITY_ALIGNMENT.md), [`design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md`](./design_v2/34_LUDUS_HARNESS_V819_EMPIRICAL_FIDELITY_AND_DEEP_GATES.md), [`design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md`](./design_v2/35_LUDUS_HARNESS_V840_WORLD_BUILDER_CLEARANCE_AND_LAYERED_ROUTING.md), [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](./design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md), and [`design/combat_attack_choreography_playbook.md`](./design/combat_attack_choreography_playbook.md).
 
 ---
 
@@ -94,7 +95,25 @@ godot --headless --path <project>/godot_project --script res://../scripts/test_e
 
 ---
 
-## 4. Mandatory Live Visual Inspection & Closure Checklist
+## 4. Track D-Web Zero-CDN HTML5 + Three.js WebGL2 HD-2D Production Workflow (`v8.41.0`)
+
+When building browser-native HTML5 + Three.js WebGL2 HD-2D dioramas without Godot WASM exports, follow [`design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md`](./design_v2/36_LUDUS_HARNESS_V841_HTML_THREEJS_HD2D_RUNTIME_AND_GATE.md):
+
+```bash
+# 1. Sync canonical zero-CDN Web kits into <project>/vendor/ludus/ + .ludus_web_kits_manifest.json
+python3 -m ludus sync-web-kits --web-dir <project>
+
+# 2. Run 14-family HTML/Three.js HD-2D static & asset gate (must pass with hd2d_web_ok: true, 0 issues)
+python3 -m ludus hd2d-web-gate --project-root <project> --strict --commercial
+```
+
+- **Zero External CDNs & Vendored Manifest (`HD2D-WEB-ZERO-CDN-01`, `HD2D-WEB-KIT-SYNC-01`)**: Bundle local Three.js and [`design_v2/runtime/ludus_hd2d_three_kit.js`](./design_v2/runtime/ludus_hd2d_three_kit.js) under `vendor/`; never reference remote `http(s)://` CDNs.
+- **Deterministic Layered Physics, 3D Trails & Footstep Guard**: Use `sampleLayeredFloorHeight`, `moveAndSlide3D` (capsule tangential sliding over `world.json` floors/barriers — zero coordinate-clamp air walls), `samplePolyline3DTrail` (3D arc-length followers preserving bridge/ramp `Y`), `vectorToDir8`, and `createFootstepTracker` (suppressing footsteps when `realSpeed < 0.18`).
+- **LookDev, Stationary IGN Cutaway & Mobile Thermal Governance**: Wire `createHD2DCameraRig` (pitch `[-35, -15]`, FOV `[18, 34]`, portrait frustum actor guard), `createHD2DPostPipeline` (Troy Sobotka AgX `shoulderCap <= 0.94` + crisp Tilt-Shift `topBlurEnd <= 0.16`, `bottomBlurStart >= 0.86`), `createSpriteActor` (`NearestFilter`, `alphaTest: 0.35`, `obliqueHeightCompensation: 1.12`, `GreaterDepth` + `discard` hollow golden silhouette, `spawnAfterimage`), `createRoofCutawayController` (stationary IGN roof + front-wall dissolve; **never** mutate roof `.scale`), `createRainPuddleMesh` + `createTranslucentWaterMesh`, `createCombatVFXHelpers`, and `createMobileThermalGovernor` (mobile DPR `<= 1.75`, desktop `<= 2.0`, mobile `45 FPS` cap & reflection RT disable).
+
+---
+
+## 5. Mandatory Live Visual Inspection & Closure Checklist
 
 Never declare victory from static checks alone:
 1. Serve the WebGL2 build over HTTP/1.1 (`0.0.0.0`), launch headless Chromium/Playwright with WebGL enabled, verify **0 console errors, 0 page errors, 0 WebGL errors**.
