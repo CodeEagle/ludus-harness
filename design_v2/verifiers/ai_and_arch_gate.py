@@ -33,21 +33,29 @@ def audit_ai_and_arch_static(
         if p.suffix.lower() in {".html", ".htm"}:
             for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", txt, re.IGNORECASE):
                 combined_js += "\n" + m.group(1)
-        elif p.suffix.lower() in {".js", ".mjs", ".ts"}:
+        elif p.suffix.lower() in {".js", ".mjs", ".ts", ".tsx"}:
             combined_js += "\n" + txt
 
     if not combined_js.strip():
-        return {"arch_ai_ok": True, "issues": [], "warnings": []}
+        return {"arch_ai_ok": True, "evidence_count": 0, "issues": [], "warnings": []}
 
     issues: List[str] = []
     warnings: List[str] = []
 
     has_raf = bool(re.search(r"\brequestAnimationFrame\s*\(", combined_js))
     has_fixed_step = bool(
-        re.search(r"\b(createFixedStepLoop|FIXED_DT|fixedDt|accumulator|accum\s*\+=|lag\s*\+=|stepSim)\b", combined_js)
+        re.search(
+            r"(?:\b(?:createFixedStepLoop|FIXED_DT|fixedDt|accumulator|stepSim)\b|\b(?:accum|lag|simAccum|timeAccum)\s*\+=)",
+            combined_js,
+        )
     )
+    # Argument-order-agnostic dt clamp detector: supports `Math.min(0.05, dt)` AND `Math.min(dt, 0.05)`
+    # including parenthesized expressions like `Math.min((now - lastTs) / 1000, 0.05)`!
     has_dt_clamp = bool(
-        re.search(r"Math\.min\s*\(\s*0?\.(?:0[1-9]|1)\d*\s*,", combined_js)
+        re.search(
+            r"Math\.min\s*\(\s*(?:0?\.(?:0\d+|10*)\b\s*,|(?:[^(),]*|\([^()]*\))+\s*,\s*0?\.(?:0\d+|10*)\b\s*\))",
+            combined_js,
+        )
         or re.search(r"\bcreateFixedStepLoop\b|\bcreateTimeScaleController\b", combined_js)
     )
 
@@ -57,12 +65,12 @@ def audit_ai_and_arch_static(
     if has_raf and not has_fixed_step:
         warnings.append("ARCH_LOOP_VARIABLE_DT: simulation loop has no fixed-timestep accumulator (`FIXED_DT` / `createFixedStepLoop`); 120Hz determinism may drift.")
 
-    # Check for hostile combat AI telegraph presence when enemy/boss AI signals exist
+    # Signal-driven hostile combat AI telegraph presence (zero genre whitelist!)
     has_enemy_ai = bool(re.search(r"\b(enemies|boss|opponent|updateEnemy|updateBoss|updateAI|aiStep)\b", combined_js))
     has_telegraph = bool(
         re.search(r"\b(windup|telegraph|startup|anticipation|createFairAttackCycle|chargeTimer|warningRing)\b", combined_js, re.IGNORECASE)
     )
-    if has_enemy_ai and not has_telegraph and genre not in {"rhythm", "puzzle", "visual_novel"}:
+    if has_enemy_ai and not has_telegraph:
         msg = "AI_FAIR_MISSING_TELEGRAPH: enemy/boss AI logic detected with zero windup/telegraph/startup phase (`createFairAttackCycle`)."
         (issues if enforce_strict else warnings).append(msg)
 
@@ -75,6 +83,7 @@ def audit_ai_and_arch_static(
 
     return {
         "arch_ai_ok": len(issues) == 0,
+        "evidence_count": 1,
         "has_raf": has_raf,
         "has_fixed_step": has_fixed_step,
         "has_dt_clamp": has_dt_clamp,

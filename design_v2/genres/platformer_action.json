@@ -49,6 +49,14 @@
     "min_camera_roll_shake_deg": 0.15,
     "max_reticle_ray_delta_deg": 0.05
   },
+  "combat_fairness": {
+    "token_budget": 2,
+    "min_active_separation_frames": 14,
+    "back_attack_telegraph_mult": 1.4,
+    "reaction_bot_pass_latency_frames": 15,
+    "reaction_bot_fail_latency_frames": 24,
+    "max_core_verbs": 4
+  },
   "forbidden_cross_genre_markers": [
     "CrownDominance",
     "MondayExecute",

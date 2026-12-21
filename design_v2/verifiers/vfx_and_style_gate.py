@@ -16,8 +16,15 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+
+VERIFIERS_DIR = Path(__file__).resolve().parent
+if str(VERIFIERS_DIR) not in sys.path:
+    sys.path.insert(0, str(VERIFIERS_DIR))
+
+from art_direction_v5_gate import detect_visual_medium_track
 
 SCIFI_MILITARY_KEYWORDS = (
     "shmup",
@@ -60,39 +67,57 @@ def audit_vfx_and_style_craft(
             combined_html += "\n" + txt
             for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", txt, re.IGNORECASE):
                 combined_js += "\n" + m.group(1)
-        elif low in {".js", ".mjs", ".ts"}:
+        elif low in {".js", ".mjs", ".ts", ".tsx"}:
             combined_js += "\n" + txt
 
-    lighter_uses = len(re.findall(r"""globalCompositeOperation\s*=\s*['"]lighter['"]""", combined_js))
+    canvas_lighter_uses = len(re.findall(r"""globalCompositeOperation\s*=\s*['"]lighter['"]""", combined_js))
+    webgl_additive_uses = len(
+        re.findall(
+            r"(?:\b(?:THREE\.)?AdditiveBlending\b|\bUnrealBloomPass\b|\bBloomEffect\b|"
+            r"new\s+(?:THREE\.)?Color\s*\(\s*(?:[2-9](?:\.\d+)?|\d{2,}(?:\.\d+)?|1\.[2-9]\d*)\s*,|"
+            r"\bShaderMaterial\b[\s\S]{0,160}?(?:AdditiveBlending|emissive|glow|bloom))",
+            combined_js,
+        )
+    )
+    lighter_uses = canvas_lighter_uses + webgl_additive_uses
     has_glow_stamps = bool(
-        re.search(r"(makeGlowStamp|makeBeamBoltStamp|vfxStamps|vfx_explosion_|createRadialGradient)", combined_js)
+        re.search(
+            r"(makeGlowStamp|makeBeamBoltStamp|vfxStamps|vfx_explosion_|createRadialGradient|"
+            r"AdditiveBlending|ShaderMaterial|UnrealBloomPass|BloomEffect|EffectComposer|emissiveMap|emissiveIntensity)",
+            combined_js,
+        )
     )
     baked_vfx_files: List[str] = []
-    if project_root and (project_root / "baked_assets").is_dir():
-        baked_vfx_files = sorted(p.name for p in (project_root / "baked_assets").glob("vfx_*.png"))
+    if project_root:
+        for vdir in (project_root / "baked_assets", project_root / "public" / "assets", project_root / "assets"):
+            if vdir.is_dir():
+                baked_vfx_files.extend(p.name for p in sorted(vdir.glob("vfx_*.png")))
+        baked_vfx_files = sorted(set(baked_vfx_files))
 
     issues: List[str] = []
     warnings: List[str] = []
 
-    # Resolve visual medium track so Track C (`integer_grid_pixel`) is never forced to use blurry additive glow!
+    # Resolve visual medium track via single canonical source (`art_direction_v5_gate.detect_visual_medium_track`)
     resolved_track = (visual_track or "auto").strip().lower()
     if resolved_track == "auto" and project_root:
-        for cand in (project_root / "ART_BIBLE.json", project_root / "tracks" / "wave2_art_foundry" / "ART_BIBLE.json"):
-            if cand.is_file():
-                try:
-                    resolved_track = str(json.loads(cand.read_text(encoding="utf-8")).get("visual_medium_track") or "auto").strip().lower()
-                    break
-                except Exception:
-                    pass
+        resolved_track = detect_visual_medium_track(project_root)
 
-    # 1. Anti-Flat-Vector-VFX Gate for action/shmup genres (exempt `integer_grid_pixel` from blurry radial 'lighter' bloom!)
-    is_action_vfx_genre = genre in {"shmup_survivors", "platformer_action"}
-    if is_action_vfx_genre and combined_js.strip() and resolved_track != "integer_grid_pixel":
+    # 1. Signal-driven Anti-Flat-Vector-VFX Gate (zero genre whitelist! Same verdict for `--genre auto` & explicit genres;
+    #    exempt `integer_grid_pixel` from blurry radial 'lighter' bloom!)
+    has_action_vfx_signals = bool(
+        re.search(
+            r"(?:ctx\.fillRect|ctx\.arc|ctx\.drawImage|AdditiveBlending|ShaderMaterial|PointsMaterial|"
+            r"\b(?:projectile|bullet|explosion|spark|slash|parry|hitStop|hitstop|attack|enemy|boss|vfx|beam|laser)\b)",
+            combined_js,
+            re.IGNORECASE,
+        )
+    )
+    if has_action_vfx_signals and combined_js.strip() and resolved_track != "integer_grid_pixel":
         if lighter_uses < 2 and not baked_vfx_files:
             issues.append(
-                f"FLAT_VECTOR_VFX_BLOCK: detected only {lighter_uses} additive 'lighter' passes and 0 baked `vfx_*` "
-                "sprites; commercial action/shmup VFX require localized additive energy bloom & luminous stamps/fireballs "
-                "(only full-screen milky washout is forbidden)."
+                f"FLAT_VECTOR_VFX_BLOCK: detected only {lighter_uses} additive/HDR luminous passes and 0 baked `vfx_*` "
+                "sprites; commercial action/shmup VFX require localized additive energy bloom (`lighter` / `AdditiveBlending` / HDR bloom) "
+                "or volumetric stamps/fireballs (only full-screen milky washout is forbidden)."
             )
         elif not has_glow_stamps and not baked_vfx_files:
             warnings.append("NO_PREBAKED_ENERGY_STAMPS_OR_VFX_SPRITES")
@@ -158,38 +183,43 @@ def audit_post_hit_feel_v53(
         if low in {".html", ".htm"}:
             for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", txt, re.IGNORECASE):
                 combined_js += "\n" + m.group(1)
-        elif low in {".js", ".mjs", ".ts"}:
+        elif low in {".js", ".mjs", ".ts", ".tsx"}:
             combined_js += "\n" + txt
 
     issues: List[str] = []
     warnings: List[str] = []
 
-    # Universal signal-driven gating (never silently skip unknown/future action genres via a hardcoded whitelist!)
-    non_realtime_combat_genres = {"rhythm", "ccg_strategy_avg", "puzzle", "visual_novel"}
+    # Universal signal-driven gating (zero genre whitelist — identical outcome for `--genre auto` & explicit genres)
     has_combat_signals = bool(
-        re.search(r"\b(hitStop|hitPause|takeDamage|dealDamage|hurtbox|hitbox|attack|enemy|boss|projectile|hp\s*-=)\b", combined_js, re.IGNORECASE)
+        re.search(
+            r"\b(hitStop|hitstop|hitPause|hit[Ss]topFrames|takeDamage|dealDamage|hurtbox|hitbox|attack|enemy|enemies|boss|projectile|hp\s*-=|emitHitConfirm|spawnHitImpact|updateParticles|stepVfx)\b",
+            combined_js,
+            re.IGNORECASE,
+        )
     )
-    should_audit = bool(combined_js.strip()) and (
-        genre not in non_realtime_combat_genres or has_combat_signals
-    )
+    should_audit = bool(combined_js.strip()) and has_combat_signals
     if not should_audit:
         return {
             "feel_v53_ok": True,
             "genre": genre,
             "detected_layers": [],
+            "layer_count": 0,
+            "has_dual_clock": False,
             "hitstop_freezes_vfx": False,
+            "has_webaudio": False,
             "has_audio_pitch_variation": False,
+            "evidence_count": 0,
             "issues": issues,
             "warnings": warnings,
         }
 
-    # 1. Check for Hitstop-freezes-VFX anti-pattern:
-    #    `if (...hitStopFrames > 0) { ... return; }` with NO VFX step / vfxDt / stepVfx inside the block!
+    # 1. Check for Hitstop-freezes-VFX anti-pattern (case-insensitive `hit[Ss]topFrames`):
+    #    `if (...hit[Ss]topFrames > 0) { ... return; }` with NO VFX step / vfxDt / stepVfx inside the block!
     hitstop_freezes_vfx = False
     has_dual_clock = bool(
-        re.search(r"(createTimeScaleController|vfxDt|stepVfx|vfx\.step\(|updateVfx|updateParticles)", combined_js)
+        re.search(r"(createTimeScaleController|vfxDt|stepVfx|vfx\.step\(|updateVfx|updateParticles|combatVfx\.update)", combined_js)
     )
-    for m in re.finditer(r"if\s*\([^)]*hitStopFrames\s*>\s*0[^)]*\)\s*\{([\s\S]{0,420}?)\}", combined_js):
+    for m in re.finditer(r"if\s*\([^)]*hit[Ss]topFrames\s*>\s*0[^)]*\)\s*\{([\s\S]{0,420}?)\}", combined_js):
         body = m.group(1)
         if "return" in body:
             steps_vfx_inside = bool(
@@ -256,6 +286,7 @@ def audit_post_hit_feel_v53(
         "hitstop_freezes_vfx": hitstop_freezes_vfx,
         "has_webaudio": has_webaudio,
         "has_audio_pitch_variation": has_audio_pitch_var,
+        "evidence_count": 1,
         "issues": issues,
         "warnings": warnings,
     }

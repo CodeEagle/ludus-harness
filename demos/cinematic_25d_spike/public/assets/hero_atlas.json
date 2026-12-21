@@ -1,0 +1,263 @@
+{
+  "schema": "ludus.actor_atlas.v2",
+  "name": "hero",
+  "normal_convention": "opengl",
+  "texel_density_tpm": 48,
+  "cell_w": 80,
+  "cell_h": 112,
+  "cols": 8,
+  "rows": 3,
+  "atlas_w": 640,
+  "atlas_h": 336,
+  "files": {
+    "albedo": "hero_albedo.png",
+    "normal": "hero_normal.png",
+    "emission": "hero_emission.png"
+  },
+  "animations": {
+    "idle": {
+      "row": 0,
+      "fps": 8,
+      "loop": true,
+      "frame_count": 6,
+      "frames": [
+        {
+          "index": 0,
+          "rect": [
+            0,
+            0,
+            80,
+            112
+          ],
+          "duration_frames": 6,
+          "phase": "breath_in_1"
+        },
+        {
+          "index": 1,
+          "rect": [
+            80,
+            0,
+            80,
+            112
+          ],
+          "duration_frames": 6,
+          "phase": "breath_in_2"
+        },
+        {
+          "index": 2,
+          "rect": [
+            160,
+            0,
+            80,
+            112
+          ],
+          "duration_frames": 6,
+          "phase": "apex"
+        },
+        {
+          "index": 3,
+          "rect": [
+            240,
+            0,
+            80,
+            112
+          ],
+          "duration_frames": 6,
+          "phase": "breath_out_1"
+        },
+        {
+          "index": 4,
+          "rect": [
+            320,
+            0,
+            80,
+            112
+          ],
+          "duration_frames": 6,
+          "phase": "breath_out_2"
+        },
+        {
+          "index": 5,
+          "rect": [
+            400,
+            0,
+            80,
+            112
+          ],
+          "duration_frames": 6,
+          "phase": "settle"
+        }
+      ]
+    },
+    "run": {
+      "row": 1,
+      "fps": 12,
+      "loop": true,
+      "frame_count": 8,
+      "frames": [
+        {
+          "index": 0,
+          "rect": [
+            0,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "contact_r"
+        },
+        {
+          "index": 1,
+          "rect": [
+            80,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "down_r"
+        },
+        {
+          "index": 2,
+          "rect": [
+            160,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "passing_r"
+        },
+        {
+          "index": 3,
+          "rect": [
+            240,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "up_r"
+        },
+        {
+          "index": 4,
+          "rect": [
+            320,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "contact_l"
+        },
+        {
+          "index": 5,
+          "rect": [
+            400,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "down_l"
+        },
+        {
+          "index": 6,
+          "rect": [
+            480,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "passing_l"
+        },
+        {
+          "index": 7,
+          "rect": [
+            560,
+            112,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "up_l"
+        }
+      ]
+    },
+    "attack": {
+      "row": 2,
+      "fps": 14,
+      "loop": false,
+      "frame_count": 6,
+      "frames": [
+        {
+          "index": 0,
+          "rect": [
+            0,
+            224,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "anticipation_1"
+        },
+        {
+          "index": 1,
+          "rect": [
+            80,
+            224,
+            80,
+            112
+          ],
+          "duration_frames": 3,
+          "phase": "anticipation_2"
+        },
+        {
+          "index": 2,
+          "rect": [
+            160,
+            224,
+            80,
+            112
+          ],
+          "duration_frames": 3,
+          "phase": "active_burst"
+        },
+        {
+          "index": 3,
+          "rect": [
+            240,
+            224,
+            80,
+            112
+          ],
+          "duration_frames": 3,
+          "phase": "active_impact"
+        },
+        {
+          "index": 4,
+          "rect": [
+            320,
+            224,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "follow_through"
+        },
+        {
+          "index": 5,
+          "rect": [
+            400,
+            224,
+            80,
+            112
+          ],
+          "duration_frames": 4,
+          "phase": "recovery"
+        }
+      ]
+    }
+  }
+}

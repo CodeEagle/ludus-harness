@@ -91,17 +91,25 @@ def bake_sprite_normal_map(
     depth_strength: float = 1.6,
     detail_strength: float = 1.1,
     bevel_px: int = 16,
+    convention: str = "opengl",
 ) -> Dict[str, Any]:
     """
     Generate a tangent-space 2D normal map `<stem>_n.png` for a sprite RGBA PNG.
+
+    `convention`:
+      - `"opengl"` (default, Y-up): top edges point +Y (G > 128), bottom edges point -Y (G < 128).
+      - `"directx"` (Y-down): legacy inverted Y sign.
     """
+    conv = str(convention or "opengl").strip().lower()
+    if conv not in ("opengl", "directx"):
+        raise ValueError(f"Unsupported normal convention '{convention}'; expected 'opengl' or 'directx'.")
     if not sprite_path.is_file():
         raise FileNotFoundError(f"Sprite not found: {sprite_path}")
     out_p = out_normal_path or sprite_path.with_name(f"{sprite_path.stem}_n.png")
     out_p.parent.mkdir(parents=True, exist_ok=True)
 
-    # 1. Optional bridge to `Hugo-Dz/spritefusion-sprite-normals` CLI
-    cli_bin = shutil.which("spritefusion-sprite-normals")
+    # 1. Optional bridge to `Hugo-Dz/spritefusion-sprite-normals` CLI (OpenGL convention)
+    cli_bin = shutil.which("spritefusion-sprite-normals") if conv == "opengl" else None
     if cli_bin:
         try:
             proc = subprocess.run(
@@ -115,6 +123,7 @@ def bake_sprite_normal_map(
                     "backend": "spritefusion-sprite-normals",
                     "sprite": str(sprite_path),
                     "normal_map": str(out_p),
+                    "normal_convention": conv,
                 }
         except Exception:
             pass
@@ -133,7 +142,12 @@ def bake_sprite_normal_map(
     det_gx, det_gy = _scharr_gradients(ok_L)
 
     nx = -(sdf_gx * float(depth_strength) + det_gx * float(detail_strength))
-    ny = -(sdf_gy * float(depth_strength) + det_gy * float(detail_strength))
+    if conv == "opengl":
+        # OpenGL Y-up: top edges (sdf_gy > 0) point +Y (G > 128), bottom edges (sdf_gy < 0) point -Y (G < 128)
+        ny = +(sdf_gy * float(depth_strength) + det_gy * float(detail_strength))
+    else:
+        # DirectX Y-down legacy sign
+        ny = -(sdf_gy * float(depth_strength) + det_gy * float(detail_strength))
     nz = np.ones_like(nx, dtype=np.float32)
 
     inv_len = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
@@ -157,6 +171,7 @@ def bake_sprite_normal_map(
         "backend": "numpy_sdf_oklab_scharr",
         "sprite": str(sprite_path),
         "normal_map": str(out_p),
+        "normal_convention": conv,
         "width": im.width,
         "height": im.height,
         "fg_pixels": int(np.sum(fg_mask)),
@@ -169,6 +184,7 @@ def main() -> int:
     ap.add_argument("--input", required=True, help="Input sprite RGBA PNG or directory")
     ap.add_argument("--out", default="", help="Output normal PNG path (single file mode)")
     ap.add_argument("--bevel-px", type=int, default=16)
+    ap.add_argument("--convention", choices=("opengl", "directx"), default="opengl", help="Tangent-space normal Y convention (default: opengl)")
     args = ap.parse_args()
 
     inp = Path(args.input)
@@ -177,10 +193,15 @@ def main() -> int:
         for p in sorted(inp.glob("*.png")):
             if p.stem.endswith("_n") or "contact_sheet" in p.name.lower():
                 continue
-            results.append(bake_sprite_normal_map(p, bevel_px=args.bevel_px))
-        print(json.dumps({"baked_count": len(results), "normals": results}, ensure_ascii=False, indent=2))
+            results.append(bake_sprite_normal_map(p, bevel_px=args.bevel_px, convention=args.convention))
+        print(json.dumps({"baked_count": len(results), "normal_convention": args.convention, "normals": results}, ensure_ascii=False, indent=2))
     else:
-        res = bake_sprite_normal_map(inp, Path(args.out) if args.out else None, bevel_px=args.bevel_px)
+        res = bake_sprite_normal_map(
+            inp,
+            Path(args.out) if args.out else None,
+            bevel_px=args.bevel_px,
+            convention=args.convention,
+        )
         print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0
 

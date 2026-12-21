@@ -1,0 +1,82 @@
+{
+  "archetype_id": "cinematic_25d_pixel_noir",
+  "display_name": "Cinematic 2.5D Pixel-PBR Noir Chiaroscuro (REPLACED x The Last Night x ANNO: Mutationem)",
+  "visual_medium_track": "cinematic_25d_pixel_pbr",
+  "benchmarks": ["REPLACED", "The Last Night", "ANNO: Mutationem"],
+  "camera": {
+    "pitch_deg": -4,
+    "camera_pitch_range_deg": [-10.0, 6.0],
+    "fov_deg": 38.0,
+    "texel_density_tpm": 48,
+    "actor_texel_density_tpm": 96,
+    "projection": "eye-level cinematic 2.5D perspective side-scroller (FOV 34-38 deg, pitch -4 deg within [-10.0, 6.0] deg, smooth Z-depth alley swivel) combining wet-noir PBR 3D architecture with real-time hardware-skinned ludus.actor_glb.v1 3D pixel-noir actors (4-band fwidth stepped shading + 96-TPM headSafeMask cloth micro-weave) or normal-mapped 48-96 TPM pixel sprites",
+    "negative_space_min_pct": 38
+  },
+  "palette_60_30_10": {
+    "dominant_60_ground": ["#0D131C", "#16202C", "#22303F"],
+    "secondary_30_structure": ["#33414E", "#4D5B66", "#2B353F"],
+    "accent_10_focal": ["#3CE8F5", "#FF9A3C", "#F2526E"],
+    "rules": "Gurney Noir Chiaroscuro 60-30-10: 60% deep chromatic indigo-slate shadow mass (never clipped pure #000000 black), 30% desaturated matte brutalist concrete & weathered industrial structure, 10% isolated high-luminance cyan/sodium-amber practical lights & emissive focal accents."
+  },
+  "lighting": {
+    "sun_shadow_angle_deg": 120,
+    "key_light": "low-angle practical streetlights, volumetric rain shafts, and storefront neon pools carving crisp rim-light separation across normal-mapped pixel actors",
+    "ambient_bounce": "cool slate-indigo overcast sky fill + wet-asphalt mirror reflections of practical accents (strictly chromatic shadows, never flat dead black)"
+  },
+  "line_and_material": "True 3D low-poly architectural diorama dressed in crisp nearest-neighbor pixel-aligned PBR textures with dual-band roughness contrast (matte concrete/brick [0.82-0.96] >= 45% vs wet puddle/asphalt specular mirrors [0.05-0.22] 6-28%), paired with normal-mapped and emissive-masked 2D pixel sprites (48 texels/m, selective deep slate-cyan 1px outlines, zero blurry anti-aliased edges).",
+  "hud_style": "Frameless diegetic world-space cues and razor-thin editorial corner telemetry glyphs (<= 4% viewport area, zero dark SaaS dashboard boxes or generic rounded pills).",
+  "roughness_bands": [
+    {"range": [0.82, 0.96], "min_share": 0.45},
+    {"range": [0.05, 0.22], "min_share": 0.06, "max_share": 0.28}
+  ],
+  "readability_contract": {
+    "hero_min_oklab_L": 0.25,
+    "fg_bg_luma_separation": 0.15,
+    "playable_fog_min_transmittance": 0.80,
+    "fg_max_occlusion_share": 0.10
+  },
+  "cinematic_25d_technical_contract": {
+    "default_texture_filter": "nearest",
+    "normal_convention": "opengl",
+    "texel_density_tpm": 48,
+    "camera_pitch_deg": -4,
+    "camera_pitch_range_deg": [-10.0, 6.0],
+    "fov_deg": 38.0,
+    "roughness_bands": [
+      {"range": [0.82, 0.96], "min_share": 0.45},
+      {"range": [0.05, 0.22], "min_share": 0.06, "max_share": 0.28}
+    ],
+    "hero_min_oklab_L": 0.25,
+    "fg_bg_luma_separation": 0.15,
+    "playable_fog_min_transmittance": 0.80,
+    "fg_max_occlusion_share": 0.10
+  },
+  "gamut_and_lighting_rig": {
+    "mask_type": "mood_and_accent",
+    "mood_primaries_hex": ["#0D131C", "#22303F", "#4D5B66"],
+    "accent_hex": ["#3CE8F5", "#FF9A3C"],
+    "key_light_hex": "#FFB563",
+    "sky_fill_hex": "#27415C",
+    "ground_bounce_hex": "#1E3245",
+    "shadow_polarity": "warm_practical_cool_noir_shadow",
+    "core_shadow_strength": 0.32,
+    "aerial_perspective_mode": "volumetric_rain_haze",
+    "edge_hierarchy": "crisp_normal_mapped_pixel_actor_against_soft_dof_fg_bg"
+  },
+  "composition_framed_ink": {
+    "notan_value_budget": "60% deep chromatic indigo-slate shadow framing, 30% matte brutalist architectural midtones, 10% luminous practical neon/sodium pools & focal silhouettes",
+    "focal_contrast_anchor": "maintain hero readability >= 0.25 OKLab L and >= 0.15 luma separation against immediate background plane with playable fog transmittance >= 0.80",
+    "lens_mm": 50,
+    "depth_planes": "dark silhouette parallax foreground (<= 10% occlusion) -> crisp normal-mapped playable street lane -> layered rain-slick neon skyline backdrop with cinematic DoF",
+    "shape_language": "vertical rain-streaked brutalist monoliths framing agile horizontal cyber-noir silhouettes with crisp cyan/amber focal accents",
+    "anti_tangents_and_silhouettes": "eye-level -4 deg pitch preserves full upright pixel silhouettes; rim-light separates dark coats from shadowed alleyways without contour tangents"
+  },
+  "anti_patterns": [
+    "ZERO pure #000000 dead-black shadow mud swallowing the playable hero",
+    "ZERO uniform glossy plastic architecture (maintain matte concrete [0.82-0.96] vs wet puddles [0.05-0.22] distribution)",
+    "ZERO blurry linear-filtered pixel sprites or mismatched mixels",
+    "ZERO foreground parallax pillars occluding > 10% of the playable lane",
+    "ZERO heavy volumetric fog dropping playable lane transmittance below 0.80",
+    "ZERO rainbow neon clutter breaking Gurney Noir Chiaroscuro 60-30-10 restraint"
+  ]
+}

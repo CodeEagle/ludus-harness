@@ -44,8 +44,9 @@ BEAM_OWNER_TRACKING_RE = re.compile(
 
 def _check_player_decoupled_from_shake(js_text: str) -> bool:
     """
-    Returns True if camera rotation shake is either absent OR `drawHero*`/`drawPlayer*`
-    is rendered outside (after `ctx.restore()`) the `ctx.rotate(cameraShakeRollRad)` block.
+    Returns True if camera rotation shake is either absent, uses Three.js decoupled camera-rig
+    offset (`camShake` / `camera.position`), OR `drawHero*`/`drawPlayer*` is rendered outside
+    (after `ctx.restore()`) the `ctx.rotate(cameraShakeRollRad)` block.
     """
     rot_matches = list(re.finditer(r"ctx\.rotate\s*\([^)]*(?:cameraShake|shakeRoll|worldShake)[^)]*\)", js_text))
     if not rot_matches:
@@ -60,6 +61,14 @@ def _check_player_decoupled_from_shake(js_text: str) -> bool:
         if "ctx.restore()" in between:
             return True
     return False
+
+
+def _detect_camera_shake_decoupling_mode(js_text: str) -> str:
+    if re.search(r"ctx\.rotate\s*\([^)]*(?:cameraShake|shakeRoll|worldShake)[^)]*\)", js_text):
+        return "canvas2d_rotate"
+    if re.search(r"(?:camShake|cameraShake|shakeOffset)[\s\S]{0,300}?camera\.position|camera\.position[\s\S]{0,200}?(?:camShake|shake)", js_text):
+        return "threejs_camera_position"
+    return "none"
 
 
 def audit_craft_and_alignment(
@@ -81,7 +90,7 @@ def audit_craft_and_alignment(
             combined_html += "\n" + txt
             for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", txt, re.IGNORECASE):
                 combined_js += "\n" + m.group(1)
-        elif low in {".js", ".mjs", ".ts"}:
+        elif low in {".js", ".mjs", ".ts", ".tsx"}:
             combined_js += "\n" + txt
 
     # Also inspect tracks/*.js if project_root provided and only HTML was passed
@@ -112,26 +121,49 @@ def audit_craft_and_alignment(
             "bind every laser to its live emitting cannon and terminate cleanly if the part breaks."
         )
 
-    # 3. Player decoupled from world camera shake (realtime 2D action/shmup)
-    is_avatar_combat = genre in {"shmup_survivors", "platformer_action"}
-    is_realtime_combat = genre in {"shmup_survivors", "platformer_action", "tower_defense"}
-    player_decoupled = _check_player_decoupled_from_shake(combined_js) if is_avatar_combat else True
-    if is_avatar_combat and not player_decoupled:
+    # 3. Signal-driven player decoupled from world camera shake (zero genre whitelist!)
+    shake_mode = _detect_camera_shake_decoupling_mode(combined_js)
+    has_shake_or_avatar = bool(
+        shake_mode != "none"
+        or re.search(r"\b(?:drawHeroFighter|drawPlayer|drawHero|camShake|cameraShakeRollRad)\b", combined_js)
+    )
+    player_decoupled = _check_player_decoupled_from_shake(combined_js) if has_shake_or_avatar else True
+    if has_shake_or_avatar and not player_decoupled:
         issues.append(
             "PLAYER_COUPLED_CAMERA_SHAKE_TRAP: player/hero draw call runs inside rotated camera-shake transform; "
             "decouple World Layer shake from Rock-Steady Player Layer so the avatar never wobbles away from input."
         )
 
-    # 4. 6-Layer Hit-Feel Depth beyond raw screen shake (action/shmup)
+    # 4. Signal-driven 5-Layer Hit-Feel Depth beyond raw screen shake (Canvas2D + Three.js/WebGL2)
     feel_layers = {
-        "target_recoil_or_squash": bool(re.search(r"\b(?:hitRecoil[XY]|hitSquashFrames|applyActorRecoil|knockback)\b", combined_js)),
-        "in_world_ghost_hp": bool(re.search(r"\b(?:enemyGhostHp|ghostHp|stepGhostHp|ghostRatio)\b", combined_js)),
-        "contact_sparks": bool(re.search(r"\b(?:hitSparks|spark_streak|hit_spark_flash|spawnImpactSparks)\b", combined_js)),
-        "damage_or_kill_floaters": bool(re.search(r"\b(?:damageFloaters|createDamageFloaters|kill_score)\b", combined_js)),
-        "combo_escalation_hud": bool(re.search(r"\b(?:comboTimer|comboPopFrames|getComboTier|hud-combo-fill)\b", combined_js)),
+        "target_recoil_or_squash": bool(
+            re.search(r"\b(?:hitRecoil[XY]|hitSquashFrames|applyActorRecoil|knockback|hitFlash|hitStun|hitstun|stagger|recoil)\b", combined_js)
+        ),
+        "in_world_ghost_hp": bool(
+            re.search(r"\b(?:enemyGhostHp|ghostHp|stepGhostHp|ghostRatio|ghostBar|hpBar|healthBar|bossHp)\b", combined_js)
+        ),
+        "contact_sparks": bool(
+            re.search(
+                r"\b(?:hitSparks|spark_streak|hit_spark_flash|spawnImpactSparks|sparks|emitSlashSparks|emitParryBurst|shockwave|spawnDirectionalSparks)\b",
+                combined_js,
+            )
+        ),
+        "damage_or_kill_floaters": bool(
+            re.search(r"\b(?:damageFloaters|createDamageFloaters|kill_score|floatingText|damageNumbers|spawnFloater|hitPopup)\b", combined_js)
+        ),
+        "combo_escalation_hud": bool(
+            re.search(r"\b(?:comboTimer|comboPopFrames|getComboTier|hud-combo-fill|comboCount|comboHits|comboRank|comboDecay)\b", combined_js)
+        ),
     }
     active_feel_layers = [k for k, v in feel_layers.items() if v]
-    if is_realtime_combat and combined_js.strip() and len(active_feel_layers) < 3:
+    has_combat_feel_context = bool(
+        re.search(
+            r"\b(?:cameraShake|camShake|shakeRoll|hitStop|hitstop|takeDamage|dealDamage|corridorBeams|drawHeroFighter|attack|combat|parry|enemy|enemies|boss)\b",
+            combined_js,
+            re.IGNORECASE,
+        )
+    )
+    if has_combat_feel_context and combined_js.strip() and len(active_feel_layers) < 3:
         issues.append(
             f"SHALLOW_HIT_FEEL_ONLY_SHAKE: only {len(active_feel_layers)}/5 non-shake hit-feel layers detected "
             f"({active_feel_layers}); implement >= 3 of [target_recoil_or_squash, in_world_ghost_hp, contact_sparks, "
@@ -152,6 +184,7 @@ def audit_craft_and_alignment(
     return {
         "craft_ok": len(issues) == 0,
         "genre": genre,
+        "camera_shake_mode": shake_mode,
         "player_decoupled_from_shake": player_decoupled,
         "non_shake_feel_layers": feel_layers,
         "non_shake_feel_layer_count": len(active_feel_layers),
@@ -160,6 +193,7 @@ def audit_craft_and_alignment(
         "beam_tracks_owner": beam_tracks_owner,
         "promises_beam": promises_beam,
         "implements_beam": implements_beam,
+        "evidence_count": 1 if combined_js.strip() else 0,
         "issues": issues,
         "warnings": warnings,
     }

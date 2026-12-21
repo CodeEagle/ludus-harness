@@ -19,6 +19,16 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
+  function resolveStepDt(dt, minDt, maxDt) {
+    if (dt === undefined || dt === null || Number.isNaN(dt)) {
+      return 1 / 60;
+    }
+    if (dt <= 0) {
+      return 0;
+    }
+    return Math.min(maxDt, Math.max(minDt, dt));
+  }
+
   function wrapAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));
   }
@@ -74,7 +84,14 @@
 
     return {
       step(footX, footY, groundY, charHeight, dt, timeMs, enabled) {
-        const d = Math.min(0.05, Math.max(0.001, dt || (1 / 60)));
+        const d = resolveStepDt(dt, 0.001, 0.05);
+        if (d <= 0) {
+          const fx = prev ? prev.x : footX;
+          const fy = prev ? prev.y : footY;
+          const outX = anchor ? fx + (anchor.x - fx) * weight : fx;
+          const outY = anchor ? fy + (anchor.y - fy) * weight : fy;
+          return { x: outX, y: outY, locked, weight, anchor };
+        }
         const h = Math.max(1, charHeight || 100);
         const speed = prev ? Math.hypot(footX - prev.x, footY - prev.y) / h / d : Infinity;
         prev = { x: footX, y: footY };
@@ -150,12 +167,14 @@
         if (Number.isFinite(angleRad)) axisRad = angleRad;
       },
       step(dt) {
-        const d = Math.min(0.05, Math.max(0.001, dt || (1 / 60)));
-        v += (-x * cfg.stiffness - v * cfg.damping) * d;
-        x = clamp(x + v * d, -cfg.maxDeform, cfg.maxDeform);
-        if (Math.abs(x) < 0.0005 && Math.abs(v) < 0.001) {
-          x = 0;
-          v = 0;
+        const d = resolveStepDt(dt, 0.001, 0.05);
+        if (d > 0) {
+          v += (-x * cfg.stiffness - v * cfg.damping) * d;
+          x = clamp(x + v * d, -cfg.maxDeform, cfg.maxDeform);
+          if (Math.abs(x) < 0.0005 && Math.abs(v) < 0.001) {
+            x = 0;
+            v = 0;
+          }
         }
         const scaleY = clamp(1 + x, 1 - cfg.maxDeform, 1 + cfg.maxDeform);
         const scaleX = 1 / scaleY; // strict area conservation: scaleX * scaleY === 1.0
@@ -186,7 +205,8 @@
 
     return {
       step(dt, targetX, targetVel) {
-        const d = Math.min(0.05, Math.max(0.001, dt || (1 / 60)));
+        const d = resolveStepDt(dt, 0.001, 0.05);
+        if (d <= 0) return y;
         const xd = targetVel != null ? targetVel : (targetX - xp) / d;
         xp = targetX;
         // Stability clamp on k2 for large dt
@@ -232,7 +252,7 @@
 
   function createActionEnvelope(opts) {
     const cfg = Object.assign({
-      anticipationF: 5,
+      anticipationF: 2,
       actionF: 4,
       followThroughF: 8,
       settleF: 6,
@@ -242,33 +262,42 @@
     let active = false;
     let f = 0;
 
+    function evalSnapshot() {
+      if (!active) return { phase: 'idle', u: 0, signedBias: 0, active: false, f };
+      if (f >= totalF) {
+        active = false;
+        return { phase: 'idle', u: 1, signedBias: 0, active: false, f };
+      }
+      if (f < cfg.anticipationF) {
+        const u = f / Math.max(1, cfg.anticipationF);
+        return { phase: 'anticipation', u, signedBias: -Math.sin(u * Math.PI * 0.5), active: true, f };
+      }
+      const f1 = f - cfg.anticipationF;
+      if (f1 < cfg.actionF) {
+        const u = f1 / Math.max(1, cfg.actionF);
+        return { phase: 'action', u, signedBias: 0.2 + 0.8 * Math.sin(u * Math.PI * 0.5), active: true, f };
+      }
+      const f2 = f1 - cfg.actionF;
+      if (f2 < cfg.followThroughF) {
+        const u = f2 / Math.max(1, cfg.followThroughF);
+        return { phase: 'followThrough', u, signedBias: Math.cos(u * Math.PI * 0.5) * 0.75, active: true, f };
+      }
+      const f3 = f2 - cfg.followThroughF;
+      const u = f3 / Math.max(1, cfg.settleF);
+      return { phase: 'settle', u, signedBias: -Math.sin(u * Math.PI) * 0.14, active: true, f };
+    }
+
     return {
       trigger() { active = true; f = 0; },
       step(dt) {
-        if (!active) return { phase: 'idle', u: 0, signedBias: 0, active: false };
-        f += Math.min(0.05, Math.max(0.001, dt || (1 / 60))) * 60;
-        if (f >= totalF) {
-          active = false;
-          return { phase: 'idle', u: 1, signedBias: 0, active: false };
+        if (!active) return { phase: 'idle', u: 0, signedBias: 0, active: false, f };
+        const d = resolveStepDt(dt, 0.001, 0.05);
+        if (d > 0) {
+          f += d * 60;
         }
-        if (f < cfg.anticipationF) {
-          const u = f / Math.max(1, cfg.anticipationF);
-          return { phase: 'anticipation', u, signedBias: -Math.sin(u * Math.PI * 0.5), active: true };
-        }
-        const f1 = f - cfg.anticipationF;
-        if (f1 < cfg.actionF) {
-          const u = f1 / Math.max(1, cfg.actionF);
-          return { phase: 'action', u, signedBias: 0.2 + 0.8 * Math.sin(u * Math.PI * 0.5), active: true };
-        }
-        const f2 = f1 - cfg.actionF;
-        if (f2 < cfg.followThroughF) {
-          const u = f2 / Math.max(1, cfg.followThroughF);
-          return { phase: 'followThrough', u, signedBias: Math.cos(u * Math.PI * 0.5) * 0.75, active: true };
-        }
-        const f3 = f2 - cfg.followThroughF;
-        const u = f3 / Math.max(1, cfg.settleF);
-        return { phase: 'settle', u, signedBias: -Math.sin(u * Math.PI) * 0.14, active: true };
+        return evalSnapshot();
       },
+      getState() { return evalSnapshot(); },
       isActive() { return active; },
     };
   }
@@ -311,7 +340,8 @@
         }
       },
       step(anchorX, anchorY, dt, windScale, timeSec) {
-        const d = Math.min(0.033, Math.max(0.004, dt || (1 / 60)));
+        const d = resolveStepDt(dt, 0.004, 0.033);
+        if (d <= 0) return nodes;
         const d2 = d * d;
         const t = timeSec || 0;
         const wx = o.windX * (windScale != null ? windScale : 1.0);
@@ -501,7 +531,10 @@
         if (imp.whip) whip = imp.whip;
       },
       step(dt, stateSignals, anchorX, anchorY, facing) {
-        const d = Math.min(0.033, Math.max(0.004, dt || (1 / 60)));
+        const d = resolveStepDt(dt, 0.004, 0.033);
+        if (d <= 0) {
+          return this.getState();
+        }
         timeSec += d;
         const s = stateSignals || {};
         blend = Math.min(1.0, blend + d * (s.blendSpeed || 12.5));
@@ -524,6 +557,7 @@
           const windScale = (facing || 1) * (1.0 + Math.abs(leanVel) * 0.004);
           ribbon.step(anchorX, anchorY, d, windScale, timeSec);
         }
+        return this.getState();
       },
       render(ctx, spriteMap, footX, footY, drawH, renderOpts) {
         const ro = renderOpts || {};

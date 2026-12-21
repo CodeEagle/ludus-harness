@@ -42,6 +42,7 @@ import oklch_palette_engine
 import ux_audio_a11y_gate
 import vfx_and_style_gate
 from ai_and_arch_gate import audit_ai_and_arch_static
+from anim_motion_gate import audit_actor_atlas_motion
 from art_direction_v5_gate import audit_art_direction_v5, detect_visual_medium_track
 from balance_and_level_gate import (
     audit_cascading_certainty_and_concentric_hygiene,
@@ -57,6 +58,7 @@ from composition_and_silhouette_gate import (
     audit_sprite_sheet_directory,
 )
 from craft_and_alignment_gate import audit_craft_and_alignment
+from detail_density_gate import audit_actor_detail_density, audit_scene_bandpass_detail
 from hd2d_godot_gate import audit_hd2d_godot_project
 from hd2d_visual_parity_loop import compare_to_reference
 from north_star_fidelity_gate import audit_north_star_fidelity
@@ -65,8 +67,22 @@ from oklch_palette_engine import (
     audit_screenshot_gamut_mask,
     build_gamut_mask_from_bible,
 )
+from readability_25d_gate import audit_readability_25d
 from ux_audio_a11y_gate import audit_ux_audio_a11y_v58 as audit_ux_audio_a11y
 from vfx_and_style_gate import audit_post_hit_feel_v53, audit_vfx_and_style_craft
+
+_EXCLUDED_SCREENSHOT_TOKENS = (
+    "north_star",
+    "blueprint",
+    "diff",
+    "overlay",
+    "barcode",
+    "coherence",
+    "layer_mask",
+    "_mask",
+)
+_EXCLUDED_SRC_DIR_PARTS = {"node_modules", "dist", ".git", "__pycache__", ".vite", "build"}
+_VITE_SRC_EXTS = {".js", ".mjs", ".ts", ".tsx", ".css"}
 
 
 CANONICAL_23_BOOKS_REGISTRY: List[Dict[str, Any]] = [
@@ -309,6 +325,47 @@ def _find_best_screenshot(project_root: Path, explicit: Optional[Path]) -> Optio
     return None
 
 
+def _find_layer_mask(project_root: Path) -> Optional[Path]:
+    audit_dir = project_root / "audit"
+    if not audit_dir.is_dir():
+        return None
+    cands = sorted(audit_dir.glob("*layer_mask*.png"))
+    return cands[-1] if cands else None
+
+
+def _find_live_pair_for_mask(
+    project_root: Path,
+    mask_path: Path,
+    explicit_shot: Optional[Path],
+    fallback_shot: Optional[Path],
+) -> Optional[Path]:
+    """
+    Generic, game-agnostic live-screenshot pairing for a detected `*layer_mask*.png`:
+      1. Explicit `--screenshot` always wins.
+      2. Exact stem match (`<prefix>_layer_mask(s).png` -> `<prefix>.png`).
+      3. Immediately preceding non-mask PNG in sorted capture order within `audit/`.
+      4. Fallback to `_find_best_screenshot`.
+    """
+    if explicit_shot and explicit_shot.is_file():
+        return explicit_shot
+    stem_clean = re.sub(r"_?layer_masks?$", "", mask_path.stem, flags=re.IGNORECASE)
+    if stem_clean and stem_clean != mask_path.stem:
+        exact = mask_path.with_name(f"{stem_clean}.png")
+        if exact.is_file():
+            return exact
+    audit_dir = mask_path.parent
+    if audit_dir.is_dir():
+        all_pngs = sorted(audit_dir.glob("*.png"))
+        preceding = [
+            p for p in all_pngs
+            if p.name < mask_path.name
+            and not any(tok in p.name.lower() for tok in _EXCLUDED_SCREENSHOT_TOKENS)
+        ]
+        if preceding:
+            return preceding[-1]
+    return fallback_shot
+
+
 def _find_north_star(project_root: Path) -> Optional[Path]:
     search_dirs = (
         project_root / "audit",
@@ -336,16 +393,193 @@ def _find_unified_map(project_root: Path) -> Optional[Path]:
 
 def _collect_sources(project_root: Path, explicit_html: Optional[Path]) -> List[Path]:
     files: List[Path] = []
+    seen: set[Path] = set()
+
+    def _add(p: Path) -> None:
+        if not p.is_file():
+            return
+        try:
+            rp = p.resolve()
+        except Exception:
+            rp = p
+        if rp not in seen:
+            seen.add(rp)
+            files.append(p)
+
     if explicit_html and explicit_html.is_file():
-        files.append(explicit_html)
+        _add(explicit_html)
     else:
         for cand in (project_root / "dist" / "index.html", project_root / "index.html"):
             if cand.is_file():
-                files.append(cand)
+                _add(cand)
                 break
-    for js in sorted((project_root / "tracks").glob("**/*.js")) if (project_root / "tracks").is_dir() else []:
-        files.append(js)
+
+    tracks_dir = project_root / "tracks"
+    if tracks_dir.is_dir():
+        for js in sorted(tracks_dir.glob("**/*.js")):
+            if not any(part in _EXCLUDED_SRC_DIR_PARTS for part in js.relative_to(project_root).parts):
+                _add(js)
+
+    # Scan modern Vite / TypeScript / ESM `src/` trees (excluding node_modules, dist, .d.ts)
+    src_dir = project_root / "src"
+    if src_dir.is_dir():
+        for p in sorted(src_dir.rglob("*")):
+            if not p.is_file():
+                continue
+            rel_parts = p.relative_to(project_root).parts
+            if any(part in _EXCLUDED_SRC_DIR_PARTS for part in rel_parts):
+                continue
+            name_low = p.name.lower()
+            if name_low.endswith(".d.ts"):
+                continue
+            if p.suffix.lower() in _VITE_SRC_EXTS:
+                _add(p)
+
     return files
+
+
+def _scan_actor_atlases_v2(project_root: Path, enforce_strict: bool = False) -> Dict[str, Any]:
+    """
+    Universal scan for `ludus.actor_atlas.v2` multi-channel animated actor atlases across
+    `public/assets`, `assets`, and `baked_assets`.
+
+    v7.2 Anti-Goodhart Upgrade:
+      NEVER grants "Living Rig" credit merely because `frame_count >= 12` in JSON!
+      Every detected atlas MUST pass real pixel-silhouette motion (`ANIM-MOTION-V72-01`)
+      and is audited for interior structural detail (`DETAIL-DENSITY-V72-01`).
+    """
+    candidates: List[Path] = []
+    seen: set[Path] = set()
+    for base in (project_root / "public" / "assets", project_root / "assets", project_root / "baked_assets"):
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*_atlas.json")):
+            if any(part in _EXCLUDED_SRC_DIR_PARTS for part in p.relative_to(project_root).parts):
+                continue
+            rp = p.resolve()
+            if rp not in seen:
+                seen.add(rp)
+                candidates.append(p)
+
+    audited_atlases: List[Dict[str, Any]] = []
+    verified_living_count = 0
+    total_frames_all = 0
+    issues: List[str] = []
+    warnings: List[str] = []
+    evidence_paths: List[str] = []
+
+    for ap in candidates:
+        try:
+            data = json.loads(ap.read_text(encoding="utf-8"))
+        except Exception as exc:
+            issues.append(f"CORRUPT_ACTOR_ATLAS_V2: {ap.name} ({exc})")
+            continue
+        if not isinstance(data, dict) or data.get("schema") != "ludus.actor_atlas.v2":
+            continue
+
+        evidence_paths.append(str(ap.relative_to(project_root)))
+        motion_res = audit_actor_atlas_motion(ap, enforce_strict=enforce_strict)
+        alb_path = Path(motion_res["albedo_png"]) if motion_res.get("albedo_png") else None
+        detail_res = (
+            audit_actor_detail_density(alb_path, atlas_json_path=ap)
+            if (alb_path and alb_path.is_file())
+            else None
+        )
+
+        fc = int(motion_res.get("total_frames", 0))
+        total_frames_all += fc
+        motion_ok = bool(motion_res.get("anim_motion_ok", False))
+        detail_ok = bool(detail_res.get("actor_detail_ok", False)) if detail_res else False
+
+        for iss in motion_res.get("issues", []):
+            issues.append(f"{ap.name}: {iss}")
+        for w in motion_res.get("warnings", []):
+            warnings.append(f"{ap.name}: {w}")
+        if detail_res:
+            for iss in detail_res.get("issues", []):
+                (issues if enforce_strict else warnings).append(f"{ap.name}: {iss}")
+
+        if motion_ok and fc >= 4:
+            verified_living_count += 1
+
+        audited_atlases.append({
+            "file": ap.name,
+            "name": data.get("name", ap.stem),
+            "clips_audited": motion_res.get("clips_audited", 0),
+            "frames": fc,
+            "anim_motion_ok": motion_ok,
+            "actor_detail_ok": detail_ok,
+            "detail_rho": detail_res.get("rho") if detail_res else None,
+            "detail_colors_5bit": detail_res.get("interior_colors_5bit") if detail_res else None,
+        })
+
+    return {
+        "audited_count": len(audited_atlases),
+        "verified_living_count": verified_living_count,
+        "total_frames": total_frames_all,
+        "atlases": audited_atlases,
+        "evidence_paths": evidence_paths,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def _audit_all_sprite_dirs(project_root: Path, enforce_strict: bool = False) -> Dict[str, Any]:
+    """Scan `baked_assets`, `public/assets`, and `assets` for standalone RGBA sprites (excluding atlas maps)."""
+    total_sprites = 0
+    all_issues: List[str] = []
+    all_warnings: List[str] = []
+    dirs_scanned: List[str] = []
+    for rel in ("baked_assets", "public/assets", "assets"):
+        d = project_root / rel
+        if not d.is_dir():
+            continue
+        # Skip channel-baked atlas textures (`*_albedo.png`, `*_normal.png`, `*_emission.png`) here because
+        # multi-frame atlases are audited per-frame by `ANIM-MOTION-V72-01` & `DETAIL-DENSITY-V72-01`.
+        loose_pngs = [
+            p for p in sorted(d.glob("*.png"))
+            if not p.name.lower().endswith(("_albedo.png", "_normal.png", "_emission.png", "_partid.png"))
+        ]
+        if not loose_pngs:
+            continue
+        if rel == "baked_assets":
+            res = audit_sprite_sheet_directory(d, enforce_strict=enforce_strict)
+            total_sprites += int(res.get("sprites_audited") or 0)
+            all_issues.extend(res.get("issues") or [])
+            all_warnings.extend(res.get("warnings") or [])
+            if res.get("sprites_audited"):
+                dirs_scanned.append(rel)
+        else:
+            from composition_and_silhouette_gate import audit_sprite_force_and_silhouette
+            from PIL import Image
+
+            non_actor_prefixes = (
+                "bg_", "vfx_", "ui_", "map_", "tile_", "prop_",
+                "tower_", "building_", "structure_", "shrine_", "turret_", "icon_",
+            )
+            counted = 0
+            for p in loose_pngs:
+                if p.name.lower().startswith(non_actor_prefixes):
+                    continue
+                try:
+                    im = Image.open(p).convert("RGBA")
+                    sres = audit_sprite_force_and_silhouette(im, pose_kind="action")
+                    counted += 1
+                    for iss in sres.get("issues", []):
+                        (all_issues if enforce_strict else all_warnings).append(f"{p.name}: {iss}")
+                    for w in sres.get("warnings", []):
+                        all_warnings.append(f"{p.name}: {w}")
+                except Exception:
+                    continue
+            if counted > 0:
+                total_sprites += counted
+                dirs_scanned.append(rel)
+    return {
+        "sprites_audited": total_sprites,
+        "dirs_scanned": dirs_scanned,
+        "issues": all_issues,
+        "warnings": all_warnings,
+    }
 
 
 def run_v6_triangulation_audit(
@@ -360,6 +594,12 @@ def run_v6_triangulation_audit(
 ) -> Dict[str, Any]:
     sources = _collect_sources(project_root, html_path)
     shot = _find_best_screenshot(project_root, screenshot_path)
+    layer_mask = _find_layer_mask(project_root)
+    readability_shot = (
+        _find_live_pair_for_mask(project_root, layer_mask, screenshot_path, shot)
+        if layer_mask
+        else None
+    )
     north_star = _find_north_star(project_root)
     unified_map = _find_unified_map(project_root)
     track = detect_visual_medium_track(project_root)
@@ -450,18 +690,37 @@ def run_v6_triangulation_audit(
         except Exception:
             block_val_res = {}
 
-    # Pillar 2: Framed Ink Composition + Silhouette / Living Character Animation + Skeletal Rig Integrity
+    # Pillar 2: Framed Ink Composition + Silhouette / Living Motion (`ANIM-MOTION-V72-01`) + Detail Density (`DETAIL-DENSITY-V72-01`) + 2.5D Readability
     comp_res = audit_framed_ink_composition(shot, north_star_path=north_star, enforce_strict=enforce_strict) if shot else {}
-    sprite_dir = project_root / "baked_assets"
-    if not sprite_dir.is_dir() and is_godot:
+    silh_res = _audit_all_sprite_dirs(project_root, enforce_strict=enforce_strict)
+    if (silh_res.get("sprites_audited") or 0) == 0 and is_godot:
         for cand in (
             project_root / "godot_project" / "assets" / "sprites",
             project_root / "assets" / "sprites",
         ):
             if cand.is_dir():
-                sprite_dir = cand
-                break
-    silh_res = audit_sprite_sheet_directory(sprite_dir, enforce_strict=enforce_strict)
+                g_silh = audit_sprite_sheet_directory(cand, enforce_strict=enforce_strict)
+                if (g_silh.get("sprites_audited") or 0) > 0:
+                    silh_res = {
+                        "sprites_audited": g_silh.get("sprites_audited", 0),
+                        "dirs_scanned": [str(cand.relative_to(project_root))],
+                        "issues": list(g_silh.get("issues", [])),
+                        "warnings": list(g_silh.get("warnings", [])),
+                    }
+                    break
+    readability_res: Dict[str, Any] = {}
+    scene_detail_res: Dict[str, Any] = {}
+    if layer_mask and readability_shot and readability_shot.is_file():
+        readability_res = audit_readability_25d(
+            readability_shot,
+            layer_mask,
+            enforce_strict=enforce_strict,
+        )
+        scene_detail_res = audit_scene_bandpass_detail(
+            readability_shot,
+            layer_mask,
+            north_star_path=north_star,
+        )
     rig_bundles = sorted((project_root / "rigs").glob("*_rig_bundle.json")) if (project_root / "rigs").is_dir() else []
     rigs_audited = 0
     rig_issues: List[str] = []
@@ -473,9 +732,14 @@ def run_v6_triangulation_audit(
                 rig_issues.append(f"INCOMPLETE_SKELETAL_RIG: {rb.name} has {len(rd.get('joints') or [])} joints & {len(rd.get('parts') or {})} parts.")
         except Exception as exc:
             rig_issues.append(f"CORRUPT_SKELETAL_RIG: {rb.name} ({exc})")
+    actor_atlas_v2 = _scan_actor_atlases_v2(project_root, enforce_strict=enforce_strict)
+    rig_issues.extend(actor_atlas_v2["issues"])
+    # v7.2 Anti-Goodhart: `ludus.actor_atlas.v2` ONLY satisfies Living Character Rig if it ACTUALLY passed
+    # `ANIM-MOTION-V72-01` pixel-silhouette motion verification (`verified_living_count > 0`)!
     uses_living_or_skeletal = bool(
         re.search(r"(LudusLivingCharacterKit|LudusSkeletal2DKit|OpenBone|drawLivingSprite|createSkeletalPuppet|createLivingActor)", combined_src)
         or (is_godot and re.search(r"(Sprite3D|AnimatedSprite3D|Skeleton2D|AnimationPlayer)", godot_gd_src))
+        or actor_atlas_v2["verified_living_count"] > 0
     )
 
     # Pillars 3, 4, 5: Web/Canvas2D sources OR Track-D Godot native checks (never vacuous pass on empty JS!)
@@ -568,13 +832,48 @@ def run_v6_triangulation_audit(
         except Exception:
             bal_mbt_ledger = {}
 
-    # Aggregate 6-Pillar (or 7-Pillar Track-D) 23-Book Scorecard
+    # Aggregate 6-Pillar (or 7-Pillar Track-D) 23-Book Scorecard (Four-State Model: PASS / WARN / FAIL / UNVERIFIED)
     pillars: List[Dict[str, Any]] = []
+    src_labels = [str(p.relative_to(project_root)) if p.is_relative_to(project_root) else p.name for p in sources]
 
-    def add_pillar(name: str, books: str, issues: List[str], warnings: List[str], extra: Dict[str, Any]) -> None:
-        status = "PASS" if (not issues and not warnings) else ("WARN" if not issues else "FAIL")
-        pillars.append({"pillar": name, "books": books, "status": status, "issues": issues, "warnings": warnings, "metrics": extra})
+    def add_pillar(
+        name: str,
+        books: str,
+        issues: List[str],
+        warnings: List[str],
+        extra: Dict[str, Any],
+        evidence_sources: List[str],
+    ) -> None:
+        if issues:
+            status = "FAIL"
+        elif not evidence_sources:
+            status = "UNVERIFIED"
+        elif warnings:
+            status = "WARN"
+        else:
+            status = "PASS"
+        pillars.append({
+            "pillar": name,
+            "books": books,
+            "status": status,
+            "evidence_sources": evidence_sources,
+            "issues": issues,
+            "warnings": warnings,
+            "metrics": extra,
+        })
 
+    p1_evidence: List[str] = []
+    if sources:
+        p1_evidence.extend(src_labels[:6])
+    if art_bible:
+        p1_evidence.append("ART_BIBLE.json")
+    if shot:
+        p1_evidence.append(str(shot.relative_to(project_root)) if shot.is_relative_to(project_root) else shot.name)
+    if north_star:
+        p1_evidence.append(str(north_star.relative_to(project_root)) if north_star.is_relative_to(project_root) else north_star.name)
+
+    if is_godot:
+        p1_evidence.append("project.godot")
     p1_issues = (
         list(taste_res.get("issues", []))
         + list(fidelity_res.get("issues", []))
@@ -587,9 +886,19 @@ def run_v6_triangulation_audit(
         + list(colorblind_res.get("warnings", []))
         + list(block_val_res.get("warnings", []))
     )
+    fidelity_status = "VERIFIED" if fidelity_res else "UNVERIFIED"
+    if shot and not north_star:
+        msg_ns = "FIDELITY_UNVERIFIED_MISSING_NORTH_STAR: live screenshot present but `audit/north_star_style_frame.png` is missing; North-Star fidelity is UNVERIFIED."
+        (p1_issues if enforce_strict else p1_warns).append(msg_ns)
     if lighting_res and not lighting_res.get("lighting_physics_ok", True):
         p1_warns.append(f"LIGHTING_RATIO_OR_BLACK_SHADOW_WARN: ratio={lighting_res.get('lighting_ratio_okL')}, clipped_black={lighting_res.get('clipped_black_shadow_ratio')}")
-    p1_metrics: Dict[str, Any] = {"track": track, "gamut": gamut_res, "lighting": lighting_res, "fidelity_ok": fidelity_res.get("fidelity_ok")}
+    p1_metrics: Dict[str, Any] = {
+        "track": track,
+        "gamut": gamut_res,
+        "lighting": lighting_res,
+        "fidelity_ok": fidelity_res.get("fidelity_ok"),
+        "fidelity_status": fidelity_status,
+    }
     if colorblind_res:
         p1_metrics["colorblind"] = colorblind_res
     if block_val_res:
@@ -608,13 +917,74 @@ def run_v6_triangulation_audit(
             )
             msg = f"HD2D_VISUAL_PARITY_GAP: score={parity_res.get('parity_score')}/100 (<78.0); {gap_summary}"
             (p1_issues if (enforce_strict or enforce_commercial) else p1_warns).append(msg)
-    add_pillar("1. Art Direction, Color & Light", "Gurney / Bruce Block", p1_issues, p1_warns, p1_metrics)
+    add_pillar("1. Art Direction, Color & Light", "Gurney / Bruce Block", p1_issues, p1_warns, p1_metrics, p1_evidence)
 
-    p2_issues = list(comp_res.get("issues", [])) + list(silh_res.get("issues", [])) + rig_issues
-    p2_warns = list(comp_res.get("warnings", [])) + list(silh_res.get("warnings", []))
-    if not uses_living_or_skeletal:
-        p2_warns.append("NO_LIVING_OR_SKELETAL_CHARACTER_KIT: consider wiring `LudusLivingCharacterKit` or `LudusSkeletal2DKit` to eliminate stiff sprite swap.")
-    add_pillar("2. Composition, Silhouettes & Living Motion", "Framed Ink / Illusion of Life / Force / Pixel Logic", p2_issues, p2_warns, {"fccr": comp_res.get("focal_contrast_concentration_ratio"), "notan_trans": comp_res.get("notan_transition_rate"), "sprites_audited": silh_res.get("sprites_audited"), "rigs_audited": rigs_audited, "uses_living_or_skeletal": uses_living_or_skeletal})
+    p2_evidence: List[str] = []
+    if shot:
+        p2_evidence.append(str(shot.relative_to(project_root)) if shot.is_relative_to(project_root) else shot.name)
+    if layer_mask:
+        p2_evidence.append(str(layer_mask.relative_to(project_root)) if layer_mask.is_relative_to(project_root) else layer_mask.name)
+    p2_evidence.extend(actor_atlas_v2["evidence_paths"])
+    if rigs_audited > 0:
+        p2_evidence.append(f"rigs/({rigs_audited})")
+    if silh_res["sprites_audited"] > 0:
+        p2_evidence.extend(silh_res["dirs_scanned"])
+    if combined_src.strip() and uses_living_or_skeletal and not actor_atlas_v2["evidence_paths"]:
+        p2_evidence.extend(src_labels[:3])
+
+    if is_godot:
+        p2_evidence.append("project.godot")
+    p2_issues = (
+        list(comp_res.get("issues", []))
+        + list(silh_res.get("issues", []))
+        + list(readability_res.get("issues", []))
+        + list(scene_detail_res.get("issues", []))
+        + rig_issues
+    )
+    p2_warns = (
+        list(comp_res.get("warnings", []))
+        + list(silh_res.get("warnings", []))
+        + list(readability_res.get("warnings", []))
+        + list(scene_detail_res.get("warnings", []))
+        + list(actor_atlas_v2.get("warnings", []))
+    )
+    if p2_evidence and not uses_living_or_skeletal:
+        p2_warns.append("NO_LIVING_OR_SKELETAL_CHARACTER_KIT: consider wiring `LudusLivingCharacterKit`, `LudusSkeletal2DKit`, or a motion-verified `ludus.actor_atlas.v2` rig (`ANIM-MOTION-V72-01`) to eliminate stiff sprite swap.")
+    total_sprites_and_atlases = int(silh_res.get("sprites_audited") or 0) + int(actor_atlas_v2["audited_count"])
+    p2_metrics: Dict[str, Any] = {
+        "fccr": comp_res.get("focal_contrast_concentration_ratio"),
+        "notan_trans": comp_res.get("notan_transition_rate"),
+        "sprites_audited": total_sprites_and_atlases,
+        "rigs_audited": rigs_audited,
+        "actor_atlases_v2_audited": actor_atlas_v2["audited_count"],
+        "actor_atlases_v2_verified_living": actor_atlas_v2["verified_living_count"],
+        "actor_atlas_v2_total_frames": actor_atlas_v2["total_frames"],
+        "actor_atlases_v2_details": actor_atlas_v2["atlases"],
+        "uses_living_or_skeletal": uses_living_or_skeletal,
+    }
+    if readability_res:
+        p2_metrics["readability_25d"] = {
+            "gate_id": readability_res.get("gate_id"),
+            "ok": readability_res.get("readability_25d_ok"),
+            "live_screenshot": readability_res.get("live_screenshot"),
+            "layer_mask": readability_res.get("layer_mask"),
+            "metrics": readability_res.get("metrics"),
+        }
+    if scene_detail_res:
+        p2_metrics["detail_density_scene"] = {
+            "gate_id": scene_detail_res.get("gate_id"),
+            "ok": scene_detail_res.get("scene_detail_ok"),
+            "bg_mid_energy": scene_detail_res.get("bg_mid_energy"),
+            "playable_mid_energy": scene_detail_res.get("playable_mid_energy"),
+        }
+    add_pillar(
+        "2. Composition, Silhouettes & Living Motion",
+        "Framed Ink / Illusion of Life / Force / Pixel Logic",
+        p2_issues,
+        p2_warns,
+        p2_metrics,
+        p2_evidence,
+    )
 
     if use_godot_native_pillars:
         p3_issues: List[str] = []
@@ -651,6 +1021,7 @@ def run_v6_triangulation_audit(
             p3_issues,
             p3_warns,
             p3_godot_metrics,
+            ["project.godot"],
         )
 
         p4_issues: List[str] = []
@@ -691,6 +1062,7 @@ def run_v6_triangulation_audit(
                 "dev_cheat_hud_locations": godot_res.get("dev_cheat_hud_locations"),
                 "small_font_locations": godot_res.get("small_font_locations"),
             },
+            ["project.godot"],
         )
 
         p5_issues: List[str] = []
@@ -728,8 +1100,10 @@ def run_v6_triangulation_audit(
                 "typed_array_ternary_locations": godot_res.get("typed_array_ternary_locations"),
                 "has_mobile_thermal_gov": godot_res.get("has_mobile_thermal_gov"),
             },
+            ["project.godot"],
         )
     else:
+        p3_evidence = src_labels[:8] if combined_src.strip() else []
         p3_issues = (
             list(feel_res.get("issues", []))
             + list(vfx_res.get("issues", []))
@@ -744,25 +1118,38 @@ def run_v6_triangulation_audit(
             + list(gilland_res.get("warnings", []))
             + list(wav_dsp_res.get("warnings", []))
         )
-        p3_extra: Dict[str, Any] = {"feel_layers": feel_res.get("layer_count"), "dual_clock": feel_res.get("has_dual_clock"), "audio_pitch_var": feel_res.get("has_audio_pitch_variation")}
+        p3_extra: Dict[str, Any] = {
+            "feel_layers": feel_res.get("layer_count"),
+            "dual_clock": feel_res.get("has_dual_clock"),
+            "audio_pitch_var": feel_res.get("has_audio_pitch_variation"),
+            "craft_feel_layers": craft_res.get("non_shake_feel_layer_count"),
+        }
         if gilland_res:
             p3_extra["gilland_stagecraft"] = gilland_res
         if (wav_dsp_res.get("wav_files_audited") or 0) > 0:
             p3_extra["wav_files_audited"] = wav_dsp_res.get("wav_files_audited")
-        add_pillar("3. Game Feel, 9-Layer VFX & Audio", "Swink / Cooper / Williams / Gilland / Stevens / Marks", p3_issues, p3_warns, p3_extra)
+            p3_evidence.append("wav_dsp")
+        add_pillar("3. Game Feel, 9-Layer VFX & Audio", "Swink / Cooper / Williams / Gilland / Stevens / Marks", p3_issues, p3_warns, p3_extra, p3_evidence)
 
+        p4_evidence = src_labels[:8] if combined_src.strip() else []
         p4_web_issues = list(ux_res.get("issues", [])) + list(godot_dp_res.get("issues", []))
         p4_web_warns = list(ux_res.get("warnings", [])) + list(godot_dp_res.get("warnings", []))
-        add_pillar("4. UX, Onboarding, Adaptive BGM & A11y", "Hodent / Lemarchand / Anthropy & Clark", p4_web_issues, p4_web_warns, {"has_adaptive_bgm": ux_res.get("has_adaptive_bgm"), "has_contextual_onboarding": ux_res.get("has_contextual_onboarding")})
+        add_pillar("4. UX, Onboarding, Adaptive BGM & A11y", "Hodent / Lemarchand / Anthropy & Clark", p4_web_issues, p4_web_warns, {"has_adaptive_bgm": ux_res.get("has_adaptive_bgm"), "has_contextual_onboarding": ux_res.get("has_contextual_onboarding")}, p4_evidence)
 
+        p5_evidence = src_labels[:8] if (arch_ai_res.get("evidence_count", 0) > 0 or bool(sources)) else []
         p5_web_issues = list(arch_ai_res.get("issues", []))
         p5_web_warns = list(arch_ai_res.get("warnings", []))
         if not sources and not is_godot:
             p5_web_issues.append(
                 "NO_EXECUTABLE_PROJECT_SOURCES: neither playable Web HTML/JS sources nor Godot project.godot found under project_root."
             )
-        add_pillar("5. Engine Architecture & Fair AI", "Nystrom / Millington", p5_web_issues, p5_web_warns, {"fixed_step": arch_ai_res.get("has_fixed_step"), "dt_clamp": arch_ai_res.get("has_dt_clamp"), "telegraph": arch_ai_res.get("has_telegraph"), "explicit_fsm": arch_ai_res.get("has_explicit_fsm")})
+        add_pillar("5. Engine Architecture & Fair AI", "Nystrom / Millington", p5_web_issues, p5_web_warns, {"fixed_step": arch_ai_res.get("has_fixed_step"), "dt_clamp": arch_ai_res.get("has_dt_clamp"), "telegraph": arch_ai_res.get("has_telegraph"), "explicit_fsm": arch_ai_res.get("has_explicit_fsm")}, p5_evidence)
 
+    p6_evidence: List[str] = []
+    if bal_transitive or bal_intransitive or lvl_arch or bal_lanchester or bal_verb_elegance or bal_feedback_flow or has_dependency_stack or has_mbt_stat_ledger:
+        p6_evidence.append("SPACE_TIME_LOCK.json")
+    if is_godot:
+        p6_evidence.append("project.godot")
     p6_issues = (
         list(bal_transitive.get("issues", []))
         + list(bal_intransitive.get("issues", []))
@@ -799,6 +1186,7 @@ def run_v6_triangulation_audit(
             "concentric_hygiene_checked": True,
             "has_mbt_stat_ledger": has_mbt_stat_ledger,
         },
+        p6_evidence,
     )
 
     # Optional Pillar 7 (Engine-Native HD-2D Godot 4 Gate when project.godot is present)
@@ -817,6 +1205,7 @@ def run_v6_triangulation_audit(
                 "enforce_commercial": enforce_commercial,
                 "enforce_long_form": enforce_long_form,
             },
+            ["project.godot"],
         )
 
     total_issues = sum(len(p["issues"]) for p in pillars)
@@ -831,6 +1220,7 @@ def run_v6_triangulation_audit(
     has_exec = bool(sources) or is_godot
     has_sprites_or_anim = (
         (silh_res.get("sprites_audited") or 0) > 0
+        or actor_atlas_v2["audited_count"] > 0
         or rigs_audited > 0
         or (is_godot and bool(godot_res.get("has_animated_actors")))
     )
@@ -857,7 +1247,7 @@ def run_v6_triangulation_audit(
         "B15": shot is not None,
         "B16": has_sprites_or_anim,
         "B17": has_sprites_or_anim,
-        "B18": track in {"integer_grid_pixel", "hd2d_3d_pixel_diorama"} and has_exec,
+        "B18": track in {"integer_grid_pixel", "hd2d_3d_pixel_diorama", "cinematic_25d_pixel_pbr"} and has_exec,
         "B19": bool(lvl_arch) or (is_godot and bool(godot_res.get("has_zone_spawn_routing"))),
         "B20": bool(bal_transitive) or bool(bal_intransitive),
         "B21": bool(bal_feedback_flow) or bool(bal_transitive),
@@ -865,7 +1255,7 @@ def run_v6_triangulation_audit(
         "B23": has_exec,
     }
     pillar_status_by_num = {p["pillar"].split(".", 1)[0].strip(): p["status"] for p in pillars}
-    status_map = {"PASS": "EXERCISED_PASS", "WARN": "EXERCISED_WARN", "FAIL": "EXERCISED_FAIL"}
+    status_map = {"PASS": "EXERCISED_PASS", "WARN": "EXERCISED_WARN", "FAIL": "EXERCISED_FAIL", "UNVERIFIED": "EXERCISED_WARN"}
     per_book_status: Dict[str, str] = {}
     for book in CANONICAL_23_BOOKS_REGISTRY:
         bid = str(book["id"])
@@ -882,16 +1272,40 @@ def run_v6_triangulation_audit(
     )
     empirical_coverage_ratio = round(books_exercised_count / max(1, books_total), 4)
 
+    unverified_pillars = sum(1 for p in pillars if p["status"] == "UNVERIFIED")
+    verified_pillars = len(pillars) - unverified_pillars
+
+    if total_issues > 0:
+        overall_status = "FAIL"
+        overall_ok = False
+    elif verified_pillars == 0:
+        overall_status = "UNVERIFIED"
+        overall_ok = False
+    elif enforce_strict and any(p["status"] == "UNVERIFIED" for p in pillars[:5]):
+        overall_status = "UNVERIFIED"
+        overall_ok = False
+    elif total_warns > 0:
+        overall_status = "WARN"
+        overall_ok = True
+    else:
+        overall_status = "PASS"
+        overall_ok = True
+
     return {
-        "schema": "ludus.v6_triangulation_audit.v1",
+        "schema": "ludus.v6_triangulation_audit.v2",
         "project": project_root.name,
         "genre": genre,
         "round": round_num,
         "visual_medium_track": track,
+        "sources_audited_count": len(sources),
         "screenshot": str(shot) if shot else None,
+        "layer_mask": str(layer_mask) if layer_mask else None,
+        "readability_25d": readability_res if readability_res else None,
         "north_star": str(north_star) if north_star else None,
-        "overall_ok": total_issues == 0,
+        "overall_status": overall_status,
+        "overall_ok": overall_ok,
         "pillars_passed": passed_pillars,
+        "pillars_unverified": unverified_pillars,
         "pillars_total": len(pillars),
         "total_issues": total_issues,
         "total_warnings": total_warns,
@@ -912,11 +1326,12 @@ def run_v6_triangulation_audit(
 
 def render_markdown_report(report: Dict[str, Any]) -> str:
     bfs = report.get("book_fidelity_summary") or {}
+    overall_label = report.get("overall_status") or ("PASS" if report["overall_ok"] else "BLOCKED")
     lines = [
         f"# 23-Book Triangulation Audit — `{report['project']}` (Round {report['round']})",
         "",
-        f"- **Genre**: `{report['genre']}` | **Track**: `{report['visual_medium_track']}` | **Overall**: `{'PASS' if report['overall_ok'] else 'BLOCKED'}`",
-        f"- **Scorecard**: `{report['pillars_passed']}/{report['pillars_total']}` pillars clean | `{report['total_issues']}` issues | `{report['total_warnings']}` warnings",
+        f"- **Genre**: `{report['genre']}` | **Track**: `{report['visual_medium_track']}` | **Overall**: `{overall_label}`",
+        f"- **Scorecard**: `{report['pillars_passed']}/{report['pillars_total']}` PASS | `{report.get('pillars_unverified', 0)}` UNVERIFIED | `{report['total_issues']}` issues | `{report['total_warnings']}` warnings",
     ]
     if bfs:
         lines.append(
@@ -929,25 +1344,28 @@ def render_markdown_report(report: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "| Pillar | Book Anchors | Status | Issues | Warnings |",
-            "|---|---|---|---|---|",
+            "| Pillar | Book Anchors | Status | Evidence Sources | Issues | Warnings |",
+            "|---|---|---|---|---|---|",
         ]
     )
     for p in report["pillars"]:
-        lines.append(f"| {p['pillar']} | {p['books']} | **{p['status']}** | {len(p['issues'])} | {len(p['warnings'])} |")
+        ev = ", ".join(p.get("evidence_sources") or []) or "_none_"
+        lines.append(f"| {p['pillar']} | {p['books']} | **{p['status']}** | {ev} | {len(p['issues'])} | {len(p['warnings'])} |")
     lines.append("")
     lines.append("## Detailed Findings & Next-Loop Actions")
     for p in report["pillars"]:
-        if not p["issues"] and not p["warnings"]:
+        if not p["issues"] and not p["warnings"] and p["status"] != "UNVERIFIED":
             continue
-        lines.append(f"### {p['pillar']} ({p['books']})")
+        lines.append(f"### {p['pillar']} ({p['books']}) — `{p['status']}`")
+        if p["status"] == "UNVERIFIED":
+            lines.append("- **[UNVERIFIED]** No auditable evidence found for this pillar.")
         for iss in p["issues"]:
             lines.append(f"- **[ISSUE]** {iss}")
         for w in p["warnings"]:
             lines.append(f"- **[WARN]** {w}")
         lines.append("")
-    if report["total_issues"] == 0 and report["total_warnings"] == 0:
-        lines.append(f"All {report['pillars_total']} pillars (23-book engineering canon) passed cleanly with zero issues and zero warnings!")
+    if report["total_issues"] == 0 and report["total_warnings"] == 0 and report.get("pillars_unverified", 0) == 0:
+        lines.append(f"All {report['pillars_total']} pillars (23-book engineering canon) verified cleanly with zero issues and zero warnings!")
     return "\n".join(lines) + "\n"
 
 

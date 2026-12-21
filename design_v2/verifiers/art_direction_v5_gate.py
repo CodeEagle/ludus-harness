@@ -10,7 +10,7 @@ Directly eliminates the 5 systemic art-taste defects discovered in v4.x:
 2. `AI_DARK_BOX_HUD_SLOP`: Detects generic dark-navy/charcoal CSS HUD cards combining chamfered
    `clip-path: polygon(...)` with thin `1-2px` gold/cyan borders (`#c99b44` / `#c9a45c` / `#3fe0d0`).
 3. `SINGLE_MEDIUM_TRACK_CONTRACT`: Validates `ART_BIBLE.json` `visual_medium_track`
-   (`layout_guided_painted` | `pure_stylized_25d_procedural` | `integer_grid_pixel`),
+   (`layout_guided_painted` | `pure_stylized_25d_procedural` | `integer_grid_pixel` | `hd2d_3d_pixel_diorama` | `cinematic_25d_pixel_pbr`),
    `camera_pitch_deg >= 50` for top-down tactical genres, `palette_60_30_10`, and Step-0
    `audit/north_star_style_frame.png` lock when operating in strict `v5` mode.
 4. `HONEST_VISUAL_TASTE_STATUS`: Explicitly reports whether visual taste was truly audited by a
@@ -25,7 +25,37 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-VALID_VISUAL_TRACKS = ("layout_guided_painted", "pure_stylized_25d_procedural", "integer_grid_pixel", "hd2d_3d_pixel_diorama")
+VALID_VISUAL_TRACKS = (
+    "layout_guided_painted",
+    "pure_stylized_25d_procedural",
+    "integer_grid_pixel",
+    "hd2d_3d_pixel_diorama",
+    "cinematic_25d_pixel_pbr",
+)
+
+_ARCHETYPE_TO_TRACK_CACHE: Optional[Dict[str, str]] = None
+
+
+def _get_archetype_to_track_map() -> Dict[str, str]:
+    global _ARCHETYPE_TO_TRACK_CACHE
+    if _ARCHETYPE_TO_TRACK_CACHE is not None:
+        return _ARCHETYPE_TO_TRACK_CACHE
+    mapping: Dict[str, str] = {}
+    arch_dir = Path(__file__).resolve().parent.parent / "style_archetypes"
+    if arch_dir.is_dir():
+        for p in sorted(arch_dir.glob("*.json")):
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                track = str(data.get("visual_medium_track") or "").strip().lower()
+                if track in VALID_VISUAL_TRACKS:
+                    aid = str(data.get("archetype_id") or p.stem).strip().lower()
+                    if aid:
+                        mapping[aid] = track
+                    mapping[p.stem.strip().lower()] = track
+            except Exception:
+                continue
+    _ARCHETYPE_TO_TRACK_CACHE = mapping
+    return mapping
 
 FRANKEN_ROAD_STROKE_RE = re.compile(
     r"(?:traceRoundedRoadPath|drawRoad|PATH_WAYPOINTS)[\s\S]{0,420}?lineWidth\s*=\s*(?:[3-9]\d|\d{3,})",
@@ -66,17 +96,64 @@ def _load_art_bible(project_root: Optional[Path]) -> Dict[str, Any]:
     return {}
 
 
+def _resolve_visual_medium_track(bible: Dict[str, Any]) -> tuple[str, Optional[str], Optional[str]]:
+    """
+    Resolve canonical visual_medium_track from ART_BIBLE.json without silent degradation.
+    Returns `(resolved_track, unknown_explicit_value, source_field)`.
+    - Checks explicit track keys (`visual_medium_track`, `track`) first, then pipeline / style archetype
+      keys (`render_pipeline`, `style_archetype`, `style_profile`, `archetype_id`).
+    - Maps registered style archetypes (e.g. `cinematic_25d_pixel_noir` -> `cinematic_25d_pixel_pbr`)
+      dynamically via `design_v2/style_archetypes/*.json`.
+    - Only falls back to `layout_guided_painted` when NO track/archetype field is declared at all.
+    - If an explicit non-empty track is declared and not recognized, preserves the raw value and flags it
+      as `unknown_explicit_value` so `audit_art_direction_v5` can report `UNKNOWN_VISUAL_MEDIUM_TRACK`.
+    """
+    if not isinstance(bible, dict) or not bible:
+        return ("layout_guided_painted", None, None)
+
+    arch_map = _get_archetype_to_track_map()
+
+    # 1. Explicit track fields (highest priority)
+    for field in ("visual_medium_track", "track"):
+        raw = bible.get(field)
+        if isinstance(raw, str) and raw.strip():
+            norm = raw.strip().lower()
+            if norm in VALID_VISUAL_TRACKS:
+                return (norm, None, field)
+            if norm in arch_map:
+                return (arch_map[norm], None, field)
+            return (norm, norm, field)
+
+    # 2. Render pipeline / style archetype fields (canonical mapping)
+    unknown_secondary: Optional[tuple[str, str]] = None
+    for field in ("render_pipeline", "style_archetype", "style_profile", "archetype_id"):
+        raw = bible.get(field)
+        if isinstance(raw, str) and raw.strip():
+            norm = raw.strip().lower()
+            if norm in VALID_VISUAL_TRACKS:
+                return (norm, None, field)
+            if norm in arch_map:
+                return (arch_map[norm], None, field)
+            if unknown_secondary is None and field in {"style_archetype", "render_pipeline"}:
+                unknown_secondary = (norm, field)
+
+    if unknown_secondary is not None:
+        return (unknown_secondary[0], unknown_secondary[0], unknown_secondary[1])
+
+    return ("layout_guided_painted", None, None)
+
+
 def detect_visual_medium_track(project_root: Optional[Path]) -> str:
     bible = _load_art_bible(project_root)
-    tr = str(bible.get("visual_medium_track") or "").strip().lower()
-    if tr in VALID_VISUAL_TRACKS:
-        return tr
+    resolved, _, source_field = _resolve_visual_medium_track(bible)
+    if source_field is not None:
+        return resolved
     if project_root and (
         (project_root / "godot_project" / "project.godot").is_file()
         or (project_root / "project.godot").is_file()
     ):
         return "hd2d_3d_pixel_diorama"
-    return "layout_guided_painted"
+    return resolved
 
 
 def _has_north_star_artifact(project_root: Optional[Path]) -> bool:
@@ -118,13 +195,18 @@ def audit_art_direction_v5(
                 combined_js += "\n" + m.group(1)
             for m in re.finditer(r"<style[^>]*>([\s\S]*?)</style>", txt, re.IGNORECASE):
                 combined_css += "\n" + m.group(1)
-        elif low in {".js", ".mjs", ".ts"}:
+        elif low in {".js", ".mjs", ".ts", ".tsx"}:
             combined_js += "\n" + txt
         elif low == ".css":
             combined_css += "\n" + txt
 
     bible = _load_art_bible(project_root)
-    track = detect_visual_medium_track(project_root)
+    track, unknown_track, track_source_field = _resolve_visual_medium_track(bible)
+    if track_source_field is None and project_root and (
+        (project_root / "godot_project" / "project.godot").is_file()
+        or (project_root / "project.godot").is_file()
+    ):
+        track = "hd2d_3d_pixel_diorama"
     has_painted_bg = bool(
         re.search(r"\bbg_[a-z0-9_]+\b", combined_js)
         or (project_root and any((project_root / "baked_assets").glob("bg_*.*")) if (project_root and (project_root / "baked_assets").is_dir()) else False)
@@ -156,6 +238,12 @@ def audit_art_direction_v5(
 
     issues: List[str] = []
     warnings: List[str] = []
+
+    if unknown_track is not None:
+        issues.append(
+            f"UNKNOWN_VISUAL_MEDIUM_TRACK: ART_BIBLE.json field `{track_source_field}` declares unregistered "
+            f"track `{unknown_track}`; expected one of {list(VALID_VISUAL_TRACKS)} or a registered style archetype."
+        )
 
     if franken_road:
         msg = (
@@ -270,6 +358,8 @@ def audit_art_direction_v5(
     return {
         "taste_v5_ok": len(issues) == 0,
         "visual_medium_track": track,
+        "visual_medium_track_source": track_source_field,
+        "unknown_visual_medium_track": unknown_track,
         "visual_taste_status": visual_taste_status,
         "has_north_star_style_frame": has_north_star,
         "has_palette_60_30_10": has_60_30_10,

@@ -40,7 +40,7 @@
 
 3. **对齐实机代码与画面（Harness → Live Play & Visual Audit）**
    - 严禁“只看代码正则”或“只看 CV 数值”宣布通过。
-   - 必须通过无头浏览器实机运行（0 console/page error）+ 真实截图肉眼对照 North-Star 概念图检查视觉统一性、坐标/判定框对齐、特效层级与 HUD 零重叠。
+   - 必须通过无头浏览器实机运行（0 console/page error）或原生引擎实机渲染捕获（如 Godot Movie Maker 0 `ERROR:`/`SCRIPT ERROR:`）+ 真实截图肉眼对照 North-Star 概念图（或既定基线标杆）检查视觉统一性、坐标/判定框对齐、特效层级与 HUD 零重叠。
    - 重大 Harness 升级后，优先执行**隔离零基础盲复刻（Clean-Room Zero-to-One Replication）**（严禁读取旧标杆源码），用复刻结果与标杆的真实差值驱动下一轮 Harness 通用化硬化。
 
 ---
@@ -52,3 +52,5 @@
    - `design/verifiers` 基线测试（`python3 -m unittest discover -s design/verifiers -p "test_*.py" -v`）
    - 所有 `design_v2/runtime/*.js` 与 `blackbox_playtest_runner.mjs` 的 `node --check` 及全部 `.py` 的 `compileall` / `py_compile`
 2. **公开仓库卫生**：严禁提交版权书籍原文/提取脚本、个人本机绝对路径硬编码、密钥 Token 或内网 IP。
+3. **新增门禁必须附带 Goodhart 造假反例测试（Anti-Goodhart Law）**：
+   - 凡新增自动化门禁，必须同时编写至少一个**最便宜的作弊/造假反例测试**（如纯色矩形角色、24 帧重复空 JSON、无像素效果的关键字汤、随机噪点、或全糊背景），证明该门禁能够确定性将其拦截；做不到这一点的门禁禁止合并。

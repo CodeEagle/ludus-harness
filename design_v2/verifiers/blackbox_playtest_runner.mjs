@@ -50,6 +50,44 @@ function loadPlaywright() {
   throw new Error('Playwright module not found. Install playwright locally or set PLAYWRIGHT_MODULE_PATH/PLAYWRIGHT_PATH/NODE_PATH.');
 }
 
+function findFullChromiumExecutable() {
+  const envFull = process.env.PLAYWRIGHT_FULL_CHROMIUM_EXECUTABLE_PATH;
+  if (envFull && fs.existsSync(envFull)) {
+    return envFull;
+  }
+  const envCustom = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (envCustom && fs.existsSync(envCustom) && !/headless[_-]shell/i.test(path.basename(envCustom))) {
+    return envCustom;
+  }
+  const home = process.env.HOME || os.homedir() || '';
+  const roots = [
+    path.join(home, 'Library', 'Caches', 'ms-playwright'),
+    path.join(home, '.cache', 'ms-playwright'),
+  ];
+  for (const root of roots) {
+    try {
+      if (!root || !fs.existsSync(root)) continue;
+      const entries = fs.readdirSync(root).sort().reverse();
+      for (const e of entries) {
+        if (!e.startsWith('chromium-')) continue;
+        const subCandidates = [
+          path.join(root, e, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+          path.join(root, e, 'chrome-mac-x64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+          path.join(root, e, 'chrome-mac', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+          path.join(root, e, 'chrome-mac-arm64', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
+          path.join(root, e, 'chrome-mac-x64', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
+          path.join(root, e, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
+          path.join(root, e, 'chrome-linux', 'chrome'),
+        ];
+        for (const p of subCandidates) {
+          if (fs.existsSync(p)) return p;
+        }
+      }
+    } catch (_) {}
+  }
+  return undefined;
+}
+
 function findChromiumExecutable() {
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH && fs.existsSync(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)) {
     return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
@@ -208,10 +246,27 @@ const WEBAUDIO_BLACKBOX_SPY_INIT = `
 `;
 
 async function launchBrowserSeatbeltSafe(chromium) {
-  const executablePath = findChromiumExecutable();
-  const attempts = [
+  const fullExecutablePath = findFullChromiumExecutable();
+  const fallbackExecutablePath = findChromiumExecutable() || fullExecutablePath;
+  const attempts = [];
+
+  if (fullExecutablePath) {
+    attempts.push({
+      mode: 'hardware_gpu_headless',
+      executablePath: fullExecutablePath,
+      args: [
+        '--host-resolver-rules=MAP * ~NOTFOUND',
+        '--use-gl=angle',
+        '--enable-webgl',
+        '--ignore-gpu-blocklist',
+      ],
+    });
+  }
+
+  attempts.push(
     {
-      mode: 'multi_process_headless',
+      mode: 'multi_process_swiftshader',
+      executablePath: fallbackExecutablePath,
       args: [
         '--host-resolver-rules=MAP * ~NOTFOUND',
         '--use-gl=angle',
@@ -223,6 +278,7 @@ async function launchBrowserSeatbeltSafe(chromium) {
     },
     {
       mode: 'seatbelt_single_process',
+      executablePath: fallbackExecutablePath,
       args: [
         '--single-process',
         '--disable-gpu',
@@ -230,23 +286,51 @@ async function launchBrowserSeatbeltSafe(chromium) {
         '--no-sandbox',
         '--host-resolver-rules=MAP * ~NOTFOUND',
       ],
-    },
-  ];
+    }
+  );
 
   let lastErr = null;
   for (const att of attempts) {
     try {
       const browser = await chromium.launch({
         headless: true,
-        executablePath,
+        executablePath: att.executablePath,
         args: att.args,
       });
-      return { browser, launchMode: att.mode, executablePath: executablePath || 'default' };
+      return { browser, launchMode: att.mode, executablePath: att.executablePath || 'default' };
     } catch (err) {
       lastErr = err;
     }
   }
   throw lastErr || new Error('Failed to launch headless Chromium');
+}
+
+async function probeGpuInfo(page) {
+  return await page.evaluate(() => {
+    const info = {
+      webglRenderer: null,
+      webglVendor: null,
+      hasWebGPU: typeof navigator !== 'undefined' && Boolean(navigator.gpu),
+    };
+    try {
+      const c = document.createElement('canvas');
+      c.width = 1;
+      c.height = 1;
+      const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (gl) {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        info.webglRenderer = dbg
+          ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '')
+          : String(gl.getParameter(gl.RENDERER) || '');
+        info.webglVendor = dbg
+          ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || '')
+          : String(gl.getParameter(gl.VENDOR) || '');
+        const lose = gl.getExtension('WEBGL_lose_context');
+        if (lose && typeof lose.loseContext === 'function') lose.loseContext();
+      }
+    } catch (_) {}
+    return info;
+  });
 }
 
 async function measureLayoutAndCognitiveHud(page) {
@@ -1326,6 +1410,11 @@ async function run() {
   capturedShots.push(s4);
 
   const audioSpy = await page.evaluate(() => window.__ludusBlackboxAudioSpy || null);
+  const gpuInfo = await probeGpuInfo(page).catch(() => ({
+    webglRenderer: null,
+    webglVendor: null,
+    hasWebGPU: false,
+  }));
   await deskCtx.close().catch(() => {});
 
   const validShots = capturedShots.filter((sp) => fs.existsSync(sp) && fs.statSync(sp).size > 8192);
@@ -1409,6 +1498,7 @@ async function run() {
     scene_preset_bypass_blocked: true,
     launch_mode: launchMode,
     executable_path: executablePath,
+    gpu_info: gpuInfo,
     discovered_scene_presets_ignored: scenePresets,
     captured_screenshots: validShots,
     mobile_screenshot: fs.existsSync(mobShot) ? mobShot : null,

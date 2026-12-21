@@ -18,6 +18,16 @@
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
+  function resolveStepDt(dt, minDt, maxDt) {
+    if (dt === undefined || dt === null || Number.isNaN(dt)) {
+      return 1 / 60;
+    }
+    if (dt <= 0) {
+      return 0;
+    }
+    return Math.min(maxDt, Math.max(minDt, dt));
+  }
+
   const DEFAULT_DRAW_ORDER = ['left_arm', 'left_leg', 'torso', 'right_leg', 'head', 'right_arm'];
 
   function evalProceduralPose(state, t, phaseProgress, stanceMode) {
@@ -204,7 +214,10 @@
         }
       },
       step(dt) {
-        const d = Math.min(0.05, Math.max(0.001, dt || (1 / 60)));
+        const d = resolveStepDt(dt, 0.001, 0.05);
+        if (d <= 0) {
+          return this.getState();
+        }
         timeSec += d;
         stateTime += d;
         const prog = clamp(stateTime / Math.max(0.05, stateDuration), 0, 1);
@@ -214,6 +227,7 @@
         for (const key of Object.keys(curAngles)) {
           curAngles[key] += (target[key] - curAngles[key]) * k;
         }
+        return this.getState();
       },
       /**
        * Exact Forward-Kinematics world socket coordinates (tracks rotated limb bones accurately!).
@@ -324,7 +338,11 @@
     return {
       instance: inst,
       play(animName, loop) { inst.play(animName, loop !== false); },
-      step(dt) { inst.advance(Math.min(0.05, Math.max(0.001, dt || (1 / 60)))); },
+      step(dt) {
+        const d = resolveStepDt(dt, 0.001, 0.05);
+        if (d <= 0) return;
+        inst.advance(d);
+      },
       createRenderer(ctx) { return new openBoneGlobal.CanvasRenderer(ctx, imageResolver); },
     };
   }
