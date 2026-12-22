@@ -201,12 +201,15 @@ def _count_trunk_zone_islands(
     for i, pt in enumerate(positions):
         comps[find(i)].append(pt)
 
-    trunk_count = 0
+    trunk_comps: List[List[Tuple[float, float, float]]] = []
     for pts in comps.values():
         cx = sum(p[0] for p in pts) / len(pts)
         cy = sum(p[1] for p in pts) / len(pts)
         if y_min <= cy <= y_max and abs(cx) <= abs_x_max:
-            trunk_count += 1
+            trunk_comps.append(pts)
+    total_trunk_verts = sum(len(pts) for pts in trunk_comps)
+    min_structural_verts = max(24, int(total_trunk_verts * 0.025))
+    trunk_count = sum(1 for pts in trunk_comps if len(pts) >= min_structural_verts)
     return len(comps), trunk_count
 
 
@@ -454,7 +457,8 @@ def audit_actor_glb_craft(
             idle_weapon_flag_checked = True
             flag_tokens = _extract_frame_flag_tokens(idle_meta.get("frame_flags"))
             idle_weapon_flag_present = any(
-                tok in ("weapon_melee", "weapon_ranged") or tok.startswith("weapon_")
+                tok in ("weapon_melee", "weapon_ranged", "prop_tool")
+                or tok.startswith(("weapon_", "prop_"))
                 for tok in flag_tokens
             )
             if not idle_weapon_flag_present:

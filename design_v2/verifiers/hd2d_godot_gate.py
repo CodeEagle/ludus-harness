@@ -121,12 +121,14 @@ def audit_hd2d_godot_project(
                 if p.is_file() and ".godot" not in p.parts and p.stat().st_size >= 44
             ]
             if real_wavs:
-                wav_rep = audit_wav_mastering_dsp(real_wavs, enforce_strict=False)
+                wav_rep = audit_wav_mastering_dsp(real_wavs, enforce_strict=enforce_strict)
                 ctx.issues.extend(wav_rep.get("issues", []))
+                ctx.warnings.extend(wav_rep.get("warnings", []))
             gd_paths = [gp for gp, _ in ctx.gd_files]
             if gd_paths:
                 dp_rep = audit_dark_patterns(gd_paths, enforce_strict=enforce_strict)
                 ctx.issues.extend(dp_rep.get("issues", []))
+                ctx.warnings.extend(dp_rep.get("warnings", []))
         except Exception:
             pass
 
@@ -146,7 +148,7 @@ def audit_hd2d_godot_project(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="LUDUS-HARNESS v8.40 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
+        description="LUDUS-HARNESS v8.43.1 Godot 4 HD-2D, Zero-Invisible-Walls, Long-Form JRPG & Steam Readiness Gate"
     )
     ap.add_argument("--project-root", required=True)
     ap.add_argument("--strict", action="store_true")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LUDUS-HARNESS v8.41 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
+"""LUDUS-HARNESS v8.43.1 Unified CLI (`python3 -m ludus <subcmd>` or `ludus <subcmd>`)."""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +28,10 @@ PASSTHROUGH_SCRIPTS: Dict[str, Path] = {
     "cinematic-25d-gate": REPO_ROOT / "design_v2" / "verifiers" / "cinematic_25d_gate.py",
     "three-vfx-gate": REPO_ROOT / "design_v2" / "verifiers" / "threejs_vfx_and_diagnostics_gate.py",
     "evidence-gate": REPO_ROOT / "design_v2" / "verifiers" / "evidence_manifest_and_scorecard_gate.py",
+    "lookdev-gate": REPO_ROOT / "design_v2" / "verifiers" / "lookdev_ablation_and_purity_gate.py",
+    "char-360": REPO_ROOT / "design_v2" / "foundry" / "character_360_pipeline.py",
+    "prop-360": REPO_ROOT / "design_v2" / "foundry" / "scene_prop_360_pipeline.py",
+    "char-glb": REPO_ROOT / "design_v2" / "foundry" / "blender_character_glb_exporter.py",
     "world-check": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_world_clearance_and_stage_gate.py",
     "parity": REPO_ROOT / "design_v2" / "verifiers" / "hd2d_visual_parity_loop.py",
     "audit": REPO_ROOT / "design_v2" / "verifiers" / "ludus_v6_triangulation_audit.py",
@@ -55,6 +59,10 @@ def _canonical_godot_kits() -> Tuple[List[Path], List[Path]]:
 
 def _canonical_web_kits() -> List[Path]:
     return sorted(p for p in WEB_KITS_DIR.glob("*.js") if p.is_file()) if WEB_KITS_DIR.is_dir() else []
+
+
+def _canonical_web_dts() -> List[Path]:
+    return sorted(p for p in WEB_KITS_DIR.glob("*.d.ts") if p.is_file()) if WEB_KITS_DIR.is_dir() else []
 
 
 def _probe_binary(candidates: Sequence[str], version_args: Sequence[str]) -> Dict[str, Any]:
@@ -183,7 +191,12 @@ def cmd_sync_web_kits(argv: Sequence[str]) -> int:
         prog="ludus sync-web-kits",
         description="Sync or drift-check canonical LUDUS-HARNESS zero-CDN HTML5 / Three.js WebGL2 runtime JS kits.",
     )
-    ap.add_argument("--web-dir", required=True, help="Target Web project directory to receive vendor/ludus/*.js.")
+    ap.add_argument("--web-dir", required=True, help="Target Web project directory to receive vendor/ludus/*.js (or --dest-subdir).")
+    ap.add_argument(
+        "--dest-subdir",
+        default=None,
+        help="Optional relative vendor subdirectory (default: auto-detect vendor/ludus-runtime if present, else vendor/ludus).",
+    )
     ap.add_argument(
         "--check",
         action="store_true",
@@ -192,7 +205,15 @@ def cmd_sync_web_kits(argv: Sequence[str]) -> int:
     args = ap.parse_args(list(argv))
 
     web_dir = Path(args.web_dir).expanduser().resolve()
+    if args.dest_subdir:
+        dest_subdir = args.dest_subdir.strip("/\\")
+    elif (web_dir / "vendor" / "ludus-runtime").is_dir() and not (web_dir / "vendor" / "ludus").is_dir():
+        dest_subdir = "vendor/ludus-runtime"
+    else:
+        dest_subdir = "vendor/ludus"
+
     web_kits = _canonical_web_kits()
+    web_dts = _canonical_web_dts()
     manifest_path = web_dir / WEB_MANIFEST_FILENAME
 
     if args.check:
@@ -213,8 +234,8 @@ def cmd_sync_web_kits(argv: Sequence[str]) -> int:
                 drifted.append(WEB_MANIFEST_FILENAME)
 
         for src in web_kits:
-            rel = f"vendor/ludus/{src.name}"
-            dst = web_dir / "vendor" / "ludus" / src.name
+            rel = f"{dest_subdir}/{src.name}"
+            dst = web_dir / dest_subdir / src.name
             checked += 1
             src_hash = _sha256_file(src)
             if not dst.is_file():
@@ -229,6 +250,7 @@ def cmd_sync_web_kits(argv: Sequence[str]) -> int:
             "mode": "check",
             "harness_version": __version__,
             "web_dir": str(web_dir),
+            "dest_subdir": dest_subdir,
             "kits_count": len(web_kits),
             "checked_files": checked,
             "manifest_present": manifest_present,
@@ -239,19 +261,26 @@ def cmd_sync_web_kits(argv: Sequence[str]) -> int:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0 if in_sync else 1
 
-    vendor_dst = web_dir / "vendor" / "ludus"
+    vendor_dst = web_dir / dest_subdir
     vendor_dst.mkdir(parents=True, exist_ok=True)
 
     manifest_files: Dict[str, str] = {}
     for src in web_kits:
         dst = vendor_dst / src.name
         shutil.copy2(src, dst)
-        manifest_files[f"vendor/ludus/{src.name}"] = _sha256_file(dst)
+        manifest_files[f"{dest_subdir}/{src.name}"] = _sha256_file(dst)
+    dts_synced: List[str] = []
+    for src in web_dts:
+        dst = vendor_dst / src.name
+        shutil.copy2(src, dst)
+        dts_synced.append(f"{dest_subdir}/{src.name}")
 
     manifest = {
         "harness_version": __version__,
+        "dest_subdir": dest_subdir,
         "kits_count": len(web_kits),
-        "primary_hd2d_kit": "vendor/ludus/ludus_hd2d_three_kit.js",
+        "dts_files": dts_synced,
+        "primary_hd2d_kit": f"{dest_subdir}/ludus_hd2d_three_kit.js",
         "files": manifest_files,
     }
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -261,8 +290,10 @@ def cmd_sync_web_kits(argv: Sequence[str]) -> int:
         "ok": True,
         "harness_version": __version__,
         "web_dir": str(web_dir),
+        "dest_subdir": dest_subdir,
         "manifest_path": str(manifest_path),
         "kits_count": len(web_kits),
+        "dts_count": len(dts_synced),
         "total_files": len(manifest_files),
         "files": manifest_files,
     }
@@ -388,6 +419,10 @@ def _print_help() -> None:
         "  cinematic-25d-gate -> design_v2/verifiers/cinematic_25d_gate.py",
         "  three-vfx-gate     -> design_v2/verifiers/threejs_vfx_and_diagnostics_gate.py",
         "  evidence-gate      -> design_v2/verifiers/evidence_manifest_and_scorecard_gate.py",
+        "  lookdev-gate       -> design_v2/verifiers/lookdev_ablation_and_purity_gate.py",
+        "  char-360           -> design_v2/foundry/character_360_pipeline.py",
+        "  prop-360           -> design_v2/foundry/scene_prop_360_pipeline.py",
+        "  char-glb           -> design_v2/foundry/blender_character_glb_exporter.py",
         "  world-check        -> design_v2/verifiers/hd2d_world_clearance_and_stage_gate.py",
         "  parity             -> design_v2/verifiers/hd2d_visual_parity_loop.py",
         "  audit              -> design_v2/verifiers/ludus_v6_triangulation_audit.py",

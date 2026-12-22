@@ -711,8 +711,10 @@ func register_secondary_loop(loop_id: String) -> bool:
             rf"(?:{re.escape(user_home_frag)}|{re.escape(lan_ip_frag)}|{re.escape(tok_a)}|{re.escape(tok_b)}|{re.escape(tok_c)}[A-Za-z0-9]{{12,}})"
         )
         targets = [
+            REPO_ROOT / "design_v2" / "00_INDEX_AND_TRACK_ROUTING.md",
             REPO_ROOT / "design_v2" / "38_LUDUS_HARNESS_V843_UNIFIED_BOOKS_HARNESS_GAMES_INTROSPECTION.md",
             REPO_ROOT / "design_v2" / "39_LUDUS_HARNESS_V843_THREEJS_SKILLS_ABSORPTION_AND_REMEDIATION.md",
+            REPO_ROOT / "ludus" / "cli.py",
             NEW_KIT_JS,
             VERIFIERS_DIR / "evidence_manifest_and_scorecard_gate.py",
             VERIFIERS_DIR / "threejs_vfx_and_diagnostics_gate.py",
@@ -722,6 +724,98 @@ func register_secondary_loop(loop_id: String) -> bool:
             txt = tp.read_text(encoding="utf-8")
             m = forbidden_re.search(txt)
             self.assertIsNone(m, f"Hygiene violation in {tp.name}: {m.group(0) if m else ''}")
+
+    def test_07_v8431_strict_audio_structural_glb_and_cli_parity(self) -> None:
+        import struct
+        import wave
+        import ludus.cli as ludus_cli
+        import cinematic_25d_gate as cin_gate
+        import hd2d_godot_gate
+
+        # 1. CLI passthrough registration parity
+        for cmd in ("char-360", "prop-360", "char-glb", "lookdev-gate", "cinematic-25d-gate", "three-vfx-gate", "evidence-gate"):
+            self.assertIn(cmd, ludus_cli.PASSTHROUGH_SCRIPTS)
+            self.assertTrue(ludus_cli.PASSTHROUGH_SCRIPTS[cmd].is_file(), f"Missing target script for {cmd}")
+
+        # 2. Strict WAV DC-offset veto propagates into hd2d_godot_gate when enforce_strict=True
+        with tempfile.TemporaryDirectory(prefix="ludus_v8431_dc_") as td:
+            groot = Path(td)
+            (groot / "godot_project" / "assets" / "audio").mkdir(parents=True)
+            (groot / "godot_project" / "project.godot").write_text('[application]\nconfig/name="DCTest"\n', encoding="utf-8")
+            bad_wav = groot / "godot_project" / "assets" / "audio" / "bad_dc.wav"
+            with wave.open(str(bad_wav), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(22050)
+                # Constant +400 DC offset (~0.0122 > 0.0010 threshold) with gentle sine so it is not silent
+                samples = [int(400 + 8000 * math.sin(2.0 * math.pi * 220.0 * i / 22050.0)) for i in range(4410)]
+                wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+            strict_res = hd2d_godot_gate.audit_hd2d_godot_project(groot, enforce_strict=True)
+            self.assertTrue(
+                any("WAV_DC_OFFSET_EXCEEDED" in iss for iss in strict_res["issues"]),
+                f"Expected strict WAV_DC_OFFSET_EXCEEDED in hd2d_godot_gate issues, got: {strict_res['issues']}",
+            )
+            lenient_res = hd2d_godot_gate.audit_hd2d_godot_project(groot, enforce_strict=False)
+            self.assertFalse(any("WAV_DC_OFFSET_EXCEEDED" in iss for iss in lenient_res["issues"]))
+            self.assertTrue(any("WAV_DC_OFFSET_EXCEEDED" in w for w in lenient_res["warnings"]))
+
+        # 3. Scale-invariant structural trunk-island math:
+        #    - Continuous body loft (1200 verts) + 22 tiny 12-vert decorative buckles -> PASSES (1 structural island <= 18)
+        #    - Segmented 28-chunk mannequin (80 verts each) + 10 tiny 12-vert buckles -> FAILS (28 structural islands > 18)
+        positions_good = []
+        indices_good = []
+        # One large continuous trunk loft (1200 verts)
+        base = 0
+        positions_good.append((0.0, 0.9, 0.0))
+        for k in range(1199):
+            ang = 2.0 * math.pi * k / 1199.0
+            positions_good.append((0.15 * math.cos(ang), 0.5 + 0.6 * (k / 1199.0), 0.1 * math.sin(ang)))
+        for k in range(1198):
+            indices_good.extend([base, base + 1 + k, base + 2 + k])
+        # Plus 22 decorative 12-vert micro-buckles inside trunk zone (< 2.5% of trunk verts each)
+        for b in range(22):
+            bx = -0.25 + 0.5 * ((b % 6) / 5.0)
+            by = 0.4 + 0.8 * ((b // 6) / 4.0)
+            b0 = len(positions_good)
+            positions_good.append((bx, by, 0.2 + 0.01 * b))
+            for r in range(11):
+                ang = 2.0 * math.pi * r / 11.0
+                positions_good.append((bx + 0.005 * math.cos(ang), by + 0.005 * math.sin(ang), 0.2 + 0.01 * b))
+            for r in range(10):
+                indices_good.extend([b0, b0 + 1 + r, b0 + 2 + r])
+        _tot_g, struct_g = cin_gate._count_trunk_zone_islands(
+            positions_good, indices_good, y_min=0.25, y_max=1.50, abs_x_max=0.36
+        )
+        self.assertEqual(struct_g, 1, f"Expected 1 structural trunk island for continuous loft + micro-buckles, got {struct_g}")
+
+        # Segmented 28-piece mannequin (80 verts each => 3.5% each >= 2.5%) + 10 micro-buckles
+        positions_bad = []
+        indices_bad = []
+        for s in range(28):
+            sx = -0.30 + 0.60 * ((s % 7) / 6.0)
+            sy = 0.30 + 1.05 * ((s // 7) / 4.0)
+            s0 = len(positions_bad)
+            positions_bad.append((sx, sy, 0.02 * (s % 5)))
+            for r in range(79):
+                ang = 2.0 * math.pi * r / 79.0
+                positions_bad.append((sx + 0.008 * math.cos(ang), sy + 0.008 * math.sin(ang), 0.02 * (s % 5)))
+            for r in range(78):
+                indices_bad.extend([s0, s0 + 1 + r, s0 + 2 + r])
+        _tot_b, struct_b = cin_gate._count_trunk_zone_islands(
+            positions_bad, indices_bad, y_min=0.25, y_max=1.50, abs_x_max=0.36
+        )
+        self.assertEqual(struct_b, 28, f"Expected 28 structural trunk islands for segmented mannequin, got {struct_b}")
+
+        # 4. sync-web-kits auto-detects vendor/ludus-runtime and copies companion .d.ts files
+        with tempfile.TemporaryDirectory(prefix="ludus_v8431_sync_") as td:
+            wroot = Path(td)
+            (wroot / "vendor" / "ludus-runtime").mkdir(parents=True)
+            rc = ludus_cli.cmd_sync_web_kits(["--web-dir", str(wroot)])
+            self.assertEqual(rc, 0)
+            self.assertTrue((wroot / "vendor" / "ludus-runtime" / "ludus_three_vfx_and_test_hooks_kit.js").is_file())
+            self.assertTrue((wroot / "vendor" / "ludus-runtime" / "ludus_three_vfx_and_test_hooks_kit.d.ts").is_file())
+            rc_chk = ludus_cli.cmd_sync_web_kits(["--web-dir", str(wroot), "--check"])
+            self.assertEqual(rc_chk, 0)
 
 
 if __name__ == "__main__":
